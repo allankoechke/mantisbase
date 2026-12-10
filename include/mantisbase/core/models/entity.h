@@ -9,12 +9,13 @@
 #ifndef MANTISBASE_ENTITY_H
 #define MANTISBASE_ENTITY_H
 
+#include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
-#include <memory>
-#include "mantisbase/mantis.h"
-#include "mantisbase/core/exceptions.h"
-#include "mantisbase/utils/soci_wrappers.h"
+#include <vector>
+#include "../exceptions.h"
+#include "../../utils/soci_wrappers.h"
 #include "../types.h"
 #include "access_rules.h"
 #include "auth_methods.h"
@@ -134,14 +135,14 @@ namespace mb {
          * @return Reference to vector of field JSON objects
          */
         [[nodiscard]] const std::vector<json> &fields() const;
-        
+
         /**
          * @brief Get field definition by name.
          * @param field_name Field name to lookup
          * @return Optional field JSON object if found
          */
         [[nodiscard]] std::optional<json> field(const std::string& field_name) const;
-        
+
         /**
          * @brief Check if field exists by name.
          * @param field_name Field name to check
@@ -296,5 +297,10 @@ namespace mb {
         std::shared_ptr<const nlohmann::json> m_schema;
     };
 } // mb
+
+// Included after MbEntity is complete. mantis.h pulls in router.h, which
+// stores MbEntity by value. Including it above leaves MbEntity incomplete
+// on libstdc++ from GCC 11 (the CI compiler).
+#include <mantisbase/mantis.h>
 
 #endif //MANTISBASE_ENTITY_H
