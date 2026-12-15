@@ -33,6 +33,7 @@ namespace mb {
     class MbLogger;
     class MbRouter;
     class MbFilesMgr;
+    class MbBackup;
     class MbAuth;
     class MbApiKeyMgr;
     class MbOAuthMgr;

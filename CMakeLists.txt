@@ -99,6 +99,8 @@ set( MB_SOURCES
         src/core/api_keys.cpp
         src/core/router_oauth.cpp
         src/core/router_api_keys.cpp
+        src/core/backup.cpp
+        src/core/router_backup.cpp
         src/utils/crypto_utils.cpp
 
         src/core/models/entity.cpp

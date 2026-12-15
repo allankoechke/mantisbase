@@ -398,6 +398,7 @@ namespace mb {
         registerAdminEntityRoutes(mbApp());
         registerApiKeyRoutes();
         registerOAuthRoutes();
+        registerBackupRoutes();
 
         // Static file serving: register a catch-all for the public directory
         const auto publicDir = mbApp().publicDir();

@@ -180,4 +180,5 @@ When defining your schema:
 - Files are automatically deleted when records are deleted
 - File names are sanitized to ensure filesystem safety
 - **Runtime:** Set environment variable `MB_DISABLE_FILE_UPLOADS=1` to disable file uploads; the API will respond with `403 Forbidden` if a client attempts to upload files
+- Uploaded files live under `<dataDir>/files` and are included in `mantisbase backup` and `POST /api/v1/sys/backups` unless the backup opts out. See [Backups](api.md#backups)
 

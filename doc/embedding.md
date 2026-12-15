@@ -366,7 +366,7 @@ curl -H "Authorization: Bearer mb_sk_..." \
 - API keys and OAuth routes live under `/api/v1/auth/<entity>/api-keys` and `/api/v1/auth/<entity>/oauth/`
 - Schema management endpoints are at `/api/v1/schemas/*` (admin only)
 - File serving endpoints are at `/api/v1/files/*`
-- System endpoints are at `/api/v1/sys/*` (logs, admins, settings, api-keys, oauth); health is at `/api/v1/health`
+- System endpoints are at `/api/v1/sys/*` (logs, admins, settings, api-keys, oauth, backups); health is at `/api/v1/health`
 
 ---
 
