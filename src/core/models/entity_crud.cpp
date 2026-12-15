@@ -112,88 +112,105 @@ namespace mb {
     // CRUD OPS                                                                    //
     // --------------------------------------------------------------------------- //
 
-    Record MbEntity::create(const json &record, const json &opts) const {
-        // MbDatabase session & transaction instance
-        const auto &sql = mbApp().db().session();
-        soci::transaction tr(*sql);
+    namespace {
+        // Snowflake / UUIDv7 collisions are vanishingly rare; prefer insert-first
+        // and only regenerate the id when the DB reports a PK/id unique violation.
+        constexpr int kMaxCreateInsertAttempts = 3;
 
-        try {
-            // Create a random ID, then check if it exists already in the DB
-            std::string id = mbApp().snowflakeId();
-            int trials = 1;
-            while (recordExists(id)) {
-                // Try getting a new ID ten times before giving up. Avoid infinite loops
-                if (trials >= 10)
-                    break;
-
-                id = mbApp().snowflakeId();
-                trials++;
+        bool isRetryableIdCollision(const soci::soci_error &e) {
+            if (e.get_error_category() != soci::soci_error::constraint_violation) {
+                return false;
             }
 
-            // Create default time values
-            std::time_t current_t = time(nullptr);
-            std::tm created_tm = toUtcTime(current_t);
-            std::string columns, placeholders;
+            std::string msg = e.get_error_message();
+            toLowerCase(msg);
 
-            // Clone record for editing ...
-            json new_record = record;
-
-            // Force default values here ...
-            new_record["id"] = "";
-            new_record["created"] = nullptr;
-            new_record["updated"] = nullptr;
-
-            columns += "id";
-            placeholders += ":id";
-            columns += ", created";
-            placeholders += ", :created";
-            columns += ", updated";
-            placeholders += ", :updated";
-
-            // Create the field cols and value cols as concatenated strings
-            for (const auto &[field_name, _]: record.items()) {
-                // First, ensure the key exists in our schema fields
-                if (auto field_schema = findField(field_name); !field_schema.has_value()) continue;
-
-                new_record[field_name] = record[field_name];
-                const auto col = sqlIdentifier(field_name);
-                columns += columns.empty() ? col : ", " + col;
-                placeholders += placeholders.empty() ? (":" + col) : (", :" + col);
+            // SQLite: "unique constraint failed: table.id"
+            // PostgreSQL: "Key (id)=(...)" / constraint "pk_<table>_id"
+            // MySQL: "Duplicate entry ... for key 'PRIMARY'"
+            if (msg.find("primary key") != std::string::npos) return true;
+            if (msg.find("for key 'primary'") != std::string::npos) return true;
+            if (msg.find("(id)") != std::string::npos) return true;
+            if (msg.find(".id") != std::string::npos) return true;
+            if (msg.find("pk_") != std::string::npos && msg.find("_id") != std::string::npos) {
+                return true;
             }
-
-            // Create the SQL Query. RETURNING * lets us read the freshly stored
-            // row back in the same round-trip instead of issuing a separate
-            // SELECT (supported by SQLite >= 3.35 and PostgreSQL).
-            std::string sql_query = std::format("INSERT INTO {} ({}) VALUES ({}) RETURNING *",
-                                                sqlIdentifier(name()), columns, placeholders);
-
-            // Bind soci::values to entity values
-            auto vals = json2SociValue(new_record, fields());
-            vals.set("id", id, soci::i_ok);
-            vals.set("created", created_tm, soci::i_ok);
-            vals.set("updated", created_tm, soci::i_ok);
-
-            // Execute the insert and fetch the newly-created row in one go
-            soci::row r;
-            *sql << sql_query, soci::use(vals), soci::into(r);
-            tr.commit();
-
-            // Wake the realtime worker to deliver the change immediately.
-            mbApp().rt().notifyChange();
-
-            auto added_row = sociRow2Json(mbApp().dbType(), r, fields());
-
-            // Remove user password from the response
-            if (type() == "auth") added_row.erase("password");
-#ifdef MB_SCRIPTING_ENABLED
-            mbApp().notifyScriptRecordCreated(name(), added_row.value("id", std::string{}));
-#endif
-            return added_row;
-        } catch (...) {
-            // Handles anything else
-            // logEntry::critical("Error executing MbEntity::create()");
-            throw; // rethrow unknown exception
+            return false;
         }
+    }
+
+    Record MbEntity::create(const json &record, const json &opts) const {
+        (void)opts;
+
+        // Clone record and force system fields; build SQL once outside the retry loop.
+        json new_record = record;
+        new_record["id"] = "";
+        new_record["created"] = nullptr;
+        new_record["updated"] = nullptr;
+
+        std::string columns = "id, created, updated";
+        std::string placeholders = ":id, :created, :updated";
+
+        for (const auto &[field_name, _]: record.items()) {
+            if (auto field_schema = findField(field_name); !field_schema.has_value()) continue;
+
+            new_record[field_name] = record[field_name];
+            const auto col = sqlIdentifier(field_name);
+            columns += ", " + col;
+            placeholders += ", :" + col;
+        }
+
+        // RETURNING * reads the stored row in the same round-trip
+        // (SQLite >= 3.35 and PostgreSQL).
+        const std::string sql_query = std::format(
+            "INSERT INTO {} ({}) VALUES ({}) RETURNING *",
+            sqlIdentifier(name()), columns, placeholders);
+
+        for (int attempt = 0; attempt < kMaxCreateInsertAttempts; ++attempt) {
+            const auto sql = mbApp().db().session();
+            soci::transaction tr(*sql);
+
+            try {
+                const std::string id = mbApp().snowflakeId();
+                const std::time_t current_t = time(nullptr);
+                std::tm created_tm = toUtcTime(current_t);
+
+                auto vals = json2SociValue(new_record, fields());
+                vals.set("id", id, soci::i_ok);
+                vals.set("created", created_tm, soci::i_ok);
+                vals.set("updated", created_tm, soci::i_ok);
+
+                soci::row r;
+                *sql << sql_query, soci::use(vals), soci::into(r);
+                tr.commit();
+
+                mbApp().rt().notifyChange();
+
+                auto added_row = sociRow2Json(mbApp().dbType(), r, fields());
+                if (type() == "auth") added_row.erase("password");
+#ifdef MB_SCRIPTING_ENABLED
+                mbApp().notifyScriptRecordCreated(name(), added_row.value("id", std::string{}));
+#endif
+                return added_row;
+            } catch (const soci::soci_error &e) {
+                // Transaction rolls back when `tr` leaves scope.
+                if (!isRetryableIdCollision(e)) {
+                    throw;
+                }
+                if (attempt + 1 >= kMaxCreateInsertAttempts) {
+                    throw MbException(
+                        500,
+                        "Failed to create record after id collision retries.",
+                        e.what());
+                }
+                mbApp().logger().trace(
+                    "MbEntity", "Id Collision Retry",
+                    fmt::format("Retrying create for `{}` after id collision (attempt {})",
+                                name(), attempt + 1));
+            }
+        }
+
+        throw MbException(500, "Failed to create record after id collision retries.");
     }
 
     EntityListPage MbEntity::listPage(const json &opts) const {

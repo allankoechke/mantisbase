@@ -11,6 +11,7 @@
 #define DATABASE_H
 
 #include <memory>
+#include <vector>
 #include <soci/soci.h>
 #include <nlohmann/json.hpp>
 #include <mantisbase/core/private-impl/soci_custom_types.hpp>
@@ -133,6 +134,17 @@ namespace mb {
     };
 
     /**
+     * @brief Optional sink for capturing SQL text issued through @ref MbLoggerImpl.
+     *
+     * Used by tests (and optionally by tooling) to assert which statements ran.
+     * Pass nullptr to disable capture. Capture is thread-local.
+     */
+    namespace detail {
+        MANTISBASE_API void setSqlQueryCapture(std::vector<std::string> *sink) noexcept;
+        MANTISBASE_API std::vector<std::string> *sqlQueryCapture() noexcept;
+    }
+
+    /**
      * @brief MbLogger implementation for soci, allowing us to override the default logging behaviour
      * with our own custom logger.
      */
@@ -144,6 +156,9 @@ namespace mb {
          */
         void start_query(std::string const &query) override {
             last_query_ = query;
+            if (auto *sink = detail::sqlQueryCapture()) {
+                sink->push_back(query);
+            }
             logger_impl::start_query(query);
         }
 

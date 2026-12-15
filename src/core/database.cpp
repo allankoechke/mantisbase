@@ -686,4 +686,18 @@ namespace mb {
         return runScriptQuery(ctx, sql, 1);
     }
 #endif
+
+    namespace detail {
+        namespace {
+            thread_local std::vector<std::string> *g_sql_query_capture = nullptr;
+        }
+
+        void setSqlQueryCapture(std::vector<std::string> *sink) noexcept {
+            g_sql_query_capture = sink;
+        }
+
+        std::vector<std::string> *sqlQueryCapture() noexcept {
+            return g_sql_query_capture;
+        }
+    } // namespace detail
 } // namespace mb
