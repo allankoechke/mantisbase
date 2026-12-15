@@ -1,0 +1,171 @@
+#include <gtest/gtest.h>
+
+#include <atomic>
+#include <chrono>
+#include <format>
+#include <future>
+#include <string>
+
+#include <trantor/net/EventLoopThread.h>
+#include <trantor/net/InetAddress.h>
+#include <trantor/net/TcpClient.h>
+
+#include "../common/test_fixture.h"
+#include "../common/test_helpers.h"
+
+namespace {
+
+class EnvGuard {
+public:
+    explicit EnvGuard(const char *key)
+        : key_(key), previous_(mb::getEnvOrDefault(key, "")) {}
+
+    ~EnvGuard() {
+        if (previous_.empty())
+            TestHelpers::setEnvVar(key_.c_str());
+        else
+            TestHelpers::setEnvVar(key_.c_str(), previous_);
+    }
+
+    void set(const std::string &value) const { TestHelpers::setEnvVar(key_.c_str(), value); }
+    void unset() const { TestHelpers::setEnvVar(key_.c_str()); }
+
+private:
+    std::string key_;
+    std::string previous_;
+};
+
+long long gaugeValue(const std::string &body, const std::string &name) {
+    const std::string needle = "\n" + name + " ";
+    const auto pos = body.find(needle);
+    if (pos == std::string::npos)
+        return -1;
+    return std::stoll(body.substr(pos + needle.size()));
+}
+
+class ScopedSseConnection {
+public:
+    ScopedSseConnection(int port, std::string path)
+        : port_(port), path_(std::move(path)) {
+        loopThread_.run();
+        auto *loop = loopThread_.getLoop();
+        trantor::InetAddress addr("127.0.0.1", static_cast<uint16_t>(port_));
+        tcpClient_ = std::make_shared<trantor::TcpClient>(loop, addr, "metricsSse");
+
+        tcpClient_->setConnectionCallback([this](const trantor::TcpConnectionPtr &conn) {
+            if (!conn->connected())
+                return;
+            conn->send(std::format(
+                "GET {} HTTP/1.1\r\n"
+                "Host: 127.0.0.1:{}\r\n"
+                "Accept: text/event-stream\r\n"
+                "Connection: keep-alive\r\n\r\n",
+                path_, port_));
+        });
+
+        tcpClient_->setMessageCallback([this](const trantor::TcpConnectionPtr &, trantor::MsgBuffer *buf) {
+            buffer_.append(buf->peek(), buf->readableBytes());
+            buf->retrieveAll();
+            if (ready_.load())
+                return;
+            if (buffer_.find("event: connected") != std::string::npos) {
+                ready_.store(true);
+                readyPromise_.set_value();
+            }
+        });
+
+        tcpClient_->connect();
+        readyFuture_ = readyPromise_.get_future();
+    }
+
+    bool waitForConnected(std::chrono::milliseconds timeout = std::chrono::seconds(5)) {
+        return readyFuture_.wait_for(timeout) == std::future_status::ready;
+    }
+
+    void close() {
+        if (closed_)
+            return;
+        closed_ = true;
+        if (auto *loop = loopThread_.getLoop()) {
+            std::promise<void> done;
+            auto doneFuture = done.get_future();
+            loop->runInLoop([this, &done]() {
+                if (tcpClient_) {
+                    tcpClient_->disconnect();
+                    tcpClient_.reset();
+                }
+                done.set_value();
+            });
+            doneFuture.wait_for(std::chrono::seconds(2));
+        }
+    }
+
+    ~ScopedSseConnection() { close(); }
+
+private:
+    int port_{0};
+    std::string path_;
+    trantor::EventLoopThread loopThread_;
+    std::shared_ptr<trantor::TcpClient> tcpClient_;
+    std::string buffer_;
+    std::promise<void> readyPromise_;
+    std::future<void> readyFuture_;
+    std::atomic<bool> ready_{false};
+    bool closed_{false};
+};
+
+class IntegrationMetricsTest : public MbServerFixture {
+protected:
+    void SetUp() override {
+        MbServerFixture::SetUp();
+        client = std::make_unique<TestHttp::Client>("127.0.0.1", getPort());
+    }
+
+    void TearDown() override {
+        client.reset();
+        MbServerFixture::TearDown();
+    }
+
+    std::unique_ptr<TestHttp::Client> client;
+};
+
+} // namespace
+
+TEST_F(IntegrationMetricsTest, DisabledRouteIsNotFound) {
+    EnvGuard env("MB_METRICS");
+    env.unset();
+
+    auto missing = client->Get("/api/v1/metrics");
+    ASSERT_TRUE(missing != nullptr);
+    EXPECT_EQ(missing->status, 404);
+    EXPECT_NE(missing->body.find("Not found"), std::string::npos);
+
+    env.set("0");
+    auto off = client->Get("/api/v1/metrics");
+    ASSERT_TRUE(off != nullptr);
+    EXPECT_EQ(off->status, 404);
+}
+
+TEST_F(IntegrationMetricsTest, LocalhostScrapeShowsSseConnections) {
+    EnvGuard env("MB_METRICS");
+    env.set("1");
+
+    auto before = client->Get("/api/v1/metrics");
+    ASSERT_TRUE(before != nullptr);
+    ASSERT_EQ(before->status, 200) << before->body;
+    EXPECT_NE(before->header("content-type").find("text/plain"), std::string::npos);
+    EXPECT_NE(before->body.find("sse_connections"), std::string::npos);
+    const auto before_count = gaugeValue(before->body, "mantisbase_sse_connections");
+    ASSERT_GE(before_count, 0);
+
+    ScopedSseConnection sse(getPort(), "/api/v1/realtime");
+    ASSERT_TRUE(sse.waitForConnected()) << "SSE client did not receive the connected event";
+
+    auto after = client->Get("/api/v1/metrics");
+    ASSERT_TRUE(after != nullptr);
+    ASSERT_EQ(after->status, 200) << after->body;
+    const auto after_count = gaugeValue(after->body, "mantisbase_sse_connections");
+    EXPECT_GT(after_count, before_count);
+
+    sse.close();
+}

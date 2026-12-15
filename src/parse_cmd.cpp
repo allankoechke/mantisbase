@@ -322,6 +322,9 @@ namespace mb {
         serve_command.add_argument("--skip-admin-setup")
                 .flag()
                 .help("Skip first-boot admin browser setup (also MB_SKIP_ADMIN_SETUP=1)");
+        serve_command.add_argument("--metrics")
+                .flag()
+                .help("Expose GET /api/v1/metrics (also MB_METRICS=1). Off by default.");
         serve_command.add_argument("--pool-size", "--poolSize")
                 .scan<'i', int>()
                 .help("Database connection pool size (default: 4 for sqlite3, 10 for postgresql)");
@@ -513,6 +516,8 @@ namespace mb {
             setPort(serve_command.get<int>("--port"));
             if (serve_command.get<bool>("--skip-admin-setup"))
                 setSkipAdminSetup(true);
+            if (serve_command.get<bool>("--metrics"))
+                setMetricsEnabled(true);
             m_toStartServer = true;
             return;
         }

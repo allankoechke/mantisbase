@@ -43,6 +43,7 @@ All REST endpoints live under `/api/v1/` and are grouped by namespace:
 | `/api/v1/schemas/` | Schema management (admin only) |
 | `/api/v1/files/` | Uploaded file serving |
 | `/api/v1/health` | Server health check |
+| `/api/v1/metrics` | Process counters for hub sizing (off unless enabled; loopback or admin) |
 | `/api/v1/sys/logs/` | System logs (admin only) |
 | `/api/v1/sys/admins/` | Admin accounts, admin auth, and initial setup |
 | `/api/v1/sys/api-keys/` | Admin API key management |
@@ -662,6 +663,31 @@ Most system endpoints are grouped under `/api/v1/sys/`. The health check is at `
 | GET | `/api/v1/health` | Server health and uptime |
 
 See [Healthcheck](healthcheck.md) for details.
+
+### Metrics
+
+`GET /api/v1/metrics` returns Prometheus text (`text/plain; version=0.0.4; charset=utf-8`). The route answers **404** until metrics are turned on with `mantisbase serve --metrics` or `MB_METRICS=1`.
+
+A request from a loopback address (`127.0.0.1`, `::1`) is served without a token. Any other peer needs an admin token: missing auth is **401**, a non-admin token is **403**. The peer address is the TCP connection, so `X-Forwarded-For` does not make a remote client look local.
+
+The scrape reads counters kept in the process. It does not open a database session. `mantisbase_change_log_rows` is refreshed by the realtime worker on its read-only connection.
+
+| Metric | Kind | Meaning |
+|--------|------|---------|
+| `mantisbase_sse_connections` | gauge | Open Server-Sent Events connections (cap 1024) |
+| `mantisbase_inflight_requests` | gauge | Requests currently inside the router |
+| `mantisbase_pool_checkout_wait_seconds` | counter | Time spent leasing a pooled database connection |
+| `mantisbase_pool_checkouts` | counter | Pool leases taken through `Database::session()` |
+| `mantisbase_pool_size` | gauge | Configured pool size |
+| `mantisbase_change_log_rows` | gauge | Rows in `mb_change_log`, sampled by the realtime worker |
+| `mantisbase_bcrypt_seconds` | counter | Time spent in bcrypt hash or verify |
+| `mantisbase_access_rule_seconds` | counter | Time spent evaluating access rules |
+| `mantisbase_database_info` | gauge | `1`, labeled with the active database `type` |
+
+```bash
+MB_METRICS=1 mantisbase serve
+curl -s http://127.0.0.1:7070/api/v1/metrics
+```
 
 ### Backups
 

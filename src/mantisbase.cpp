@@ -684,6 +684,14 @@ namespace mb {
         m_skipAdminSetup = skip;
     }
 
+    bool MantisBase::metricsEnabled() const {
+        return m_metricsEnabled;
+    }
+
+    void MantisBase::setMetricsEnabled(const bool enabled) {
+        m_metricsEnabled = enabled;
+    }
+
     inline bool MantisBase::ensureDirsAreCreated() const {
         // Data Directory
         if (!createDirs(resolvePath(m_dataDir)))

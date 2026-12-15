@@ -135,6 +135,7 @@ namespace mb {
 #endif
 
         void pruneChangeLog(int up_to_id); // Delete consumed rows from mb_change_log (SQLite)
+        void sampleChangeLogRows(); // COUNT(*) on the read-only connection, once per wake
 
         const MantisBase &mApp; // Owning application (injected)
         int last_id = -1; // Last db ID to be queried, only query newer than this

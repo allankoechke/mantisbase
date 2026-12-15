@@ -21,6 +21,7 @@
 // Core components
 #include "core/context_store.h"
 #include "core/backup.h"
+#include "core/metrics.h"
 #include "core/database.h"
 #include "core/exceptions.h"
 #include "core/expr_evaluator.h"

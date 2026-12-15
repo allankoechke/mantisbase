@@ -95,6 +95,7 @@ You can configure MantisBase using environment variables or by mounting a config
 | `MB_DATABASE_TYPE` | MbDatabase type: `sqlite3`, `postgresql` | `sqlite3` |
 | `MB_DATABASE_URL` | MbDatabase connection string (for PostgreSQL) | — |
 | `MB_SKIP_ADMIN_SETUP` | Set to `1` to skip the first-boot admin setup prompt | `0` |
+| `MB_METRICS` | Set to `1` to expose `GET /api/v1/metrics`. Loopback scrapes need no token; other peers need an admin token. Off leaves the route as **404** | `0` |
 | `MB_DEFAULT_ADMIN_EMAIL` | Admin email for `admins --add` when no positional args given | — |
 | `MB_DEFAULT_ADMIN_PASSWORD` | Admin password for `admins --add` when no positional args given | — |
 | `MB_OAUTH_ENCRYPTION_KEY` | Encryption key for OAuth client secrets. **Required when OAuth is used** (at least 32 chars). No longer falls back to `MB_JWT_SECRET`, so the token-signing key and the secret-at-rest key stay separate | — |
@@ -118,6 +119,7 @@ Once the container is running, access the API at:
 - API Endpoints: `http://localhost:7070/api/v1/`
 - Admin Dashboard: `http://localhost:7070/mb`
 - Health Check: `http://localhost:7070/api/v1/health`
+- Metrics (when `MB_METRICS=1`): `http://127.0.0.1:7070/api/v1/metrics`
 
 ---
 

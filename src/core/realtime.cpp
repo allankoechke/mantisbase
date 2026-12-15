@@ -2,6 +2,9 @@
 #include "../../include/mantisbase/mantisbase.h"
 #include "../../include/mantisbase/core/exceptions.h"
 #include "../../include/mantisbase/core/database.h"
+#include "../../include/mantisbase/core/metrics.h"
+
+#include <cstdlib>
 
 #include <soci/soci.h>
 #include "soci/sqlite3/soci-sqlite3.h"
@@ -393,6 +396,8 @@ void mb::MbRtDbWorker::runSQlite() {
 
         if (!m_running.load()) break;
 
+        sampleChangeLogRows();
+
         // Drain all pending change rows before sleeping again, so a burst of
         // writes is delivered promptly rather than one batch per wake-up.
         try {
@@ -470,6 +475,29 @@ void mb::MbRtDbWorker::notify() {
     cv.notify_one();
 }
 
+void mb::MbRtDbWorker::sampleChangeLogRows() {
+    try {
+        if (m_db_type == "sqlite3" && sql_ro) {
+            int count = 0;
+            *sql_ro << "SELECT COUNT(*) FROM mb_change_log", soci::into(count);
+            metricsSetChangeLogRows(count);
+            return;
+        }
+#if MB_HAS_POSTGRESQL
+        if (m_db_type == "postgresql" && psql) {
+            PGresult *res = PQexec(psql.get(), "SELECT COUNT(*) FROM mb_change_log");
+            if (res != nullptr && PQresultStatus(res) == PGRES_TUPLES_OK && PQntuples(res) == 1) {
+                const char *value = PQgetvalue(res, 0, 0);
+                if (value != nullptr)
+                    metricsSetChangeLogRows(std::atoll(value));
+            }
+            PQclear(res);
+        }
+#endif
+    } catch (const std::exception &) {
+    }
+}
+
 void mb::MbRtDbWorker::pruneChangeLog(const int up_to_id) {
     // The poller connection (sql_ro) is read-only, so acquire a writable
     // session from the main pool for the delete. The pk index on `id` makes
@@ -494,6 +522,8 @@ void mb::MbRtDbWorker::runPostgreSQL() {
         }
 
         try {
+            sampleChangeLogRows();
+
             // Wait for notifications using select()
             fd_set input_mask;
             FD_ZERO(&input_mask);

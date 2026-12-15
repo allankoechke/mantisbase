@@ -53,9 +53,10 @@ If the server encounters an error while processing the health check, it may retu
 ## Usage
 
 - Verify server availability and responsiveness
-- Integrate with monitoring systems (Prometheus, Nagios, etc.)
 - Use in orchestration systems (Kubernetes liveness/readiness probes, Docker health checks)
 - Load balancer health checks
+
+Process counters for hub sizing (pool checkout wait, in-flight requests, SSE connections, bcrypt, access-rule time) are a separate scrape. Enable `GET /api/v1/metrics` with `MB_METRICS=1` or `mantisbase serve --metrics`. See [Metrics](api.md#metrics).
 
 **Example Docker health check:**
 

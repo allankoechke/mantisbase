@@ -19,6 +19,7 @@
 #include <spdlog/sinks/ansicolor_sink.h>
 
 #include "../include/mantisbase/core/exceptions.h"
+#include "../include/mantisbase/core/metrics.h"
 #include "../include/mantisbase/core/middlewares.h"
 #include "../include/mantisbase/core/models/access_rules.h"
 #include "../include/mantisbase/core/models/entity_schema.h"
@@ -372,6 +373,7 @@ namespace mb {
 
         // Health check endpoint registration
         router.Get("/api/v1/health", healthCheckHandler());
+        router.Get("/api/v1/metrics", metricsHandler());
 
         // /api/v1/sys/*
         router.Get("/api/v1/sys/logs", handleLogs(), {requireAdminAuth()});
@@ -557,6 +559,30 @@ namespace mb {
         return [](const MbRequest &, const MbResponse &res) {
             res.setHeader("Cache-Control", "no-cache");
             res.send(200, R"({"status": "OK"})", "application/json");
+        };
+    }
+
+    std::function<void(MbRequest &, MbResponse &)> MbRouter::metricsHandler() {
+        return [](MbRequest &req, MbResponse &res) {
+            if (!metricsEnabled(req.mbApp())) {
+                res.sendJSON(404, {
+                                 {"status", 404},
+                                 {"error", "Not found"},
+                                 {"data", json::object()}
+                             });
+                return;
+            }
+
+            // Use the TCP peer. remoteAddr() honors X-Forwarded-For.
+            const auto peer = req.drogonRequest()->peerAddr().toIp();
+            if (!metricsPeerIsLoopback(peer)) {
+                if (requireAdminAuth()(req, res) == MbHandlerResponse::Handled)
+                    return;
+            }
+
+            // Reads in-process counters and the SSE session table. No database session.
+            res.setHeader("Cache-Control", "no-store, no-cache");
+            res.send(200, renderMetrics(req.mbApp()), "text/plain; version=0.0.4; charset=utf-8");
         };
     }
 

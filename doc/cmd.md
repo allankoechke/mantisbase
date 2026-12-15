@@ -36,7 +36,7 @@ When an environment variable is set, it overrides the matching CLI option. For l
 Start the HTTP server.
 
 ```bash
-mantisbase serve [--host=<host>] [--port=<port>] [--pool-size=<int>] [--skip-admin-setup]
+mantisbase serve [--host=<host>] [--port=<port>] [--pool-size=<int>] [--skip-admin-setup] [--metrics]
 ```
 
 | Option | Description | Default |
@@ -45,8 +45,9 @@ mantisbase serve [--host=<host>] [--port=<port>] [--pool-size=<int>] [--skip-adm
 | `--port` | Listen port | `7070` |
 | `--pool-size` | MbDatabase connection pool size (`--poolSize`) | `4` (sqlite3), `10` (postgresql) |
 | `--skip-admin-setup` | Skip first-boot admin browser setup | off |
+| `--metrics` | Expose `GET /api/v1/metrics` | off |
 
-`MB_SKIP_ADMIN_SETUP=1` also skips admin setup (even without the flag).
+`MB_SKIP_ADMIN_SETUP=1` also skips admin setup (even without the flag). `MB_METRICS=1` exposes the metrics endpoint (even without `--metrics`). The endpoint stays **404** while both are off. See [REST API Reference — Metrics](api.md#metrics).
 
 | Env variable | Description |
 |--------------|-------------|

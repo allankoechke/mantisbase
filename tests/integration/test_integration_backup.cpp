@@ -15,8 +15,15 @@ protected:
         adminToken = TestHelpers::createTestAdminToken(*client, mantis());
     }
 
+    void TearDown() override {
+        if (!entityName.empty())
+            TestHelpers::cleanupTestEntity(*client, entityName, adminToken);
+        MbServerFixture::TearDown();
+    }
+
     std::unique_ptr<TestHttp::Client> client;
     std::string adminToken;
+    std::string entityName;
 };
 
 TEST_F(IntegrationBackupTest, NonAdminsCannotCreateBackups) {
@@ -28,7 +35,8 @@ TEST_F(IntegrationBackupTest, NonAdminsCannotCreateBackups) {
     auto suffix = mb::generateShortId(6);
     for (char &c: suffix)
         c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    const auto entity_name = "bkuser_" + suffix;
+    entityName = "bkuser_" + suffix;
+    const auto &entity_name = entityName;
     nlohmann::json schema = {
         {"name", entity_name},
         {"type", "auth"},
