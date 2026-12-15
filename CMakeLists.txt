@@ -9,7 +9,7 @@ set(CMAKE_CXX_STANDARD 20)
 # doc/docker.md
 # docker/Dockerfile
 # docker/docker-compose.yaml
-project(MantisBase VERSION 0.4.9)
+project(MantisBase VERSION 0.4.10)
 
 # Set output directories to match SOCI's
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
@@ -99,6 +99,8 @@ set( MB_SOURCES
         src/core/api_keys.cpp
         src/core/router_oauth.cpp
         src/core/router_api_keys.cpp
+        src/core/backup.cpp
+        src/core/router_backup.cpp
         src/utils/crypto_utils.cpp
 
         src/core/models/entity.cpp

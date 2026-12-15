@@ -294,6 +294,9 @@ namespace mb
         /** @return File asset manager for entity upload fields. */
         [[nodiscard]] MbFilesMgr& files() const;
 
+        /** @return Consistent SQLite snapshot and archive service. */
+        [[nodiscard]] MbBackup& backup() const;
+
         /** @return Structured application logger. */
         [[nodiscard]] MbLogger& logger() const;
 
@@ -449,6 +452,7 @@ namespace mb
         std::unique_ptr<MbLogger> m_logger;
         std::unique_ptr<MbDatabase> m_database;
         std::unique_ptr<MbFilesMgr> m_files;
+        std::unique_ptr<MbBackup> m_backup;
         std::unique_ptr<MbRealtimeDB> m_realtime;
         std::unique_ptr<MbAuth> m_auth;
         std::unique_ptr<MbRouter> m_router;

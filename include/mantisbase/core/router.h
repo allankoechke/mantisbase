@@ -158,6 +158,8 @@ namespace mb {
 
         void registerOAuthRoutes();
 
+        void registerBackupRoutes();
+
         static std::string getMimeType(const std::string &path);
 
         static std::function<void(const MbRequest &, MbResponse &)> handleAdminDashboardRoute();

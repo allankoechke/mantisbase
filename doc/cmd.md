@@ -8,7 +8,7 @@ MantisBase has a comprehensive CLI built on `argparse` for server management, ad
 mantisbase [global options] <subcommand> [subcommand options]
 ```
 
-Only **one subcommand** may be used per invocation: `serve`, `admins`, `migrations`, or `schema`.
+Only **one subcommand** may be used per invocation: `serve`, `admins`, `schema`, `migrate`, or `backup`.
 
 ---
 
@@ -173,6 +173,50 @@ mantisbase migrate apply  --from <file.json>
 ```bash
 mantisbase migrate schema --to 123.json
 mantisbase migrate schema --from /path/to/123.json
+```
+
+---
+
+## backup
+
+Write a consistent snapshot of the SQLite database and the uploaded files. The command uses SQLite's online backup API, so it is safe to run while the server is accepting writes. The archive does not include a live WAL file.
+
+```bash
+mantisbase backup --out <file.zip> [--with-logs] [--no-files]
+```
+
+| Option | Description |
+|--------|-------------|
+| `--out <file.zip>` | Archive to write. Required |
+| `--with-logs` | Include `mantis_logs.db` |
+| `--no-files` | Omit `files/` |
+
+`--data-dir` selects the data directory, the same as the other commands. Online backup is SQLite only.
+
+**Example:**
+
+```bash
+mantisbase --data-dir ./data backup --out ./mantis-backup.zip
+mantisbase backup --out ./mantis-backup.zip --with-logs
+```
+
+### Restore
+
+Restore while the process is stopped. A live restore is not supported.
+
+1. Stop `mantisbase`.
+2. Move the current data directory aside.
+3. Create a new data directory and extract the archive into it.
+4. Start `mantisbase` against that directory.
+
+The archive contains `backup.json`, a standalone `mantis.db`, and `files/` when the backup included uploads. `mantis_logs.db` is present only when `--with-logs` (or `"include_logs": true` on the API) was used.
+
+Do not leave an old `mantis.db-wal` or `mantis.db-shm` next to the restored `mantis.db`. SQLite would replay that WAL onto the snapshot. Extracting into an empty data directory avoids that.
+
+```bash
+mkdir -p /tmp/mantis-restore
+unzip ./mantis-backup.zip -d /tmp/mantis-restore
+mantisbase --data-dir /tmp/mantis-restore serve
 ```
 
 ---

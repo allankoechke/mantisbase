@@ -25,7 +25,9 @@ endif ()
 file(GLOB TEST_FILES
         main.cpp
         unit/test_database.cpp
+        unit/test_backup.cpp
         unit/test_models.cpp
+        unit/test_entity_create.cpp
         unit/test_expr_eval.cpp
         unit/test_jwt.cpp
         unit/test_access_rules.cpp
@@ -48,6 +50,7 @@ file(GLOB TEST_FILES
         integration/test_integration_ws.cpp
         integration/test_integration_multi_instance.cpp
         integration/test_integration_settings.cpp
+        integration/test_integration_backup.cpp
         integration/test_integration_scripting.cpp
         integration/test_integration_redirect.cpp
 )

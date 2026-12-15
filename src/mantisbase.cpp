@@ -235,6 +235,7 @@ namespace mb {
         m_kvStore = std::make_unique<MbKVStore>(*this); // depends on db(), router() & http()
         m_opts = std::make_unique<argparse::ArgumentParser>();
         m_files = std::make_unique<MbFilesMgr>(*this);
+        m_backup = std::make_unique<MbBackup>(*this);
         m_auth = std::make_unique<MbAuth>(*this);
     }
 
@@ -256,6 +257,9 @@ namespace mb {
 
         logger().trace("Core", "Closing Units");
         try {
+            // Join any snapshot thread before the database closes.
+            if (m_backup) m_backup.reset();
+
             // Reset MbAuth object
             if (m_auth) m_auth.reset();
 
@@ -388,6 +392,14 @@ namespace mb {
         }
 
         return *m_files;
+    }
+
+    MbBackup &MantisBase::backup() const {
+        if (!isCreated()) {
+            throw MbException(500, "Backup Mgr is not created!");
+        }
+
+        return *m_backup;
     }
 
     MbLogger &MantisBase::logger() const {

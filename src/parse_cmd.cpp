@@ -389,11 +389,26 @@ namespace mb {
         migrate_command.add_subparser(migrations_command);
         migrate_command.add_subparser(migrate_schema_command);
 
+        argparse::ArgumentParser backup_command("backup");
+        backup_command.add_description("Write a consistent snapshot of the data directory");
+        backup_command.add_argument("--out")
+                .required()
+                .nargs(1)
+                .metavar("FILE")
+                .help("Zip archive to write");
+        backup_command.add_argument("--with-logs")
+                .flag()
+                .help("Include mantis_logs.db in the archive");
+        backup_command.add_argument("--no-files")
+                .flag()
+                .help("Omit uploaded files under data/files");
+
         // Program sub parsers
         program.add_subparser(serve_command);
         program.add_subparser(admins_command);
         program.add_subparser(schema_command);
         program.add_subparser(migrate_command);
+        program.add_subparser(backup_command);
 
         try {
             std::vector<const char *> argv;
@@ -712,10 +727,29 @@ namespace mb {
             }
         }
 
+        if (program.is_subcommand_used("backup")) {
+            BackupOptions options;
+            options.output_path = backup_command.get<std::string>("--out");
+            options.include_logs = backup_command.get<bool>("--with-logs");
+            options.include_files = !backup_command.get<bool>("--no-files");
+            options.force_sync = true;
+            try {
+                const auto job = backup().create(options);
+                if (job.state != "completed")
+                    quit(500, job.error.empty() ? "Backup failed" : job.error);
+                quit(0, "");
+            } catch (const MbException &e) {
+                quit(e.code(), e.what());
+            } catch (const std::exception &e) {
+                quit(500, e.what());
+            }
+        }
+
         logger().info("", "No subcommand specified. Try: "
                           "\n\t - `mantisbase --help` to see all available commands."
                           "\n\t - `mantisbase serve` to start http server"
-                          "\n\t - `mantisbase admins [options]` for admin account management");
+                          "\n\t - `mantisbase admins [options]` for admin account management"
+                          "\n\t - `mantisbase backup --out <file.zip>` for a consistent snapshot");
         quit(0);
     }
 
