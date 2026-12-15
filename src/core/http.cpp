@@ -5,6 +5,7 @@
 #include "../../include/mantisbase/core/files.h"
 #include "../../include/mantisbase/core/http.h"
 #include "../../include/mantisbase/core/kv_store.h"
+#include "../../include/mantisbase/core/metrics.h"
 
 #include <drogon/drogon.h>
 #include <regex>
@@ -130,6 +131,14 @@ namespace mb {
                 ](
             const drogon::HttpRequestPtr &req,
             std::function<void(const drogon::HttpResponsePtr &)> &&callback) {
+            struct InflightGuard {
+                InflightGuard() { metricsAddInflight(1); }
+                ~InflightGuard() { metricsAddInflight(-1); }
+                InflightGuard(const InflightGuard &) = delete;
+                InflightGuard &operator=(const InflightGuard &) = delete;
+            } inflight;
+            (void)inflight;
+
             MbRequest ma_req{mbApp(), req};
             MbResponse ma_res{mbApp()};
 

@@ -1,5 +1,6 @@
 #include "../../../include/mantisbase/core/models/access_rules.h"
 #include "mantisbase/core/exceptions.h"
+#include "mantisbase/core/metrics.h"
 #include "mantisbase/core/expr_evaluator.h"
 #include "mantisbase/core/http.h"
 #include <algorithm>
@@ -242,6 +243,7 @@ namespace mb {
     }
 
     MbAccessEvalResult evaluateAccessRule(const MbAccessRule &rule, const MbAccessEvalContext &ctx) {
+        MetricsNanos timer(&metricsAddAccessRule);
         if (isAdminAuth(ctx.auth)) {
             return MbAccessEvalResult::Allow;
         }

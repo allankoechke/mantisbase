@@ -167,6 +167,7 @@ namespace mb {
         static std::function<void(MbRequest &, MbResponse &)> fileServingHandler();
 
         static std::function<void(const MbRequest &, MbResponse &)> healthCheckHandler();
+        static std::function<void(MbRequest &, MbResponse &)> metricsHandler();
 
         ///> Sync Advice to return handler that generates unique IDs per request
         const std::function<drogon::HttpResponsePtr(const drogon::HttpRequestPtr &)> reqIdSyncAdvice();
