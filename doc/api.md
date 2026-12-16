@@ -575,11 +575,11 @@ Both `on_update` and `on_delete` support the following policies:
 
 When creating or updating schemas with foreign keys, MantisBase automatically validates:
 
-1. **Referenced MbEntity Exists** - The entity referenced by `foreign_key.entity` must exist
+1. **Referenced MbEntity Exists** - The entity referenced by `foreign_key.entity` must exist (create the target first, or use a self-reference)
 2. **Referenced Field Exists** - The field specified in `foreign_key.field` must exist in the referenced entity
-3. **Type Compatibility** - Field types should be compatible (warnings issued for mismatches)
+3. **Type Match** - The FK field type must match the referenced field type (e.g. string→string, int→int)
 
-**Note:** If the referenced entity doesn't exist yet, a warning is issued but the schema is still created. The database will enforce the constraint when the DDL is executed.
+Validation failures return **400** before DDL runs.
 
 #### Examples
 

@@ -47,7 +47,7 @@ description: >-
 
 ## Foreign keys
 
-Reference must exist before dependent schema (or expect DB enforcement):
+Referenced entity must exist before the dependent schema (self-references are allowed):
 
 ```json
 {
