@@ -1,4 +1,5 @@
 #include "../../../include/mantisbase/core/models/entity_schema.h"
+#include "../../../include/mantisbase/core/models/validators.h"
 #include "mantisbase/core/exceptions.h"
 
 #include <algorithm>
@@ -247,37 +248,9 @@ namespace mb {
         return m_viewSqlQuery;
     }
 
-    static bool isValidViewQuery(const std::string &sql) {
-        if (sql.empty()) return false;
-
-        if (sql.find(';') != std::string::npos) return false;
-
-        std::string upper = sql;
-        std::transform(upper.begin(), upper.end(), upper.begin(),
-                       [](unsigned char c) { return std::toupper(c); });
-
-        auto trimmed = upper;
-        while (!trimmed.empty() && std::isspace(static_cast<unsigned char>(trimmed.front())))
-            trimmed.erase(trimmed.begin());
-
-        if (trimmed.substr(0, 6) != "SELECT") return false;
-
-        const std::vector<std::string> forbidden = {
-            "INSERT ", "UPDATE ", "DELETE ", "DROP ", "ALTER ", "CREATE ",
-            "TRUNCATE ", "GRANT ", "REVOKE ", "EXEC ", "EXECUTE ",
-            "INTO ", "REPLACE "
-        };
-        for (const auto &kw : forbidden) {
-            if (upper.find(kw) != std::string::npos) return false;
-        }
-
-        return true;
-    }
-
     MbEntitySchema &MbEntitySchema::setViewQuery(const std::string &viewQuery) {
-        if (viewQuery.empty()) throw std::invalid_argument("Empty view query statement.");
-        if (!isValidViewQuery(viewQuery))
-            throw MbException(400, "Invalid view query: must be a SELECT statement with no DDL/DML keywords or semicolons.");
+        if (const auto err = MbValidators::viewTypeSQLCheck(viewQuery); err.has_value())
+            throw MbException(400, err.value());
         m_viewSqlQuery = viewQuery;
         return *this;
     }
@@ -782,9 +755,8 @@ namespace mb {
         }
 
         if (table_schema.type() == "view") {
-            if (trim(table_schema.viewQuery()).empty())
-                return "Entity schema view query is empty!";
-            // TODO check if query is a valid SQL view query
+            if (const auto err = MbValidators::viewTypeSQLCheck(table_schema.viewQuery()); err.has_value())
+                return err.value();
         } else {
             // First validate each field
             for (const auto &field: table_schema.fields()) {

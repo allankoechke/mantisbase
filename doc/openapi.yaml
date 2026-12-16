@@ -2329,7 +2329,7 @@ components:
               $ref: "#/components/schemas/AccessRule"
         view_query:
           type: string
-          description: Required for `view` entities. Must be a single SELECT with no semicolons or DDL/DML keywords.
+          description: Required for `view` entities. Must be a single SELECT or WITH ... SELECT with no semicolons, SQL comments, or DDL/DML keywords, and the result must include an `id` column.
       additionalProperties: true
 
     EntitySchemaCreate:
@@ -2357,7 +2357,7 @@ components:
             $ref: "#/components/schemas/AccessRule"
         view_query:
           type: string
-          description: Required for `view` entities. Must be a single SELECT with no semicolons or DDL/DML keywords.
+          description: Required for `view` entities. Must be a single SELECT or WITH ... SELECT with no semicolons, SQL comments, or DDL/DML keywords, and the result must include an `id` column.
 
     EntitySchemaPatch:
       type: object

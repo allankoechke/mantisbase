@@ -133,6 +133,10 @@ namespace mb {
     }
 
     const std::vector<json> &MbEntity::fields() const {
+        if (!m_schema->contains("fields") || m_schema->at("fields").is_null()) {
+            static const std::vector<json> empty_fields;
+            return empty_fields;
+        }
         return m_schema->at("fields").get_ref<const std::vector<json> &>();
     }
 

@@ -359,11 +359,15 @@ Invalid field names are rejected with a **400** error when creating or updating 
 
 `view` entities require a `view_query` that:
 
-- Starts with `SELECT` (case-insensitive after trimming)
-- Contains **no semicolons**
-- Contains **no DDL/DML keywords** (e.g. `INSERT`, `UPDATE`, `DELETE`, `DROP`)
+- Is a single `SELECT` or `WITH ... SELECT` (case-insensitive after trimming)
+- Contains **no semicolons** (multiple statements are rejected)
+- Contains **no SQL comments** (`--` or `/* */`) that could hide a second statement
+- Contains **no DDL/DML keywords** (e.g. `INSERT`, `UPDATE`, `DELETE`, `DROP`, `ATTACH`)
+- Returns an **`id` column** in the result set (select `id`, `… AS id`, or `SELECT *` from a table that has `id`)
 
-Invalid view queries are rejected with a **400** error.
+Invalid view queries are rejected with a **400** error. If the query passes these checks but the database rejects `CREATE VIEW`, or the created view has no `id` column, the response is also **400**.
+
+View entities are read-only: row create/update/delete returns **400** (`Views are read-only`). Deleting the schema drops the underlying SQL view.
 
 ### Updating Schemas
 

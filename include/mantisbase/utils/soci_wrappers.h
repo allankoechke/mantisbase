@@ -109,15 +109,56 @@ namespace mb {
     }
 
     /**
+     * @brief Convert a SOCI result row to JSON using SOCI column metadata.
+     *
+     * Used for view entities that have no stored field schema.
+     */
+    MANTISBASE_API inline json sociRow2Json(const std::string &db_type, const soci::row &row) {
+        json res_json;
+        for (size_t i = 0; i < row.size(); i++) {
+            const auto colName = row.get_properties(i).get_name();
+            if (row.get_indicator(i) == soci::i_null) {
+                res_json[colName] = nullptr;
+                continue;
+            }
+
+            switch (row.get_properties(i).get_data_type()) {
+                case soci::dt_string:
+                    res_json[colName] = row.get<std::string>(i, "");
+                    break;
+                case soci::dt_double:
+                    res_json[colName] = row.get<double>(i);
+                    break;
+                case soci::dt_integer:
+                    res_json[colName] = row.get<int>(i);
+                    break;
+                case soci::dt_long_long:
+                    res_json[colName] = row.get<long long>(i);
+                    break;
+                case soci::dt_unsigned_long_long:
+                    res_json[colName] = row.get<unsigned long long>(i);
+                    break;
+                case soci::dt_date:
+                    res_json[colName] = mb::dbDateToString(db_type, row, i);
+                    break;
+                default:
+                    res_json[colName] = row.get<std::string>(i, "");
+                    break;
+            }
+        }
+        return res_json;
+    }
+
+    /**
      * @brief Convert a SOCI result row to JSON using entity field metadata.
      * @param db_type Active database type string (affects date formatting).
      * @param row SOCI row from a SELECT.
      * @param entity_fields Schema fields array for type lookup.
      */
     MANTISBASE_API inline json sociRow2Json(const std::string& db_type, const soci::row &row, const std::vector<json> &entity_fields) {
-        // Guard against empty reference schema fields
+        // Views (and other field-less sources) fall back to SOCI metadata.
         if (entity_fields.empty())
-            throw std::invalid_argument("Reference schema fields can't be empty!");
+            return sociRow2Json(db_type, row);
 
         // Build response json object
         json res_json;
