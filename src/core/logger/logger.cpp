@@ -92,9 +92,9 @@ void mb::MbLogger::logToDatabase(const std::string &level, const std::string &or
     if (!isDbInitialized.load())
         return;
 
-    // Info, debug, and trace stay on the console unless database debug logs are enabled.
-    // Warn and critical are queued so the caller never waits on the log database.
-    if (level != "warn" && level != "critical" && !databaseDebugLogs())
+    // Info, warn, and critical are queued so a request never waits on the log database.
+    // Debug and trace stay on the console unless database debug logs are enabled.
+    if (level != "info" && level != "warn" && level != "critical" && !databaseDebugLogs())
         return;
 
     m_logsDb->insertLog(level, origin, message, details, data);

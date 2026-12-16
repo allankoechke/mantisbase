@@ -101,8 +101,8 @@ namespace mb {
         inline static std::atomic<bool> isDbInitialized = false;
 
         /**
-         * When false (the default), info, debug, and trace stay on the console.
-         * Warn and critical are still queued for `mb_logs`.
+         * When false (the default), debug and trace stay on the console.
+         * Info, warn, and critical are still queued for `mb_logs`.
          */
         static void setDatabaseDebugLogs(bool enabled);
         [[nodiscard]] static bool databaseDebugLogs();

@@ -53,7 +53,7 @@ Additionally, some methods are exposed on the `app` object:
 - `app.auth()`: JWT sessions, email sign-in codes, email verification, password reset, plus `apiKey()` and `oauth()`.
 - `app.mailer()`: Outbound SMTP (`configure`, `send`, `sendTest`, templates, mock `sentMessages`).
 - `app.files()`: Entity upload directories (`createDir`, `dirPath`, `filePath`, `removeFile`, `fileExists`).
-- `app.logs()`: Structured logging (`info`, `warn`, `error`, `critical`, `debug`, `trace`). `error` and `critical` both record a critical log. `warn` and `critical` are queued into the log database. `info`, `debug`, and `trace` stay on the console unless `databaseDebugLogs` is true.
+- `app.logs()`: Structured logging (`info`, `warn`, `error`, `critical`, `debug`, `trace`). `error` and `critical` both record a critical log. `info`, `warn`, and `critical` are queued into the log database. `debug` and `trace` stay on the console unless `databaseDebugLogs` is true.
 - `app.rt()`: Realtime change notifications (`notifyChange`, `addDbHooks`, `dropDbHooks`).
 - `app.loadScript(path)`: Load an additional script relative to `scriptsDir`.
 

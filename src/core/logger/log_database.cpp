@@ -233,8 +233,8 @@ namespace mb {
                               const std::string &search_filter,
                               const std::string &start_date,
                               const std::string &end_date) {
-        // Admin reads wait for the writer so warn and critical issued just
-        // before this call are visible. Request logging itself never waits.
+        // Admin reads wait for the writer so rows issued just before this
+        // call are visible. Request logging itself never waits.
         flush(std::chrono::seconds(5));
 
         if (!m_session) {

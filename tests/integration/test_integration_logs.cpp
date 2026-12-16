@@ -37,15 +37,17 @@ namespace {
     };
 }
 
-TEST_F(IntegrationLogsTest, RequestInfoIsNotStoredByDefault) {
+TEST_F(IntegrationLogsTest, RequestInfoIsStored) {
     const auto marker = "log_probe_" + mb::generateShortId(10);
     const auto res = client->Get("/api/v1/" + marker);
     ASSERT_TRUE(res != nullptr);
 
     ASSERT_TRUE(mantis().logger().flush());
-    const auto body = fetchLogs("search=" + marker);
+    const auto body = fetchLogs("level=info&search=" + marker);
     ASSERT_TRUE(body.contains("data"));
-    EXPECT_EQ(body["data"]["items"].size(), 0u);
+    ASSERT_GE(body["data"]["items"].size(), 1u);
+    EXPECT_EQ(body["data"]["items"][0]["level"].get<std::string>(), "info");
+    EXPECT_NE(body["data"]["items"][0]["message"].get<std::string>().find(marker), std::string::npos);
 }
 
 TEST_F(IntegrationLogsTest, WarnAndCriticalAreStored) {
@@ -68,7 +70,7 @@ TEST_F(IntegrationLogsTest, WarnAndCriticalAreStored) {
     EXPECT_EQ(critical_body["data"]["items"][0]["message"].get<std::string>(), critical_marker);
 }
 
-TEST_F(IntegrationLogsTest, DatabaseDebugLogsSettingPersistsInfo) {
+TEST_F(IntegrationLogsTest, DatabaseDebugLogsSettingPersistsDebug) {
     struct RestoreFlag {
         TestHttp::Client *http = nullptr;
         std::string token;
@@ -92,11 +94,11 @@ TEST_F(IntegrationLogsTest, DatabaseDebugLogsSettingPersistsInfo) {
     ASSERT_EQ(enable->status, 200);
     EXPECT_TRUE(parseBody(*enable)["data"]["databaseDebugLogs"].get<bool>());
 
-    const auto marker = "persist-info-" + mb::generateShortId(10);
-    mantis().logger().info("Test", marker, "info details");
+    const auto marker = "persist-debug-" + mb::generateShortId(10);
+    mantis().logger().debug("Test", marker, "debug details");
     ASSERT_TRUE(mantis().logger().flush());
 
-    const auto stored = fetchLogs("level=info&search=" + marker);
+    const auto stored = fetchLogs("level=debug&search=" + marker);
     ASSERT_TRUE(stored.contains("data"));
     ASSERT_GE(stored["data"]["items"].size(), 1u);
     EXPECT_EQ(stored["data"]["items"][0]["message"].get<std::string>(), marker);
@@ -107,9 +109,17 @@ TEST_F(IntegrationLogsTest, DatabaseDebugLogsSettingPersistsInfo) {
     ASSERT_TRUE(disable != nullptr);
     ASSERT_EQ(disable->status, 200);
 
-    const auto skipped = "skip-info-" + mb::generateShortId(10);
-    mantis().logger().info("Test", skipped, "should stay off the log database");
+    const auto info_marker = "persist-info-" + mb::generateShortId(10);
+    const auto skipped = "skip-debug-" + mb::generateShortId(10);
+    mantis().logger().info("Test", info_marker, "info stays stored");
+    mantis().logger().debug("Test", skipped, "should stay off the log database");
     ASSERT_TRUE(mantis().logger().flush());
+
+    const auto info_body = fetchLogs("level=info&search=" + info_marker);
+    ASSERT_TRUE(info_body.contains("data"));
+    ASSERT_GE(info_body["data"]["items"].size(), 1u);
+    EXPECT_EQ(info_body["data"]["items"][0]["message"].get<std::string>(), info_marker);
+
     const auto absent = fetchLogs("search=" + skipped);
     ASSERT_TRUE(absent.contains("data"));
     EXPECT_EQ(absent["data"]["items"].size(), 0u);
