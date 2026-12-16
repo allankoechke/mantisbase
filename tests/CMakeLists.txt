@@ -44,6 +44,7 @@ file(GLOB TEST_FILES
         unit/test_email.cpp
         integration/test_integration_crud.cpp
         integration/test_integration_schema.cpp
+        integration/test_integration_health.cpp
         integration/test_integration_auth.cpp
         integration/test_integration_auth_extended.cpp
         integration/test_integration_middlewares.cpp

@@ -3,14 +3,54 @@
 //
 
 #include <gtest/gtest.h>
+#include <chrono>
+#include <filesystem>
+#include <soci/sqlite3/soci-sqlite3.h>
 #include <mantisbase/mantis.h>
 #include "../common/test_fixture.h"
+
+namespace fs = std::filesystem;
 
 class DatabaseTest : public MbAppFixture {
 };
 
 TEST_F(DatabaseTest, TestDatabaseConnected) {
     EXPECT_TRUE(mantis().db().isConnected());
+}
+
+TEST_F(DatabaseTest, ReadyCheckSucceedsWhenHealthy) {
+    EXPECT_FALSE(mantis().db().readyCheck().has_value());
+}
+
+TEST(SqliteReadyProbe, ShortBusyTimeoutFailsUnderExclusiveLock) {
+    // Mirrors MbDatabase::readyCheck's dedicated short-timeout connection:
+    // a 1s busy timeout must fail quickly under locking_mode=EXCLUSIVE, not
+    // wait for the pool's 30s timeout.
+    const auto dir = fs::temp_directory_path() / ("mb_ready_" + mb::generateShortId(8));
+    fs::create_directories(dir);
+    const auto db_path = (dir / "probe.db").string();
+
+    soci::session locker(soci::sqlite3, "db=" + db_path + " timeout=30");
+    locker << "PRAGMA locking_mode=EXCLUSIVE";
+    locker << "CREATE TABLE t(x INTEGER)";
+
+    const auto start = std::chrono::steady_clock::now();
+    bool failed = false;
+    try {
+        soci::session probe(soci::sqlite3, "db=" + db_path + " timeout=1");
+        int one = 0;
+        probe << "SELECT 1", soci::into(one);
+    } catch (const std::exception &) {
+        failed = true;
+    }
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+
+    EXPECT_TRUE(failed);
+    EXPECT_LT(elapsed, std::chrono::seconds{5});
+
+    locker.close();
+    std::error_code ec;
+    fs::remove_all(dir, ec);
 }
 
 TEST_F(DatabaseTest, CheckSystemSchemaMigrated) {

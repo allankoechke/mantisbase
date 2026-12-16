@@ -18,7 +18,7 @@ info:
     [doc/api.md](api.md#cross-origin-resource-sharing-cors).
 
     **Response envelope:** most JSON endpoints return `{ "status", "data", "error" }`.
-    The health check is an exception (`{ "status": "OK" }`).
+    The health check is an exception (`{ "status": "OK" }` or `{ "status": "unavailable", "reason": "…" }`).
 
     **Security headers:** all HTTP responses include `X-Content-Type-Options: nosniff`,
     `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: strict-origin-when-cross-origin`, and a
@@ -59,12 +59,14 @@ paths:
   /health:
     get:
       tags: [Health]
-      summary: Health check
-      description: Lightweight liveness probe. Does not use the standard response envelope.
+      summary: Readiness check
+      description: |
+        Readiness probe: verifies the data directory is writable and runs `SELECT 1`
+        against the database with a short timeout. Does not use the standard response envelope.
       security: []
       responses:
         "200":
-          description: Server is healthy
+          description: Server is ready
           content:
             application/json:
               schema:
@@ -74,6 +76,20 @@ paths:
                     type: string
                     example: OK
                 required: [status]
+        "503":
+          description: Server is not ready
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: unavailable
+                  reason:
+                    type: string
+                    enum: [database, disk]
+                required: [status, reason]
 
   /auth/verify:
     get:

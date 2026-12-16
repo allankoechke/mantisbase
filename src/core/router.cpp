@@ -9,6 +9,7 @@
 #include <cmrc/cmrc.hpp>
 #include <cctype>
 #include <chrono>
+#include <fstream>
 #include <thread>
 #include <drogon/drogon.h>
 
@@ -556,9 +557,43 @@ namespace mb {
     }
 
     std::function<void(const MbRequest &, MbResponse &)> MbRouter::healthCheckHandler() {
-        return [](const MbRequest &, const MbResponse &res) {
+        return [](const MbRequest &req, const MbResponse &res) {
             res.setHeader("Cache-Control", "no-cache");
-            res.send(200, R"({"status": "OK"})", "application/json");
+
+            // Disk: data directory must be writable (no path leaked in response).
+            try {
+                const auto data_dir = fs::path(req.mbApp().dataDir());
+                if (!fs::exists(data_dir) || !fs::is_directory(data_dir)) {
+                    res.sendJSON(503, {{"status", "unavailable"}, {"reason", "disk"}});
+                    return;
+                }
+                const auto probe = data_dir / (".mb_ready_" + generateShortId(8));
+                {
+                    std::ofstream out(probe, std::ios::trunc | std::ios::binary);
+                    if (!out) {
+                        res.sendJSON(503, {{"status", "unavailable"}, {"reason", "disk"}});
+                        return;
+                    }
+                    out << "ok";
+                    if (!out) {
+                        res.sendJSON(503, {{"status", "unavailable"}, {"reason", "disk"}});
+                        return;
+                    }
+                }
+                std::error_code ec;
+                fs::remove(probe, ec);
+            } catch (...) {
+                res.sendJSON(503, {{"status", "unavailable"}, {"reason", "disk"}});
+                return;
+            }
+
+            // Database: SELECT 1 with a short timeout (see MbDatabase::readyCheck).
+            if (const auto db_err = req.mbApp().db().readyCheck(); db_err.has_value()) {
+                res.sendJSON(503, {{"status", "unavailable"}, {"reason", *db_err}});
+                return;
+            }
+
+            res.send(200, R"({"status":"OK"})", "application/json");
         };
     }
 
