@@ -21,6 +21,9 @@ protected:
         TestHelpers::cleanupTestEntity(*client, "test_schema_update", adminToken);
         TestHelpers::cleanupTestEntity(*client, "test_schema_delete", adminToken);
         TestHelpers::cleanupTestEntity(*client, "test_schema_rules", adminToken);
+        TestHelpers::cleanupTestEntity(*client, "fk_child", adminToken);
+        TestHelpers::cleanupTestEntity(*client, "fk_parent", adminToken);
+        TestHelpers::cleanupTestEntity(*client, "fk_bad_child", adminToken);
         MbServerFixture::TearDown();
     }
 
@@ -117,6 +120,93 @@ TEST_F(IntegrationSchemaTest, ListSchemas) {
     EXPECT_TRUE(response.contains("data"));
     EXPECT_TRUE(response["data"].is_array());
     EXPECT_EQ(response["data"].size(), 0);
+}
+
+TEST_F(IntegrationSchemaTest, RejectsForeignKeyToMissingEntity) {
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+
+    const nlohmann::json child = {
+        {"name", "fk_child"},
+        {"type", "base"},
+        {"rules", TestHelpers::publicAccessRules()},
+        {"fields", nlohmann::json::array({
+            {{"name", "label"}, {"type", "string"}, {"required", true}},
+            {{"name", "parent_id"}, {"type", "string"},
+             {"foreign_key", {{"entity", "fk_parent"}, {"field", "id"}}}}
+        })}
+    };
+
+    auto res = client->Post("/api/v1/schemas", headers, child.dump(), "application/json");
+    ASSERT_TRUE(res != nullptr);
+    EXPECT_EQ(res->status, 400);
+
+    auto body = nlohmann::json::parse(res->body);
+    EXPECT_NE(body.value("error", "").find("fk_parent"), std::string::npos);
+    EXPECT_NE(body.value("error", "").find("parent_id"), std::string::npos);
+}
+
+TEST_F(IntegrationSchemaTest, CreatesForeignKeyWhenParentExists) {
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+
+    const nlohmann::json parent = {
+        {"name", "fk_parent"},
+        {"type", "base"},
+        {"rules", TestHelpers::publicAccessRules()},
+        {"fields", nlohmann::json::array({
+            {{"name", "title"}, {"type", "string"}, {"required", true}}
+        })}
+    };
+    auto parentRes = client->Post("/api/v1/schemas", headers, parent.dump(), "application/json");
+    ASSERT_TRUE(parentRes != nullptr);
+    ASSERT_EQ(parentRes->status, 201);
+
+    const nlohmann::json child = {
+        {"name", "fk_child"},
+        {"type", "base"},
+        {"rules", TestHelpers::publicAccessRules()},
+        {"fields", nlohmann::json::array({
+            {{"name", "label"}, {"type", "string"}, {"required", true}},
+            {{"name", "parent_id"}, {"type", "string"},
+             {"foreign_key", {{"entity", "fk_parent"}, {"field", "id"}}}}
+        })}
+    };
+    auto childRes = client->Post("/api/v1/schemas", headers, child.dump(), "application/json");
+    ASSERT_TRUE(childRes != nullptr);
+    EXPECT_EQ(childRes->status, 201);
+}
+
+TEST_F(IntegrationSchemaTest, RejectsForeignKeyTypeMismatch) {
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+
+    const nlohmann::json parent = {
+        {"name", "fk_parent"},
+        {"type", "base"},
+        {"rules", TestHelpers::publicAccessRules()},
+        {"fields", nlohmann::json::array({
+            {{"name", "title"}, {"type", "string"}, {"required", true}}
+        })}
+    };
+    auto parentRes = client->Post("/api/v1/schemas", headers, parent.dump(), "application/json");
+    ASSERT_TRUE(parentRes != nullptr);
+    ASSERT_EQ(parentRes->status, 201);
+
+    // id is string; referencing it with an int field must fail
+    const nlohmann::json child = {
+        {"name", "fk_bad_child"},
+        {"type", "base"},
+        {"rules", TestHelpers::publicAccessRules()},
+        {"fields", nlohmann::json::array({
+            {{"name", "label"}, {"type", "string"}, {"required", true}},
+            {{"name", "parent_id"}, {"type", "int"},
+             {"foreign_key", {{"entity", "fk_parent"}, {"field", "id"}}}}
+        })}
+    };
+    auto childRes = client->Post("/api/v1/schemas", headers, child.dump(), "application/json");
+    ASSERT_TRUE(childRes != nullptr);
+    EXPECT_EQ(childRes->status, 400);
+
+    auto body = nlohmann::json::parse(childRes->body);
+    EXPECT_NE(body.value("error", "").find("does not match"), std::string::npos);
 }
 
 TEST_F(IntegrationSchemaTest, UpdateSchema) {

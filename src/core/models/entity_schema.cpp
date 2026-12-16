@@ -795,51 +795,56 @@ namespace mb {
                 if (field.isForeignKey()) {
                     const std::string refEntity = field.foreignKeyTable();
                     const std::string refField = field.foreignKeyColumn();
+                    const bool isSelfRef = refEntity == table_schema.name();
 
-                    // Check if referenced entity exists
-                    // TODO
-                    if (tableExists(table_schema.mbApp(), refEntity)) {
-                        // Check if referenced field exists in the referenced entity
-                        try {
-                            const auto refEntityData = getTable(table_schema.mbApp(), MbEntitySchema::genEntityId(refEntity));
+                    if (!isSelfRef && !tableExists(table_schema.mbApp(), refEntity)) {
+                        return std::format(
+                            "Foreign key field `{}` references entity `{}` which does not exist. "
+                            "Create the referenced entity first.",
+                            field.name(), refEntity);
+                    }
+
+                    try {
+                        std::string refFieldType;
+                        if (isSelfRef) {
+                            if (!table_schema.hasField(refField)) {
+                                return "Foreign key references non-existent field `" + refField +
+                                       "` in entity `" + refEntity + "`";
+                            }
+                            for (const auto &f: table_schema.fields()) {
+                                if (f.name() == refField) {
+                                    refFieldType = f.type();
+                                    break;
+                                }
+                            }
+                        } else {
+                            const auto refEntityData = getTable(table_schema.mbApp(),
+                                                                MbEntitySchema::genEntityId(refEntity));
                             if (!refEntityData.contains("schema")) {
                                 return "Invalid schema data for referenced entity: `" + refEntity + "`";
                             }
 
-                            MbEntitySchema refEntitySchema = MbEntitySchema::fromSchema(table_schema.mbApp(), refEntityData["schema"]);
+                            MbEntitySchema refEntitySchema = MbEntitySchema::fromSchema(
+                                table_schema.mbApp(), refEntityData["schema"]);
 
                             if (!refEntitySchema.hasField(refField)) {
                                 return "Foreign key references non-existent field `" + refField +
                                        "` in entity `" + refEntity + "`";
                             }
 
-                            // Validate that field type is compatible with referenced field type
-                            const auto &refFieldSchema = refEntitySchema.field(refField);
-                            // For foreign keys, typically the field should be the same type as the referenced field
-                            // or at least a compatible type (e.g., both string types, both integer types)
-                            // This is a basic check - more sophisticated type compatibility could be added
-                            if (field.type() != refFieldSchema.type() &&
-                                !(field.type() == "string" && refFieldSchema.type() == "string")) {
-                                // Allow string types to reference string types, but warn about type mismatches
-                                // The database will enforce this more strictly
-                                table_schema.logger().warn("MbEntitySchema", "Foreign Key Type Mismatch", fmt::format(
-                                                                "Foreign key field `{}` type `{}` may not match referenced field `{}` type `{}` in entity `{}`",
-                                                                field.name(), field.type(), refField,
-                                                                refFieldSchema.type(), refEntity));
-                            }
-                        } catch (const MbException &e) {
-                            // If entity exists but we can't get its schema, that's an error
-                            return "Error validating foreign key reference: " + std::string(e.what());
-                        } catch (const std::exception &e) {
-                            return "Error validating foreign key reference: " + std::string(e.what());
+                            refFieldType = refEntitySchema.field(refField).type();
                         }
-                    } else {
-                        // MbEntity doesn't exist yet - this might be okay if entities are being created in sequence
-                        // The database will enforce the constraint when the DDL is executed
-                        table_schema.logger().warn("MbEntitySchema", "Foreign Key Reference Missing", fmt::format(
-                                                        "Foreign key references entity `{}` which does not exist yet. "
-                                                        "Ensure the referenced entity is created before this entity.",
-                                                        refEntity));
+
+                        if (field.type() != refFieldType) {
+                            return std::format(
+                                "Foreign key field `{}` type `{}` does not match referenced field `{}` "
+                                "type `{}` in entity `{}`",
+                                field.name(), field.type(), refField, refFieldType, refEntity);
+                        }
+                    } catch (const MbException &e) {
+                        return "Error validating foreign key reference: " + std::string(e.what());
+                    } catch (const std::exception &e) {
+                        return "Error validating foreign key reference: " + std::string(e.what());
                     }
                 }
             }
