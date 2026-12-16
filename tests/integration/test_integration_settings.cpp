@@ -64,6 +64,7 @@ TEST_F(IntegrationSettingsTest, GetReturnsDefaultsForAdmin) {
     EXPECT_EQ(body["data"]["corsAllowedOrigins"].size(), 2u);
     EXPECT_EQ(body["data"]["maxFileSize"].get<int>(), 10 * 1024 * 1024);
     EXPECT_EQ(body["data"]["logRetentionDays"].get<int>(), 5);
+    EXPECT_FALSE(body["data"]["databaseDebugLogs"].get<bool>());
     EXPECT_TRUE(body["data"].contains("mantisVersion"));
     EXPECT_TRUE(body["data"].contains("smtp"));
 }

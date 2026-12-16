@@ -100,6 +100,19 @@ namespace mb {
 
         inline static std::atomic<bool> isDbInitialized = false;
 
+        /**
+         * When false (the default), info, debug, and trace stay on the console.
+         * Warn and critical are still queued for `mb_logs`.
+         */
+        static void setDatabaseDebugLogs(bool enabled);
+        [[nodiscard]] static bool databaseDebugLogs();
+
+        /**
+         * Wait until queued log rows have been written.
+         * @return true when the database queue is idle
+         */
+        bool flush() const;
+
     private:
         template<typename... Args>
         static void trace_spdlog(fmt::format_string<Args...> msg, Args &&... args) {

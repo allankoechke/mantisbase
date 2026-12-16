@@ -4,6 +4,7 @@
 
 #include <soci/sqlite3/soci-sqlite3.h>
 #include <soci/soci.h>
+#include <algorithm>
 #include <chrono>
 #include <iomanip>
 #include <sstream>
@@ -11,11 +12,20 @@
 #include "mantisbase/mantisbase.h"
 
 namespace mb {
+    namespace {
+        constexpr std::size_t kMaxQueuedLogs = 4096;
+        constexpr std::size_t kLogWriteBatch = 64;
+
+        bool isSevereLevel(const std::string &level) {
+            return level == "warn" || level == "critical";
+        }
+    }
+
     MbLogDatabase::MbLogDatabase(const MantisBase &app) : m_running(false), mApp(app) {
     }
 
     MbLogDatabase::~MbLogDatabase() {
-        if (m_running.load()) {
+        if (m_running.load() || m_writerThread.joinable() || m_cleanupThread.joinable()) {
             MbLogger::isDbInitialized.store(false);
             shutdown();
         }
@@ -39,8 +49,10 @@ namespace mb {
             // Create table
             createTable();
 
-            // Start cleanup thread
+            // Start writer and cleanup threads. Callers only enqueue.
             m_running.store(true);
+            m_writerIdle = true;
+            m_writerThread = std::thread(&MbLogDatabase::writerThread, this);
             m_cleanupThread = std::thread(&MbLogDatabase::cleanupThread, this);
 
             return true;
@@ -52,9 +64,16 @@ namespace mb {
     }
 
     void MbLogDatabase::shutdown() {
-        m_running.store(false);
+        {
+            // Publish the stop flag while holding the queue mutex so a writer
+            // parked in wait cannot miss the wakeup.
+            std::lock_guard lock(m_queueMutex);
+            m_running.store(false);
+        }
+        m_queueCv.notify_all();
         m_cv.notify_all();
 
+        if (m_writerThread.joinable()) m_writerThread.join();
         if (m_cleanupThread.joinable()) m_cleanupThread.join();
         if (m_session) {
             m_session->close();
@@ -86,56 +105,126 @@ namespace mb {
         *m_session << "CREATE INDEX IF NOT EXISTS idx_mb_logs_timestamp ON mb_logs(timestamp)";
         *m_session << "CREATE INDEX IF NOT EXISTS idx_mb_logs_level ON mb_logs(level)";
         *m_session << "CREATE INDEX IF NOT EXISTS idx_mb_logs_origin ON mb_logs(origin)";
-        *m_session << "CREATE INDEX IF NOT EXISTS idx_mb_logs_message ON mb_logs(message)";
         *m_session << "CREATE INDEX IF NOT EXISTS idx_mb_logs_created_at ON mb_logs(created_at)";
+        // Message search is a LIKE scan. A btree on the message text made every
+        // insert a wide write, so drop it on databases created by older builds.
+        *m_session << "DROP INDEX IF EXISTS idx_mb_logs_message";
     }
 
     bool MbLogDatabase::insertLog(const std::string &level, const std::string &origin, const std::string &message,
                                 const std::string &details, const json &data) {
-        try {
-            if (!m_session) {
-                std::cerr << "MbLogDatabase::insertLog: Insert error, session is NULL" << std::endl;
-                return false;
-            }
+        if (!m_running.load())
+            return false;
 
-            // Get current timestamp
+        try {
             const auto now = std::chrono::system_clock::now();
             const auto time_t = std::chrono::system_clock::to_time_t(now);
             const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
                                 now.time_since_epoch()) % 1000;
 
-            // Format timestamp as ISO 8601 (UTC)
             const std::tm utc = toUtcTime(time_t);
             std::stringstream ss;
             ss << std::put_time(&utc, "%Y-%m-%dT%H:%M:%S");
             ss << "." << std::setfill('0') << std::setw(3) << ms.count() << "Z";
 
-            {
-                std::string timestamp = ss.str();
+            QueuedLog rec;
+            rec.id = generate_uuidv7();
+            rec.timestamp = ss.str();
+            rec.level = level;
+            rec.origin = origin;
+            rec.message = message;
+            rec.details = details;
+            rec.data = data.empty() ? "" : data.dump();
+            rec.created_at = std::chrono::duration_cast<std::chrono::seconds>(
+                now.time_since_epoch()).count();
 
-                // Get Unix timestamp for sorting/cleanup
-                auto created_at = std::chrono::duration_cast<std::chrono::seconds>(
-                    now.time_since_epoch()).count();
+            std::lock_guard lock(m_queueMutex);
+            if (!m_running.load())
+                return false;
 
-                // Local scope
-                // Serialize data JSON
-                std::string data_str = data.empty() ? "" : data.dump();
-                auto id = generate_uuidv7();
+            if (m_queue.size() >= kMaxQueuedLogs) {
+                if (!isSevereLevel(level))
+                    return false;
 
-                std::lock_guard lock(m_dbMutexLock);
-
-                // Insert log entry
-                *m_session << "INSERT INTO mb_logs (id, timestamp, level, origin, message, details, data, created_at) "
-                        "VALUES (:id, :timestamp, :level, :origin, :message, :details, :data, :created_at)",
-                        soci::use(id), soci::use(timestamp), soci::use(level), soci::use(origin),
-                        soci::use(message), soci::use(details), soci::use(data_str), soci::use(created_at);
+                const auto verbose = std::find_if(m_queue.begin(), m_queue.end(), [](const QueuedLog &row) {
+                    return !isSevereLevel(row.level);
+                });
+                if (verbose != m_queue.end())
+                    m_queue.erase(verbose);
+                else
+                    m_queue.pop_front();
             }
 
+            m_queue.push_back(std::move(rec));
+            m_queueCv.notify_one();
             return true;
         } catch (const std::exception &e) {
-            // Use spdlog directly to avoid recursion
-            spdlog::error("Failed to insert log: {}", e.what());
+            spdlog::error("Failed to queue log: {}", e.what());
             return false;
+        }
+    }
+
+    bool MbLogDatabase::flush(const std::chrono::milliseconds timeout) {
+        std::unique_lock lock(m_queueMutex);
+        return m_queueCv.wait_for(lock, timeout, [this] {
+            return m_queue.empty() && m_writerIdle;
+        });
+    }
+
+    void MbLogDatabase::writerThread() {
+        while (true) {
+            std::vector<QueuedLog> batch;
+            bool stop = false;
+            {
+                std::unique_lock lock(m_queueMutex);
+                m_queueCv.wait(lock, [this] {
+                    return !m_queue.empty() || !m_running.load();
+                });
+
+                if (m_queue.empty()) {
+                    m_writerIdle = true;
+                    stop = !m_running.load();
+                } else {
+                    m_writerIdle = false;
+                    while (!m_queue.empty() && batch.size() < kLogWriteBatch) {
+                        batch.push_back(std::move(m_queue.front()));
+                        m_queue.pop_front();
+                    }
+                }
+            }
+            m_queueCv.notify_all();
+
+            if (!batch.empty())
+                writeBatch(batch);
+
+            {
+                std::lock_guard lock(m_queueMutex);
+                if (m_queue.empty())
+                    m_writerIdle = true;
+            }
+            m_queueCv.notify_all();
+
+            if (stop)
+                break;
+        }
+    }
+
+    void MbLogDatabase::writeBatch(std::vector<QueuedLog> &batch) {
+        if (!m_session || batch.empty())
+            return;
+
+        try {
+            std::lock_guard lock(m_dbMutexLock);
+            soci::transaction tr{*m_session};
+            for (auto &rec : batch) {
+                *m_session << "INSERT INTO mb_logs (id, timestamp, level, origin, message, details, data, created_at) "
+                        "VALUES (:id, :timestamp, :level, :origin, :message, :details, :data, :created_at)",
+                        soci::use(rec.id), soci::use(rec.timestamp), soci::use(rec.level), soci::use(rec.origin),
+                        soci::use(rec.message), soci::use(rec.details), soci::use(rec.data), soci::use(rec.created_at);
+            }
+            tr.commit();
+        } catch (const std::exception &e) {
+            spdlog::error("Failed to insert log: {}", e.what());
         }
     }
 
@@ -144,6 +233,10 @@ namespace mb {
                               const std::string &search_filter,
                               const std::string &start_date,
                               const std::string &end_date) {
+        // Admin reads wait for the writer so warn and critical issued just
+        // before this call are visible. Request logging itself never waits.
+        flush(std::chrono::seconds(5));
+
         if (!m_session) {
             std::cerr << "MbLogDatabase::getLogs: Fetch error, session is NULL" << std::endl;
             return json::object();
@@ -263,13 +356,18 @@ namespace mb {
     }
 
     void MbLogDatabase::cleanupThread() {
-        // Run cleanup every hour
+        // Run cleanup every hour. Wait on the queue mutex so shutdown cannot
+        // miss the wakeup, and do not hold the database lock while sleeping.
         const auto cleanup_interval = std::chrono::hours(1);
 
-        while (m_running.load()) {
+        while (true) {
             {
-                std::unique_lock<std::mutex> lock(m_dbMutexLock);
-                m_cv.wait_for(lock, std::chrono::milliseconds(cleanup_interval));
+                std::unique_lock lock(m_queueMutex);
+                m_cv.wait_for(lock, cleanup_interval, [this] {
+                    return !m_running.load();
+                });
+                if (!m_running.load())
+                    break;
             }
 
             deleteOldLogs(configuredLogRetentionDays());

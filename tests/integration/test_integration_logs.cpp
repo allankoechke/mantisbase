@@ -1,0 +1,140 @@
+#include "../common/test_fixture.h"
+#include "../common/test_helpers.h"
+#include "../common/test_config.h"
+#include "../common/test_http_client.h"
+#include "../../include/mantisbase/utils/utils.h"
+
+#include <gtest/gtest.h>
+#include <soci/soci.h>
+#include <soci/sqlite3/soci-sqlite3.h>
+
+namespace {
+    nlohmann::json parseBody(const TestHttp::Response &res) {
+        return nlohmann::json::parse(res.body);
+    }
+
+    class IntegrationLogsTest : public MbServerFixture {
+    protected:
+        void SetUp() override {
+            MbServerFixture::SetUp();
+            client = std::make_unique<TestHttp::Client>("127.0.0.1", getPort());
+            adminToken = TestHelpers::createTestAdminToken(*client, mantis());
+            ASSERT_FALSE(adminToken.empty());
+        }
+
+        nlohmann::json fetchLogs(const std::string &query) const {
+            const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+            const auto res = client->Get("/api/v1/sys/logs?" + query, headers);
+            EXPECT_TRUE(res != nullptr);
+            EXPECT_EQ(res->status, 200);
+            if (!res || res->status != 200)
+                return nlohmann::json::object();
+            return parseBody(*res);
+        }
+
+        std::unique_ptr<TestHttp::Client> client;
+        std::string adminToken;
+    };
+}
+
+TEST_F(IntegrationLogsTest, RequestInfoIsNotStoredByDefault) {
+    const auto marker = "log_probe_" + mb::generateShortId(10);
+    const auto res = client->Get("/api/v1/" + marker);
+    ASSERT_TRUE(res != nullptr);
+
+    ASSERT_TRUE(mantis().logger().flush());
+    const auto body = fetchLogs("search=" + marker);
+    ASSERT_TRUE(body.contains("data"));
+    EXPECT_EQ(body["data"]["items"].size(), 0u);
+}
+
+TEST_F(IntegrationLogsTest, WarnAndCriticalAreStored) {
+    const auto warn_marker = "persist-warn-" + mb::generateShortId(10);
+    const auto critical_marker = "persist-critical-" + mb::generateShortId(10);
+    mantis().logger().warn("Test", warn_marker, "warn details");
+    mantis().logger().critical("Test", critical_marker, "critical details");
+    ASSERT_TRUE(mantis().logger().flush());
+
+    const auto warn_body = fetchLogs("level=warn&search=" + warn_marker);
+    ASSERT_TRUE(warn_body.contains("data"));
+    ASSERT_GE(warn_body["data"]["items"].size(), 1u);
+    EXPECT_EQ(warn_body["data"]["items"][0]["level"].get<std::string>(), "warn");
+    EXPECT_EQ(warn_body["data"]["items"][0]["message"].get<std::string>(), warn_marker);
+
+    const auto critical_body = fetchLogs("level=critical&search=" + critical_marker);
+    ASSERT_TRUE(critical_body.contains("data"));
+    ASSERT_GE(critical_body["data"]["items"].size(), 1u);
+    EXPECT_EQ(critical_body["data"]["items"][0]["level"].get<std::string>(), "critical");
+    EXPECT_EQ(critical_body["data"]["items"][0]["message"].get<std::string>(), critical_marker);
+}
+
+TEST_F(IntegrationLogsTest, DatabaseDebugLogsSettingPersistsInfo) {
+    struct RestoreFlag {
+        TestHttp::Client *http = nullptr;
+        std::string token;
+
+        ~RestoreFlag() {
+            mb::MbLogger::setDatabaseDebugLogs(false);
+            if (!http)
+                return;
+            const TestHttp::Headers headers = {{"Authorization", "Bearer " + token}};
+            http->Patch("/api/v1/sys/settings/config", headers,
+                        nlohmann::json{{"databaseDebugLogs", false}}.dump(),
+                        "application/json");
+        }
+    } restore{client.get(), adminToken};
+
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+    const auto enable = client->Patch("/api/v1/sys/settings/config", headers,
+                                      nlohmann::json{{"databaseDebugLogs", true}}.dump(),
+                                      "application/json");
+    ASSERT_TRUE(enable != nullptr);
+    ASSERT_EQ(enable->status, 200);
+    EXPECT_TRUE(parseBody(*enable)["data"]["databaseDebugLogs"].get<bool>());
+
+    const auto marker = "persist-info-" + mb::generateShortId(10);
+    mantis().logger().info("Test", marker, "info details");
+    ASSERT_TRUE(mantis().logger().flush());
+
+    const auto stored = fetchLogs("level=info&search=" + marker);
+    ASSERT_TRUE(stored.contains("data"));
+    ASSERT_GE(stored["data"]["items"].size(), 1u);
+    EXPECT_EQ(stored["data"]["items"][0]["message"].get<std::string>(), marker);
+
+    const auto disable = client->Patch("/api/v1/sys/settings/config", headers,
+                                       nlohmann::json{{"databaseDebugLogs", false}}.dump(),
+                                       "application/json");
+    ASSERT_TRUE(disable != nullptr);
+    ASSERT_EQ(disable->status, 200);
+
+    const auto skipped = "skip-info-" + mb::generateShortId(10);
+    mantis().logger().info("Test", skipped, "should stay off the log database");
+    ASSERT_TRUE(mantis().logger().flush());
+    const auto absent = fetchLogs("search=" + skipped);
+    ASSERT_TRUE(absent.contains("data"));
+    EXPECT_EQ(absent["data"]["items"].size(), 0u);
+}
+
+TEST_F(IntegrationLogsTest, DatabaseDebugLogsRejectsNonBoolean) {
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+    const auto res = client->Patch("/api/v1/sys/settings/config", headers,
+                                   nlohmann::json{{"databaseDebugLogs", "yes"}}.dump(),
+                                   "application/json");
+    ASSERT_TRUE(res != nullptr);
+    EXPECT_EQ(res->status, 400);
+}
+
+TEST_F(IntegrationLogsTest, MessageColumnIsNotIndexed) {
+    const auto path = (std::filesystem::path(mantis().dataDir()) / "mantis_logs.db").string();
+    soci::session sql(soci::sqlite3, std::format("db={} timeout=5", path));
+
+    int message_idx = 0;
+    int level_idx = 0;
+    sql << "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='idx_mb_logs_message'",
+            soci::into(message_idx);
+    sql << "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='idx_mb_logs_level'",
+            soci::into(level_idx);
+
+    EXPECT_EQ(message_idx, 0);
+    EXPECT_EQ(level_idx, 1);
+}

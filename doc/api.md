@@ -751,6 +751,7 @@ The settings object contains the following fields:
 | `corsAllowedOrigins` | array of strings | `["http://localhost:3000", "http://127.0.0.1:3000"]` | Browser origins allowed for cross-origin requests with credentials |
 | `maxFileSize` | integer | `10485760` | Max file upload size in bytes (10 MiB). Uploads above this are rejected with **413** |
 | `logRetentionDays` | integer | `5` | Delete application logs older than this many days (hourly cleanup job) |
+| `databaseDebugLogs` | boolean | `false` | When **false**, `info`, `debug`, and `trace` are console-only and are not inserted into `mb_logs`. `warn` and `critical` are still stored. When **true**, `info`, `debug`, and `trace` are stored as well. Database writes are queued on a background thread either way |
 | `disableAdminRegistration` | boolean | `false` | When **true**, blocks creating new admin accounts via the API (`POST /api/v1/sys/admins`, `POST /api/v1/sys/admins/setup`) with **503**. When false or unset, admin API registration is allowed. Does not affect `mantisbase admins --add`. |
 | `disableSchemaMutations` | boolean | `false` | When **true**, blocks schema mutations via the API (`POST`, `PATCH`, `DELETE` on `/api/v1/schemas/*`) with **503**. `GET` remains available. Does not affect `mantisbase schema` CLI commands. |
 | `emailVerificationRequired` | boolean | `false` | Require email verification on registration |
@@ -890,7 +891,9 @@ Admin account CRUD and authentication live under `/api/v1/sys/admins/`.
 
 ### Logs Endpoint
 
-The logs endpoint provides access to system logs with filtering and cursor pagination. **Requires admin authentication.** Results are ordered by log `id` (ascending).
+The logs endpoint provides access to system logs with filtering and cursor pagination. **Requires admin authentication.** Results are ordered by log `id` (descending).
+
+By default only `warn` and `critical` are written to `mb_logs`. `info`, `debug`, and `trace` go to the console unless `databaseDebugLogs` is **true** (see [Settings](#settings)). Every database write is queued: the request thread does not wait on `mantis_logs.db`. `GET` waits for that queue to drain, so a warn or critical issued before the call is included. `search` is a `LIKE` scan over `message` and `details`; `message` is not indexed.
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
@@ -904,7 +907,7 @@ The logs endpoint provides access to system logs with filtering and cursor pagin
 | `after` | string | — | Cursor (`id` of last item from previous page) |
 | `level` | string | — | Filter by exact log level: `trace`, `debug`, `info`, `warn`, `critical` |
 | `min_level` | string | — | Filter by minimum log level (includes that level and above) |
-| `search` | string | — | Search in log messages |
+| `search` | string | — | Substring match on `message` and `details` (`LIKE`). `message` is not indexed |
 | `start_date` | string | — | Start date filter (ISO 8601 format) |
 | `end_date` | string | — | End date filter (ISO 8601 format) |
 

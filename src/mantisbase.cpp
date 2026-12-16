@@ -299,7 +299,8 @@ namespace mb {
         // Reset created flag
         m_isCreated.store(false);
 
-        // Mark logger instance as destroyed
+        // Drain queued warn/critical rows before later logs are dropped.
+        logger().flush();
         MbLogger::isDbInitialized.store(false);
         logger().debug("Core", "Shutdown Complete");
     }
