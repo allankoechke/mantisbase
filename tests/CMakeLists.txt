@@ -51,6 +51,7 @@ file(GLOB TEST_FILES
         integration/test_integration_ws.cpp
         integration/test_integration_multi_instance.cpp
         integration/test_integration_settings.cpp
+        integration/test_integration_logs.cpp
         integration/test_integration_backup.cpp
         integration/test_integration_metrics.cpp
         integration/test_integration_scripting.cpp

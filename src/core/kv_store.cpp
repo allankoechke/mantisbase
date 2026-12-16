@@ -23,6 +23,13 @@ namespace mb
             return std::to_string(std::hash<std::string>{}("configs"));
         }
 
+        void syncDatabaseDebugLogs(json &settings)
+        {
+            if (!settings.contains("databaseDebugLogs") || !settings["databaseDebugLogs"].is_boolean())
+                settings["databaseDebugLogs"] = false;
+            MbLogger::setDatabaseDebugLogs(settings["databaseDebugLogs"].get<bool>());
+        }
+
         json defaultSmtp()
         {
             return {
@@ -46,6 +53,7 @@ namespace mb
                 })},
                 {"maxFileSize", kDefaultMaxFileSize},
                 {"logRetentionDays", kDefaultLogRetentionDays},
+                {"databaseDebugLogs", false},
                 {"disableAdminRegistration", false},
                 {"disableSchemaMutations", false},
                 {"emailVerificationRequired", false},
@@ -86,6 +94,7 @@ namespace mb
         if (sql->got_data())
         {
             m_configs = settings;
+            syncDatabaseDebugLogs(m_configs);
             mApp.logger().trace("Config Loaded", "Application settings loaded from database.");
             mApp.mailer().applySettings(m_configs);
             return;
@@ -99,6 +108,7 @@ namespace mb
             soci::use(id), soci::use(settings), soci::use(created_tm), soci::use(created_tm);
 
         m_configs = settings;
+        syncDatabaseDebugLogs(m_configs);
         mApp.mailer().applySettings(m_configs);
         mApp.logger().info("Config Initialized", "Created default application settings.");
     }
@@ -135,6 +145,7 @@ namespace mb
     void MbKVStore::reloadScriptingConfigs()
     {
         m_configs = readStoreRow();
+        syncDatabaseDebugLogs(m_configs);
         mApp.mailer().applySettings(m_configs);
         mApp.router().reloadCorsOrigins();
     }
@@ -241,6 +252,17 @@ namespace mb
                 throw MbException(400, "logRetentionDays must be a positive integer (days).");
             }
             m_configs["logRetentionDays"] = days;
+        }
+
+        if (body.contains("databaseDebugLogs"))
+        {
+            if (!body["databaseDebugLogs"].is_boolean())
+            {
+                throw MbException(400, "databaseDebugLogs must be a boolean.");
+            }
+            const bool enabled = body["databaseDebugLogs"].get<bool>();
+            m_configs["databaseDebugLogs"] = enabled;
+            MbLogger::setDatabaseDebugLogs(enabled);
         }
 
         if (body.contains("smtp") && body["smtp"].is_object())
