@@ -12,7 +12,9 @@
 #include "mantisbase/core/metrics.h"
 #include "mantisbase/core/models/entity_schema.h"
 
+#include <algorithm>
 #include <chrono>
+#include <regex>
 
 #if MB_HAS_POSTGRESQL
 #include <soci/postgresql/soci-postgresql.h>
@@ -492,6 +494,86 @@ namespace mb {
 
         const auto sql = session();
         return sql->is_connected();
+    }
+
+    namespace {
+        std::string withBusyTimeoutSeconds(const std::string &conn_str, const int seconds) {
+            static const std::regex re(R"(timeout=\d+)");
+            const auto replacement = "timeout=" + std::to_string(std::max(1, seconds));
+            if (std::regex_search(conn_str, re)) {
+                return std::regex_replace(conn_str, re, replacement);
+            }
+            return conn_str + " " + replacement;
+        }
+
+        std::optional<std::string> runSelectOne(soci::session &sql) {
+            int one = 0;
+            sql << "SELECT 1", soci::into(one);
+            if (!sql.got_data() || one != 1) {
+                return "database";
+            }
+            return std::nullopt;
+        }
+    }
+
+    std::optional<std::string> MbDatabase::readyCheck(const std::chrono::milliseconds timeout) const {
+        if (!m_connPool) {
+            return "database";
+        }
+
+        try {
+            const auto db_type = mbApp.dbType();
+            // Round up to whole seconds; SQLite SOCI `timeout=` is in seconds.
+            const int timeout_sec = std::max(
+                1, static_cast<int>((timeout.count() + 999) / 1000));
+
+            if (db_type == "sqlite3") {
+                // Dedicated short-timeout connection: do not borrow from the
+                // pool (whose connections use a 30s busy timeout).
+                soci::session sql(soci::sqlite3, withBusyTimeoutSeconds(m_connStr, timeout_sec));
+                return runSelectOne(sql);
+            }
+
+            const auto sql = session();
+            if (!sql || !sql->is_connected()) {
+                return "database";
+            }
+
+            if (db_type == "postgresql") {
+#if MB_HAS_POSTGRESQL
+                // statement_timeout is milliseconds when given as an integer.
+                *sql << "SET statement_timeout TO " + std::to_string(timeout.count());
+                const auto result = runSelectOne(*sql);
+                try {
+                    *sql << "SET statement_timeout TO 0";
+                } catch (...) {
+                }
+                return result;
+#else
+                return runSelectOne(*sql);
+#endif
+            }
+
+            if (db_type == "mysql") {
+#if MB_HAS_MYSQL
+                *sql << "SET SESSION MAX_EXECUTION_TIME=" + std::to_string(timeout.count());
+                const auto result = runSelectOne(*sql);
+                try {
+                    *sql << "SET SESSION MAX_EXECUTION_TIME=0";
+                } catch (...) {
+                }
+                return result;
+#else
+                return runSelectOne(*sql);
+#endif
+            }
+
+            return runSelectOne(*sql);
+        } catch (const std::exception &) {
+            return "database";
+        } catch (...) {
+            return "database";
+        }
     }
 
     void MbDatabase::writeCheckpoint() const {

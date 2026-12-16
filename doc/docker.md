@@ -118,7 +118,7 @@ Once the container is running, access the API at:
 
 - API Endpoints: `http://localhost:7070/api/v1/`
 - Admin Dashboard: `http://localhost:7070/mb`
-- Health Check: `http://localhost:7070/api/v1/health`
+- Readiness Check: `http://localhost:7070/api/v1/health` (database + writable data directory)
 - Metrics (when `MB_METRICS=1`): `http://127.0.0.1:7070/api/v1/metrics`
 
 ---

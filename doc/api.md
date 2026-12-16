@@ -42,7 +42,7 @@ All REST endpoints live under `/api/v1/` and are grouped by namespace:
 | `/api/v1/entities/` | MbEntity record CRUD |
 | `/api/v1/schemas/` | Schema management (admin only) |
 | `/api/v1/files/` | Uploaded file serving |
-| `/api/v1/health` | Server health check |
+| `/api/v1/health` | Readiness check (database + data directory) |
 | `/api/v1/metrics` | Process counters for hub sizing (off unless enabled; loopback or admin) |
 | `/api/v1/sys/logs/` | System logs (admin only) |
 | `/api/v1/sys/admins/` | Admin accounts, admin auth, and initial setup |
@@ -664,9 +664,9 @@ Most system endpoints are grouped under `/api/v1/sys/`. The health check is at `
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/api/v1/health` | Server health and uptime |
+| GET | `/api/v1/health` | Readiness: database `SELECT 1` + writable data directory |
 
-See [Healthcheck](healthcheck.md) for details.
+Returns `200` with `{"status":"OK"}` when ready, or `503` with `{"status":"unavailable","reason":"database"|"disk"}` when not. See [Healthcheck](healthcheck.md) for details.
 
 ### Metrics
 
