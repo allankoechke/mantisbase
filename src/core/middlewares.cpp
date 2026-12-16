@@ -347,14 +347,10 @@ namespace mb {
             const auto entity_name = trim(req.pathParamValue("entity_name"));
             const auto entity = req.mbApp().entity(entity_name);
             if (entity.type() == "view") {
-                res.sendJSON(405, {
-                                 {"status", 405},
+                res.sendJSON(400, {
+                                 {"status", 400},
                                  {"data", json::object()},
-                                 {
-                                     "error",
-                                     std::format("Method `{}` is not allowed for view entity `{}`", req.method(),
-                                                 entity_name)
-                                 }
+                                 {"error", "Views are read-only"}
                              });
                 return MbHandlerResponse::Handled;
             }

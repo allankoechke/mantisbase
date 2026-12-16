@@ -281,39 +281,56 @@ namespace mb {
         return std::nullopt;
     }
 
-    std::optional<std::string> MbValidators::viewTypeSQLCheck(const json &body) {
-        if (!body.contains("view_query") || body["view_query"].is_null() || trim(body["view_query"].get<std::string>()).
-            empty()) {
+    std::optional<std::string> MbValidators::viewTypeSQLCheck(const std::string &view_query) {
+        const auto sql = trim(view_query);
+        if (sql.empty()) {
             return "View tables require a valid SQL View query!";
         }
 
-        const auto &sql = trim(body["view_query"].get<std::string>());
+        // Reject comments so a second statement cannot be hidden inside them.
+        if (sql.find("--") != std::string::npos || sql.find("/*") != std::string::npos) {
+            return "View query must not contain SQL comments.";
+        }
 
-        if (sql.find(';') != std::string::npos)
+        if (sql.find(';') != std::string::npos) {
             return "View query must not contain semicolons.";
+        }
 
         std::string upper = sql;
-        std::transform(upper.begin(), upper.end(), upper.begin(),
-                       [](unsigned char c) { return std::toupper(c); });
+        toUpperCase(upper);
 
-        auto trimmed = upper;
-        while (!trimmed.empty() && std::isspace(static_cast<unsigned char>(trimmed.front())))
-            trimmed.erase(trimmed.begin());
+        const bool starts_with_select = upper.starts_with("SELECT") &&
+            (upper.size() == 6 || std::isspace(static_cast<unsigned char>(upper[6])));
+        const bool starts_with_with = upper.starts_with("WITH") &&
+            (upper.size() == 4 || std::isspace(static_cast<unsigned char>(upper[4])));
 
-        if (trimmed.substr(0, 6) != "SELECT")
-            return "View query must be a SELECT statement.";
+        if (!starts_with_select && !starts_with_with) {
+            return "View query must be a single SELECT (or WITH ... SELECT) statement.";
+        }
 
-        const std::vector<std::string> forbidden = {
-            "INSERT ", "UPDATE ", "DELETE ", "DROP ", "ALTER ", "CREATE ",
-            "TRUNCATE ", "GRANT ", "REVOKE ", "EXEC ", "EXECUTE ",
-            "INTO ", "REPLACE "
-        };
-        for (const auto &kw : forbidden) {
-            if (upper.find(kw) != std::string::npos)
-                return "View query must not contain DDL/DML keywords (" + kw.substr(0, kw.size()-1) + ").";
+        if (starts_with_with) {
+            static const std::regex select_word(R"(\bSELECT\b)");
+            if (!std::regex_search(upper, select_word)) {
+                return "View query WITH clause must include a SELECT statement.";
+            }
+        }
+
+        static const std::regex forbidden(
+            R"(\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|TRUNCATE|GRANT|REVOKE|ATTACH|EXEC|EXECUTE)\b)");
+        if (std::smatch match; std::regex_search(upper, match, forbidden)) {
+            return "View query must not contain DDL/DML keywords (" + match.str() + ").";
         }
 
         return std::nullopt;
+    }
+
+    namespace {
+        std::optional<std::string> viewQueryFromSchemaBody(const json &body) {
+            if (!body.contains("view_query") || body["view_query"].is_null() || !body["view_query"].is_string()) {
+                return std::nullopt;
+            }
+            return body["view_query"].get<std::string>();
+        }
     }
 
     std::optional<std::string> MbValidators::validateTableSchema(const json &entity_schema) {
@@ -336,7 +353,10 @@ namespace mb {
 
         // If the table type is of view type, check that the SQL is passed in ...
         if (type == "view") {
-            if (const auto err = viewTypeSQLCheck(entity_schema); err.has_value())
+            const auto view_query = viewQueryFromSchemaBody(entity_schema);
+            if (!view_query.has_value())
+                return "View tables require a valid SQL View query!";
+            if (const auto err = viewTypeSQLCheck(*view_query); err.has_value())
                 return err.value();
         } else if (entity_schema.contains("fields") && !entity_schema["fields"].is_null()) {
             // Check fields if any is added
@@ -379,7 +399,10 @@ namespace mb {
     std::optional<std::string> MbValidators::validateRequestBody(const MbEntity &entity, const json &body) {
         // If the table type is of view type, check that the SQL is passed in ...
         if (entity.type() == "view") {
-            if (const auto err = viewTypeSQLCheck(body); err.has_value()) return err;
+            const auto view_query = viewQueryFromSchemaBody(body);
+            if (!view_query.has_value())
+                return "View tables require a valid SQL View query!";
+            if (const auto err = viewTypeSQLCheck(*view_query); err.has_value()) return err;
         } else // For `base` and `auth` types
         {
             // Create default base object
@@ -416,7 +439,10 @@ namespace mb {
     std::optional<std::string> MbValidators::validateUpdateRequestBody(const MbEntity &entity, const json &body) {
         // If the table type is of view type, check that the SQL is passed in ...
         if (entity.type() == "view") {
-            if (const auto err = viewTypeSQLCheck(body); err.has_value()) return err;
+            const auto view_query = viewQueryFromSchemaBody(body);
+            if (!view_query.has_value())
+                return "View tables require a valid SQL View query!";
+            if (const auto err = viewTypeSQLCheck(*view_query); err.has_value()) return err;
         } else // For `base` and `auth` types
         {
             // Create default base object

@@ -24,6 +24,8 @@ protected:
         TestHelpers::cleanupTestEntity(*client, "fk_child", adminToken);
         TestHelpers::cleanupTestEntity(*client, "fk_parent", adminToken);
         TestHelpers::cleanupTestEntity(*client, "fk_bad_child", adminToken);
+        TestHelpers::cleanupTestEntity(*client, "test_view_posts", adminToken);
+        TestHelpers::cleanupTestEntity(*client, "test_view_base", adminToken);
         MbServerFixture::TearDown();
     }
 
@@ -265,6 +267,95 @@ TEST_F(IntegrationSchemaTest, DeleteSchema) {
 
     auto getRes = client->Get("/api/v1/schemas/test_schema_delete", headers);
     EXPECT_EQ(getRes->status, 404);
+}
+
+TEST_F(IntegrationSchemaTest, ViewEntityCreateListRejectAndDelete) {
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+
+    const nlohmann::json base = {
+        {"name", "test_view_base"},
+        {"type", "base"},
+        {"rules", TestHelpers::publicAccessRules()},
+        {"fields", nlohmann::json::array({
+            {{"name", "title"}, {"type", "string"}, {"required", true}},
+            {{"name", "published"}, {"type", "bool"}, {"required", true}}
+        })}
+    };
+    auto baseRes = client->Post("/api/v1/schemas", headers, base.dump(), "application/json");
+    ASSERT_TRUE(baseRes != nullptr);
+    ASSERT_EQ(baseRes->status, 201);
+
+    auto createRow = client->Post("/api/v1/entities/test_view_base", headers,
+                                  nlohmann::json({{"title", "Hello"}, {"published", true}}).dump(),
+                                  "application/json");
+    ASSERT_TRUE(createRow != nullptr);
+    ASSERT_EQ(createRow->status, 201);
+
+    const nlohmann::json badView = {
+        {"name", "test_view_posts"},
+        {"type", "view"},
+        {"rules", TestHelpers::publicAccessRules()},
+        {"view_query", "SELECT 1; DROP TABLE mb_admins"}
+    };
+    auto badRes = client->Post("/api/v1/schemas", headers, badView.dump(), "application/json");
+    ASSERT_TRUE(badRes != nullptr);
+    EXPECT_EQ(badRes->status, 400);
+
+    const nlohmann::json missingIdView = {
+        {"name", "test_view_posts"},
+        {"type", "view"},
+        {"rules", TestHelpers::publicAccessRules()},
+        {"view_query", "SELECT title FROM test_view_base WHERE published = 1"}
+    };
+    auto missingIdRes = client->Post("/api/v1/schemas", headers, missingIdView.dump(), "application/json");
+    ASSERT_TRUE(missingIdRes != nullptr);
+    EXPECT_EQ(missingIdRes->status, 400);
+    auto missingIdBody = nlohmann::json::parse(missingIdRes->body);
+    EXPECT_NE(missingIdBody.value("error", "").find("`id`"), std::string::npos);
+
+    const nlohmann::json aliasedIdView = {
+        {"name", "test_view_posts"},
+        {"type", "view"},
+        {"rules", TestHelpers::publicAccessRules()},
+        {"view_query", "SELECT title AS id, published FROM test_view_base WHERE published = 1"}
+    };
+    auto aliasedRes = client->Post("/api/v1/schemas", headers, aliasedIdView.dump(), "application/json");
+    ASSERT_TRUE(aliasedRes != nullptr);
+    ASSERT_EQ(aliasedRes->status, 201);
+    auto aliasedDelete = client->Delete("/api/v1/schemas/test_view_posts", headers);
+    ASSERT_TRUE(aliasedDelete != nullptr);
+    EXPECT_EQ(aliasedDelete->status, 204);
+
+    const nlohmann::json view = {
+        {"name", "test_view_posts"},
+        {"type", "view"},
+        {"rules", TestHelpers::publicAccessRules()},
+        {"view_query", "SELECT id, title FROM test_view_base WHERE published = 1"}
+    };
+    auto viewRes = client->Post("/api/v1/schemas", headers, view.dump(), "application/json");
+    ASSERT_TRUE(viewRes != nullptr);
+    ASSERT_EQ(viewRes->status, 201);
+
+    auto listRes = client->Get("/api/v1/entities/test_view_posts", headers);
+    ASSERT_TRUE(listRes != nullptr);
+    EXPECT_EQ(listRes->status, 200);
+    auto listBody = nlohmann::json::parse(listRes->body);
+    ASSERT_TRUE(listBody.contains("data") && listBody["data"].contains("items"));
+    ASSERT_TRUE(listBody["data"]["items"].is_array());
+    EXPECT_GE(listBody["data"]["items"].size(), 1);
+
+    auto deleteRow = client->Delete("/api/v1/entities/test_view_posts/some-id", headers);
+    ASSERT_TRUE(deleteRow != nullptr);
+    EXPECT_EQ(deleteRow->status, 400);
+    auto deleteBody = nlohmann::json::parse(deleteRow->body);
+    EXPECT_NE(deleteBody.value("error", "").find("read-only"), std::string::npos);
+
+    auto deleteSchema = client->Delete("/api/v1/schemas/test_view_posts", headers);
+    ASSERT_TRUE(deleteSchema != nullptr);
+    EXPECT_EQ(deleteSchema->status, 204);
+
+    auto getSchema = client->Get("/api/v1/schemas/test_view_posts", headers);
+    EXPECT_EQ(getSchema->status, 404);
 }
 
 TEST_F(IntegrationSchemaTest, SchemaWithAccessRules) {

@@ -113,6 +113,30 @@ TEST_F(ValidatorsTest, ValidateTableSchema) {
     EXPECT_TRUE(mb::MbValidators::validateTableSchema(bad_view).has_value());
 }
 
+TEST_F(ValidatorsTest, ViewTypeSQLCheckAcceptsSelectAndWith) {
+    const std::string select_sql = "SELECT id, name FROM users";
+    const std::string with_sql =
+        "WITH active AS (SELECT id FROM users WHERE active = 1) SELECT id FROM active";
+    EXPECT_FALSE(mb::MbValidators::viewTypeSQLCheck(select_sql).has_value());
+    EXPECT_FALSE(mb::MbValidators::viewTypeSQLCheck(with_sql).has_value());
+}
+
+TEST_F(ValidatorsTest, ViewTypeSQLCheckRejectsUnsafeQueries) {
+    const std::string multi = "SELECT 1; DROP TABLE mb_admins";
+    const std::string block_comment = "SELECT 1 /*; DROP TABLE mb_admins */";
+    const std::string line_comment = "SELECT 1 -- DROP TABLE mb_admins";
+    const std::string insert_sql = "INSERT INTO users VALUES (1)";
+    const std::string attach_sql = "ATTACH DATABASE 'x.db' AS other";
+    const std::string with_insert = "WITH x AS (SELECT 1) INSERT INTO t SELECT * FROM x";
+
+    EXPECT_TRUE(mb::MbValidators::viewTypeSQLCheck(multi).has_value());
+    EXPECT_TRUE(mb::MbValidators::viewTypeSQLCheck(block_comment).has_value());
+    EXPECT_TRUE(mb::MbValidators::viewTypeSQLCheck(line_comment).has_value());
+    EXPECT_TRUE(mb::MbValidators::viewTypeSQLCheck(insert_sql).has_value());
+    EXPECT_TRUE(mb::MbValidators::viewTypeSQLCheck(attach_sql).has_value());
+    EXPECT_TRUE(mb::MbValidators::viewTypeSQLCheck(with_insert).has_value());
+}
+
 TEST_F(ValidatorsTest, ValidateRequestBodyRequiredField) {
     mb::json schema = {
         {"name", "items"},
