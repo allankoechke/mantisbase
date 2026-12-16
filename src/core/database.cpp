@@ -9,7 +9,10 @@
 
 #include <vector>
 
+#include "mantisbase/core/metrics.h"
 #include "mantisbase/core/models/entity_schema.h"
+
+#include <chrono>
 
 #if MB_HAS_POSTGRESQL
 #include <soci/postgresql/soci-postgresql.h>
@@ -472,7 +475,12 @@ namespace mb {
     }
 
     std::shared_ptr<soci::session> MbDatabase::session() const {
-        return std::make_shared<soci::session>(*m_connPool);
+        const auto start = std::chrono::steady_clock::now();
+        auto sql = std::make_shared<soci::session>(*m_connPool);
+        const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::steady_clock::now() - start).count();
+        metricsAddPoolCheckout(ns > 0 ? static_cast<std::uint64_t>(ns) : 0);
+        return sql;
     }
 
     soci::connection_pool &MbDatabase::connectionPool() const {

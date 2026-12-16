@@ -5,6 +5,7 @@
 #include "../include/mantisbase/core/models/access_rules.h"
 #include "../include/mantisbase/core/api_keys.h"
 #include "../include/mantisbase/core/expr_evaluator.h"
+#include "../include/mantisbase/core/metrics.h"
 #include "../include/mantisbase/utils/crypto_utils.h"
 #include <unordered_map>
 #include <deque>
@@ -382,7 +383,12 @@ namespace mb {
             const auto &auth = req.get<json>("auth", json::object());
             const auto vars = buildAccessExprVars(req, auth);
 
-            if (Expr::eval(expr, vars)) {
+            bool allowed = false;
+            {
+                MetricsNanos timer(&metricsAddAccessRule);
+                allowed = Expr::eval(expr, vars);
+            }
+            if (allowed) {
                 return MbHandlerResponse::Unhandled;
             }
 

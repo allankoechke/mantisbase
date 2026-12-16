@@ -241,6 +241,11 @@ namespace mb
         /** Enable or disable first-boot admin setup on serve. */
         void setSkipAdminSetup(bool skip);
 
+        /** Whether `serve --metrics` was set. `MB_METRICS` is checked separately per request. */
+        [[nodiscard]] bool metricsEnabled() const;
+        /** Enable process metrics for this process (`mantisbase serve --metrics`). */
+        void setMetricsEnabled(bool enabled);
+
         /**
          * @brief Retrieves the active database type.
          * @return Selected DatabaseType enum value.
@@ -447,6 +452,7 @@ namespace mb
         bool m_launchAdminPanel = false;
         bool m_isDevMode = false;
         bool m_skipAdminSetup = false;
+        bool m_metricsEnabled = false;
         bool m_scriptingDisabled = false;
 
         std::unique_ptr<MbLogger> m_logger;
