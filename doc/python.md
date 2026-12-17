@@ -379,7 +379,7 @@ app.settings.set("smtp", {
 
 ## Logs
 
-`app.logs.trace`, `debug`, `info`, `warn`, `critical`, and `error` take `(origin, message, details="", data=None)`. `error` is `critical`. `data` is a JSON value stored with the log row.
+`app.logs.trace`, `debug`, `info`, `warn`, `critical`, and `error` take `(origin, message, details="", data=None)`. `error` is `critical`. `info`, `warn`, and `critical` are queued into `mb_logs`. `debug` and `trace` stay on the console unless settings `databaseDebugLogs` is true. `data` is stored on the row when the line is persisted.
 
 ```python
 app.logs.info("Notes", "Created", details=note["id"], data={"title": note["title"]})

@@ -14,6 +14,8 @@ protected:
         client = std::make_unique<TestHttp::Client>("127.0.0.1", getPort());
         adminToken = TestHelpers::createTestAdminToken(*client, mantis());
         ASSERT_FALSE(adminToken.empty());
+        // Shared server DB: earlier suites (WS/SSE) may leave schemas on Windows.
+        TestHelpers::purgeUserSchemas(*client, adminToken);
     }
 
     void TearDown() override {
@@ -21,6 +23,11 @@ protected:
         TestHelpers::cleanupTestEntity(*client, "test_schema_update", adminToken);
         TestHelpers::cleanupTestEntity(*client, "test_schema_delete", adminToken);
         TestHelpers::cleanupTestEntity(*client, "test_schema_rules", adminToken);
+        TestHelpers::cleanupTestEntity(*client, "fk_child", adminToken);
+        TestHelpers::cleanupTestEntity(*client, "fk_parent", adminToken);
+        TestHelpers::cleanupTestEntity(*client, "fk_bad_child", adminToken);
+        TestHelpers::cleanupTestEntity(*client, "test_view_posts", adminToken);
+        TestHelpers::cleanupTestEntity(*client, "test_view_base", adminToken);
         MbServerFixture::TearDown();
     }
 
@@ -116,7 +123,103 @@ TEST_F(IntegrationSchemaTest, ListSchemas) {
     auto response = nlohmann::json::parse(res->body);
     EXPECT_TRUE(response.contains("data"));
     EXPECT_TRUE(response["data"].is_array());
-    EXPECT_EQ(response["data"].size(), 0);
+
+    // Only user schemas are stored in mb_tables; after SetUp purge the list is empty.
+    size_t user_count = 0;
+    for (const auto &row : response["data"]) {
+        if (!row.contains("schema") || !row["schema"].is_object()) continue;
+        if (!row["schema"].value("system", false)) {
+            ++user_count;
+        }
+    }
+    EXPECT_EQ(user_count, 0u) << res->body;
+}
+
+TEST_F(IntegrationSchemaTest, RejectsForeignKeyToMissingEntity) {
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+
+    const nlohmann::json child = {
+        {"name", "fk_child"},
+        {"type", "base"},
+        {"rules", TestHelpers::publicAccessRules()},
+        {"fields", nlohmann::json::array({
+            {{"name", "label"}, {"type", "string"}, {"required", true}},
+            {{"name", "parent_id"}, {"type", "string"},
+             {"foreign_key", {{"entity", "fk_parent"}, {"field", "id"}}}}
+        })}
+    };
+
+    auto res = client->Post("/api/v1/schemas", headers, child.dump(), "application/json");
+    ASSERT_TRUE(res != nullptr);
+    EXPECT_EQ(res->status, 400);
+
+    auto body = nlohmann::json::parse(res->body);
+    EXPECT_NE(body.value("error", "").find("fk_parent"), std::string::npos);
+    EXPECT_NE(body.value("error", "").find("parent_id"), std::string::npos);
+}
+
+TEST_F(IntegrationSchemaTest, CreatesForeignKeyWhenParentExists) {
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+
+    const nlohmann::json parent = {
+        {"name", "fk_parent"},
+        {"type", "base"},
+        {"rules", TestHelpers::publicAccessRules()},
+        {"fields", nlohmann::json::array({
+            {{"name", "title"}, {"type", "string"}, {"required", true}}
+        })}
+    };
+    auto parentRes = client->Post("/api/v1/schemas", headers, parent.dump(), "application/json");
+    ASSERT_TRUE(parentRes != nullptr);
+    ASSERT_EQ(parentRes->status, 201);
+
+    const nlohmann::json child = {
+        {"name", "fk_child"},
+        {"type", "base"},
+        {"rules", TestHelpers::publicAccessRules()},
+        {"fields", nlohmann::json::array({
+            {{"name", "label"}, {"type", "string"}, {"required", true}},
+            {{"name", "parent_id"}, {"type", "string"},
+             {"foreign_key", {{"entity", "fk_parent"}, {"field", "id"}}}}
+        })}
+    };
+    auto childRes = client->Post("/api/v1/schemas", headers, child.dump(), "application/json");
+    ASSERT_TRUE(childRes != nullptr);
+    EXPECT_EQ(childRes->status, 201);
+}
+
+TEST_F(IntegrationSchemaTest, RejectsForeignKeyTypeMismatch) {
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+
+    const nlohmann::json parent = {
+        {"name", "fk_parent"},
+        {"type", "base"},
+        {"rules", TestHelpers::publicAccessRules()},
+        {"fields", nlohmann::json::array({
+            {{"name", "title"}, {"type", "string"}, {"required", true}}
+        })}
+    };
+    auto parentRes = client->Post("/api/v1/schemas", headers, parent.dump(), "application/json");
+    ASSERT_TRUE(parentRes != nullptr);
+    ASSERT_EQ(parentRes->status, 201);
+
+    // id is string; referencing it with an int field must fail
+    const nlohmann::json child = {
+        {"name", "fk_bad_child"},
+        {"type", "base"},
+        {"rules", TestHelpers::publicAccessRules()},
+        {"fields", nlohmann::json::array({
+            {{"name", "label"}, {"type", "string"}, {"required", true}},
+            {{"name", "parent_id"}, {"type", "int"},
+             {"foreign_key", {{"entity", "fk_parent"}, {"field", "id"}}}}
+        })}
+    };
+    auto childRes = client->Post("/api/v1/schemas", headers, child.dump(), "application/json");
+    ASSERT_TRUE(childRes != nullptr);
+    EXPECT_EQ(childRes->status, 400);
+
+    auto body = nlohmann::json::parse(childRes->body);
+    EXPECT_NE(body.value("error", "").find("does not match"), std::string::npos);
 }
 
 TEST_F(IntegrationSchemaTest, UpdateSchema) {
@@ -177,6 +280,95 @@ TEST_F(IntegrationSchemaTest, DeleteSchema) {
     EXPECT_EQ(getRes->status, 404);
 }
 
+TEST_F(IntegrationSchemaTest, ViewEntityCreateListRejectAndDelete) {
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+
+    const nlohmann::json base = {
+        {"name", "test_view_base"},
+        {"type", "base"},
+        {"rules", TestHelpers::publicAccessRules()},
+        {"fields", nlohmann::json::array({
+            {{"name", "title"}, {"type", "string"}, {"required", true}},
+            {{"name", "published"}, {"type", "bool"}, {"required", true}}
+        })}
+    };
+    auto baseRes = client->Post("/api/v1/schemas", headers, base.dump(), "application/json");
+    ASSERT_TRUE(baseRes != nullptr);
+    ASSERT_EQ(baseRes->status, 201);
+
+    auto createRow = client->Post("/api/v1/entities/test_view_base", headers,
+                                  nlohmann::json({{"title", "Hello"}, {"published", true}}).dump(),
+                                  "application/json");
+    ASSERT_TRUE(createRow != nullptr);
+    ASSERT_EQ(createRow->status, 201);
+
+    const nlohmann::json badView = {
+        {"name", "test_view_posts"},
+        {"type", "view"},
+        {"rules", TestHelpers::publicAccessRules()},
+        {"view_query", "SELECT 1; DROP TABLE mb_admins"}
+    };
+    auto badRes = client->Post("/api/v1/schemas", headers, badView.dump(), "application/json");
+    ASSERT_TRUE(badRes != nullptr);
+    EXPECT_EQ(badRes->status, 400);
+
+    const nlohmann::json missingIdView = {
+        {"name", "test_view_posts"},
+        {"type", "view"},
+        {"rules", TestHelpers::publicAccessRules()},
+        {"view_query", "SELECT title FROM test_view_base WHERE published = 1"}
+    };
+    auto missingIdRes = client->Post("/api/v1/schemas", headers, missingIdView.dump(), "application/json");
+    ASSERT_TRUE(missingIdRes != nullptr);
+    EXPECT_EQ(missingIdRes->status, 400);
+    auto missingIdBody = nlohmann::json::parse(missingIdRes->body);
+    EXPECT_NE(missingIdBody.value("error", "").find("`id`"), std::string::npos);
+
+    const nlohmann::json aliasedIdView = {
+        {"name", "test_view_posts"},
+        {"type", "view"},
+        {"rules", TestHelpers::publicAccessRules()},
+        {"view_query", "SELECT title AS id, published FROM test_view_base WHERE published = 1"}
+    };
+    auto aliasedRes = client->Post("/api/v1/schemas", headers, aliasedIdView.dump(), "application/json");
+    ASSERT_TRUE(aliasedRes != nullptr);
+    ASSERT_EQ(aliasedRes->status, 201);
+    auto aliasedDelete = client->Delete("/api/v1/schemas/test_view_posts", headers);
+    ASSERT_TRUE(aliasedDelete != nullptr);
+    EXPECT_EQ(aliasedDelete->status, 204);
+
+    const nlohmann::json view = {
+        {"name", "test_view_posts"},
+        {"type", "view"},
+        {"rules", TestHelpers::publicAccessRules()},
+        {"view_query", "SELECT id, title FROM test_view_base WHERE published = 1"}
+    };
+    auto viewRes = client->Post("/api/v1/schemas", headers, view.dump(), "application/json");
+    ASSERT_TRUE(viewRes != nullptr);
+    ASSERT_EQ(viewRes->status, 201);
+
+    auto listRes = client->Get("/api/v1/entities/test_view_posts", headers);
+    ASSERT_TRUE(listRes != nullptr);
+    EXPECT_EQ(listRes->status, 200);
+    auto listBody = nlohmann::json::parse(listRes->body);
+    ASSERT_TRUE(listBody.contains("data") && listBody["data"].contains("items"));
+    ASSERT_TRUE(listBody["data"]["items"].is_array());
+    EXPECT_GE(listBody["data"]["items"].size(), 1);
+
+    auto deleteRow = client->Delete("/api/v1/entities/test_view_posts/some-id", headers);
+    ASSERT_TRUE(deleteRow != nullptr);
+    EXPECT_EQ(deleteRow->status, 400);
+    auto deleteBody = nlohmann::json::parse(deleteRow->body);
+    EXPECT_NE(deleteBody.value("error", "").find("read-only"), std::string::npos);
+
+    auto deleteSchema = client->Delete("/api/v1/schemas/test_view_posts", headers);
+    ASSERT_TRUE(deleteSchema != nullptr);
+    EXPECT_EQ(deleteSchema->status, 204);
+
+    auto getSchema = client->Get("/api/v1/schemas/test_view_posts", headers);
+    EXPECT_EQ(getSchema->status, 404);
+}
+
 TEST_F(IntegrationSchemaTest, SchemaWithAccessRules) {
     const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
 
@@ -220,6 +412,7 @@ protected:
         client = std::make_unique<TestHttp::Client>("127.0.0.1", getPort());
         adminToken = TestHelpers::createTestAdminToken(*client, mantis());
         ASSERT_FALSE(adminToken.empty());
+        TestHelpers::purgeUserSchemas(*client, adminToken);
 
         dumpPath = std::filesystem::temp_directory_path() / "mantisbase_test_migrate_dump.json";
     }
@@ -265,7 +458,8 @@ TEST_F(IntegrationMigrateTest, DumpAndRestoreRoundTrip) {
     ASSERT_TRUE(res_b != nullptr);
     EXPECT_EQ(res_b->status, 201);
 
-    // Dump schemas via MbEntitySchema::listTables and write to file
+    // Dump only the entities under test — restoring every user schema would
+    // collide with leftovers from other shared-fixture suites.
     auto list_res = client->Get("/api/v1/schemas", headers);
     ASSERT_TRUE(list_res != nullptr);
     EXPECT_EQ(list_res->status, 200);
@@ -273,7 +467,10 @@ TEST_F(IntegrationMigrateTest, DumpAndRestoreRoundTrip) {
     auto list_body = nlohmann::json::parse(list_res->body);
     nlohmann::json dump = nlohmann::json::array();
     for (const auto &row : list_body["data"]) {
-        if (!row["schema"].value("system", false)) {
+        if (!row.contains("schema") || !row["schema"].is_object()) continue;
+        if (row["schema"].value("system", false)) continue;
+        const auto name = row["schema"].value("name", "");
+        if (name == "migrate_test_a" || name == "migrate_test_b") {
             dump.push_back({{"schema", row["schema"]}});
         }
     }
@@ -292,7 +489,7 @@ TEST_F(IntegrationMigrateTest, DumpAndRestoreRoundTrip) {
     in.close();
 
     ASSERT_TRUE(dumped.is_array());
-    EXPECT_GE(dumped.size(), 2);
+    EXPECT_EQ(dumped.size(), 2u);
 
     bool found_a = false, found_b = false;
     for (const auto &entry : dumped) {
@@ -303,15 +500,17 @@ TEST_F(IntegrationMigrateTest, DumpAndRestoreRoundTrip) {
     EXPECT_TRUE(found_a);
     EXPECT_TRUE(found_b);
 
-    // Drop both entities
-    client->Delete("/api/v1/schemas/migrate_test_a", headers);
-    client->Delete("/api/v1/schemas/migrate_test_b", headers);
+    // Drop both entities (retry until registry + physical table are gone)
+    TestHelpers::cleanupTestEntity(*client, "migrate_test_a", adminToken);
+    TestHelpers::cleanupTestEntity(*client, "migrate_test_b", adminToken);
 
     // Verify they're gone
     auto get_a = client->Get("/api/v1/schemas/migrate_test_a", headers);
     EXPECT_EQ(get_a->status, 404);
     auto get_b = client->Get("/api/v1/schemas/migrate_test_b", headers);
     EXPECT_EQ(get_b->status, 404);
+    EXPECT_FALSE(mb::MbEntitySchema::tableExists(mantis(), "migrate_test_a"));
+    EXPECT_FALSE(mb::MbEntitySchema::tableExists(mantis(), "migrate_test_b"));
 
     // Restore from dump using MbEntitySchema::fromSchema + createTable
     for (const auto &entry : dumped) {

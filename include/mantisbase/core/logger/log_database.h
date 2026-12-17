@@ -13,8 +13,11 @@
 #include <memory>
 #include <thread>
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
+#include <deque>
 #include <mutex>
+#include <vector>
 #include <nlohmann/json.hpp>
 #include <mantisbase/core/types.h>
 
@@ -51,16 +54,22 @@ namespace mb {
         bool init(const std::string& data_dir = "");
 
         /**
-         * @brief Insert a log entry into the database.
+         * @brief Queue a log entry. Returns when the row is queued, not when SQLite commits it.
          * @param level Log level (trace, debug, info, warn, critical)
          * @param origin Component/system origin (System, MbAuth, MbDatabase, MbEntity, MbEntitySchema, etc.)
          * @param message Short message (e.g., "MbAuth Failed", "MbDatabase Connected")
          * @param details Long description of the message
          * @param data Optional JSON data associated with the log
-         * @return true if insert successful, false otherwise
+         * @return true if the row was queued, false if the writer is stopped or the queue dropped it
          */
         bool insertLog(const std::string& level, const std::string& origin, const std::string& message, 
                        const std::string& details, const json& data = json::object());
+
+        /**
+         * @brief Block until every queued row has been written, or until `timeout` elapses.
+         * @return true when the queue is idle
+         */
+        bool flush(std::chrono::milliseconds timeout = std::chrono::seconds(5));
 
         /**
          * @brief Get logs with cursor-based pagination and filtering (ordered by `id` ASC).
@@ -88,6 +97,24 @@ namespace mb {
          */
         void createTable() const;
 
+        struct QueuedLog {
+            std::string id;
+            std::string timestamp;
+            std::string level;
+            std::string origin;
+            std::string message;
+            std::string details;
+            std::string data;
+            long long created_at = 0;
+        };
+
+        /**
+         * @brief Background thread that writes queued rows to SQLite.
+         */
+        void writerThread();
+
+        void writeBatch(std::vector<QueuedLog> &batch);
+
         /**
          * @brief Background thread function to delete old logs.
          */
@@ -105,10 +132,15 @@ namespace mb {
 
         std::string m_dataDir;
         std::unique_ptr<soci::session> m_session;
+        std::thread m_writerThread;
         std::thread m_cleanupThread;
         std::atomic<bool> m_running;
         std::condition_variable m_cv;
+        std::condition_variable m_queueCv;
         std::mutex m_dbMutexLock;
+        std::mutex m_queueMutex;
+        std::deque<QueuedLog> m_queue;
+        bool m_writerIdle = true;
         const MantisBase& mApp;
 
         inline static const std::vector<std::string> m_logLevels{ "critical", "warn", "info", "debug", "trace"};

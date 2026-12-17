@@ -11,6 +11,49 @@
 #include "mantisbase/core/realtime.h"
 
 namespace mb {
+    namespace {
+        bool relationHasColumn(soci::session &sql, const std::string &db_type,
+                               const std::string &relation, const std::string &column) {
+            std::string wanted = column;
+            toLowerCase(wanted);
+
+            if (db_type == "sqlite3") {
+                const soci::rowset<soci::row> rows =
+                        (sql.prepare << "PRAGMA table_info(" + sqlIdentifier(relation) + ")");
+                for (const auto &row: rows) {
+                    auto name = row.get<std::string>(1);
+                    toLowerCase(name);
+                    if (name == wanted)
+                        return true;
+                }
+                return false;
+            }
+
+            int count = 0;
+            if (db_type == "mysql") {
+                sql << "SELECT COUNT(*) FROM information_schema.columns "
+                       "WHERE table_schema = DATABASE() AND table_name = :table "
+                       "AND LOWER(column_name) = :column",
+                        soci::use(relation), soci::use(wanted), soci::into(count);
+            } else {
+                sql << "SELECT COUNT(*) FROM information_schema.columns "
+                       "WHERE table_schema = 'public' AND table_name = :table "
+                       "AND LOWER(column_name) = :column",
+                        soci::use(relation), soci::use(wanted), soci::into(count);
+            }
+            return count > 0;
+        }
+
+        void ensureViewHasIdColumn(soci::session &sql, const std::string &db_type,
+                                   const std::string &view_name) {
+            if (!relationHasColumn(sql, db_type, view_name, "id")) {
+                throw MbException(
+                    400,
+                    "View query must return an `id` column (select `id` or alias a column `AS id`).");
+            }
+        }
+    }
+
     nlohmann::json MbEntitySchema::listTables(const MantisBase &app, const json &) {
         const auto sql = app.db().session();
         const soci::rowset rs = (sql->prepare <<
@@ -87,6 +130,11 @@ namespace mb {
             // Create actual SQL table or view
             *sql << new_table.toDDL();
 
+            // Views must expose an `id` column for list/get pagination.
+            if (new_table.type() == "view") {
+                ensureViewHasIdColumn(*sql, new_table.mbApp().dbType(), new_table.name());
+            }
+
             // Create indexes
             for (const auto &idx_ddl: new_table.indexDDL()) {
                 *sql << idx_ddl;
@@ -123,12 +171,15 @@ namespace mb {
             }
 
             return obj;
-        } catch (const MbException &e) {
+        } catch (const MbException &) {
             tr.rollback();
             throw;
+        } catch (const soci::soci_error &e) {
+            tr.rollback();
+            throw MbException(400, e.what());
         } catch (const std::exception &e) {
             tr.rollback();
-            throw;
+            throw MbException(500, e.what());
         }
     }
 
@@ -631,6 +682,7 @@ namespace mb {
             if (old_entity.type() == "view" && old_entity.viewQuery() != new_entity.viewQuery()) {
                 *sql << "DROP VIEW IF EXISTS " + old_entity.name();
                 *sql << "CREATE VIEW " + new_entity.name() + " AS " + new_entity.viewQuery();
+                ensureViewHasIdColumn(*sql, db_type, new_entity.name());
             }
 
             // --------- Handle Type Changes -------------------- //
@@ -746,6 +798,11 @@ namespace mb {
             app.logger().critical("MbEntitySchema", "Update Error",
                                   fmt::format("Error Updating MbEntitySchema\n\t- {}", e.what()));
             throw;
+        } catch (const soci::soci_error &e) {
+            tr.rollback();
+            app.logger().critical("MbEntitySchema", "Update Error",
+                                  fmt::format("Error Updating MbEntitySchema\n\t- {}", e.what()));
+            throw MbException(400, e.what());
         } catch (const std::exception &e) {
             tr.rollback();
             app.logger().critical("MbEntitySchema", "Update Error",

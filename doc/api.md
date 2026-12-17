@@ -42,7 +42,7 @@ All REST endpoints live under `/api/v1/` and are grouped by namespace:
 | `/api/v1/entities/` | MbEntity record CRUD |
 | `/api/v1/schemas/` | Schema management (admin only) |
 | `/api/v1/files/` | Uploaded file serving |
-| `/api/v1/health` | Server health check |
+| `/api/v1/health` | Readiness check (database + data directory) |
 | `/api/v1/metrics` | Process counters for hub sizing (off unless enabled; loopback or admin) |
 | `/api/v1/sys/logs/` | System logs (admin only) |
 | `/api/v1/sys/admins/` | Admin accounts, admin auth, and initial setup |
@@ -359,11 +359,15 @@ Invalid field names are rejected with a **400** error when creating or updating 
 
 `view` entities require a `view_query` that:
 
-- Starts with `SELECT` (case-insensitive after trimming)
-- Contains **no semicolons**
-- Contains **no DDL/DML keywords** (e.g. `INSERT`, `UPDATE`, `DELETE`, `DROP`)
+- Is a single `SELECT` or `WITH ... SELECT` (case-insensitive after trimming)
+- Contains **no semicolons** (multiple statements are rejected)
+- Contains **no SQL comments** (`--` or `/* */`) that could hide a second statement
+- Contains **no DDL/DML keywords** (e.g. `INSERT`, `UPDATE`, `DELETE`, `DROP`, `ATTACH`)
+- Returns an **`id` column** in the result set (select `id`, `… AS id`, or `SELECT *` from a table that has `id`)
 
-Invalid view queries are rejected with a **400** error.
+Invalid view queries are rejected with a **400** error. If the query passes these checks but the database rejects `CREATE VIEW`, or the created view has no `id` column, the response is also **400**.
+
+View entities are read-only: row create/update/delete returns **400** (`Views are read-only`). Deleting the schema drops the underlying SQL view.
 
 ### Updating Schemas
 
@@ -575,11 +579,11 @@ Both `on_update` and `on_delete` support the following policies:
 
 When creating or updating schemas with foreign keys, MantisBase automatically validates:
 
-1. **Referenced MbEntity Exists** - The entity referenced by `foreign_key.entity` must exist
+1. **Referenced MbEntity Exists** - The entity referenced by `foreign_key.entity` must exist (create the target first, or use a self-reference)
 2. **Referenced Field Exists** - The field specified in `foreign_key.field` must exist in the referenced entity
-3. **Type Compatibility** - Field types should be compatible (warnings issued for mismatches)
+3. **Type Match** - The FK field type must match the referenced field type (e.g. string→string, int→int)
 
-**Note:** If the referenced entity doesn't exist yet, a warning is issued but the schema is still created. The database will enforce the constraint when the DDL is executed.
+Validation failures return **400** before DDL runs.
 
 #### Examples
 
@@ -660,9 +664,9 @@ Most system endpoints are grouped under `/api/v1/sys/`. The health check is at `
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/api/v1/health` | Server health and uptime |
+| GET | `/api/v1/health` | Readiness: database `SELECT 1` + writable data directory |
 
-See [Healthcheck](healthcheck.md) for details.
+Returns `200` with `{"status":"OK"}` when ready, or `503` with `{"status":"unavailable","reason":"database"|"disk"}` when not. See [Healthcheck](healthcheck.md) for details.
 
 ### Metrics
 
@@ -751,6 +755,7 @@ The settings object contains the following fields:
 | `corsAllowedOrigins` | array of strings | `["http://localhost:3000", "http://127.0.0.1:3000"]` | Browser origins allowed for cross-origin requests with credentials |
 | `maxFileSize` | integer | `10485760` | Max file upload size in bytes (10 MiB). Uploads above this are rejected with **413** |
 | `logRetentionDays` | integer | `5` | Delete application logs older than this many days (hourly cleanup job) |
+| `databaseDebugLogs` | boolean | `false` | When **false**, `debug` and `trace` are console-only and are not inserted into `mb_logs`. `info`, `warn`, and `critical` are still stored. When **true**, `debug` and `trace` are stored as well. Database writes are queued on a background thread either way |
 | `disableAdminRegistration` | boolean | `false` | When **true**, blocks creating new admin accounts via the API (`POST /api/v1/sys/admins`, `POST /api/v1/sys/admins/setup`) with **503**. When false or unset, admin API registration is allowed. Does not affect `mantisbase admins --add`. |
 | `disableSchemaMutations` | boolean | `false` | When **true**, blocks schema mutations via the API (`POST`, `PATCH`, `DELETE` on `/api/v1/schemas/*`) with **503**. `GET` remains available. Does not affect `mantisbase schema` CLI commands. |
 | `emailVerificationRequired` | boolean | `false` | Require email verification on registration |
@@ -890,7 +895,9 @@ Admin account CRUD and authentication live under `/api/v1/sys/admins/`.
 
 ### Logs Endpoint
 
-The logs endpoint provides access to system logs with filtering and cursor pagination. **Requires admin authentication.** Results are ordered by log `id` (ascending).
+The logs endpoint provides access to system logs with filtering and cursor pagination. **Requires admin authentication.** Results are ordered by log `id` (descending).
+
+`info`, `warn`, and `critical` are written to `mb_logs`. `debug` and `trace` go to the console unless `databaseDebugLogs` is **true** (see [Settings](#settings)). Every database write is queued: the request thread does not wait on `mantis_logs.db`. `GET` waits for that queue to drain, so a line issued before the call is included. `search` is a `LIKE` scan over `message` and `details`; `message` is not indexed.
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
@@ -904,7 +911,7 @@ The logs endpoint provides access to system logs with filtering and cursor pagin
 | `after` | string | — | Cursor (`id` of last item from previous page) |
 | `level` | string | — | Filter by exact log level: `trace`, `debug`, `info`, `warn`, `critical` |
 | `min_level` | string | — | Filter by minimum log level (includes that level and above) |
-| `search` | string | — | Search in log messages |
+| `search` | string | — | Substring match on `message` and `details` (`LIKE`). `message` is not indexed |
 | `start_date` | string | — | Start date filter (ISO 8601 format) |
 | `end_date` | string | — | End date filter (ISO 8601 format) |
 

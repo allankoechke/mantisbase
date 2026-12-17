@@ -55,8 +55,8 @@ namespace mb {
          */
         static std::optional<std::string> foreignKeyConstraintCheck(const MantisBase& app, const json &field, const json &body);
 
-        /** Validate `viewQuery` SQL for view-type entity schemas. */
-        static std::optional<std::string> viewTypeSQLCheck(const json &body);
+        /** Validate `view_query` SQL for view-type entity schemas. */
+        static std::optional<std::string> viewTypeSQLCheck(const std::string &view_query);
 
         /** Validate a full entity schema JSON before create/update. */
         static std::optional<std::string> validateTableSchema(const json &entity_schema);

@@ -276,10 +276,30 @@ TEST_F(ModelsAppTest, ViewEntityType) {
     EXPECT_EQ(schema.name(), "active_users");
     EXPECT_EQ(schema.viewQuery(), "SELECT id, name FROM users WHERE active = 1");
     EXPECT_TRUE(schema.fields().empty());
+    EXPECT_FALSE(schema.validate().has_value());
 
     auto j = schema.toJSON();
     EXPECT_EQ(j["view_query"], "SELECT id, name FROM users WHERE active = 1");
     EXPECT_FALSE(j.contains("fields"));
+}
+
+TEST_F(ModelsAppTest, ViewEntityValidateRejectsMultiStatement) {
+    nlohmann::json viewSchema = {
+        {"name", "evil_view"},
+        {"type", "view"},
+        {"view_query", "SELECT 1; DROP TABLE mb_admins"}
+    };
+
+    EXPECT_THROW(mb::MbEntitySchema::fromSchema(mantis(), viewSchema), mb::MbException);
+
+    mb::MbEntitySchema schema{mantis(), "evil_view", "view"};
+    try {
+        schema.setViewQuery("SELECT 1; DROP TABLE mb_admins");
+        FAIL() << "Expected setViewQuery to reject multi-statement SQL";
+    } catch (const mb::MbException &e) {
+        EXPECT_EQ(e.code(), 400);
+        EXPECT_NE(std::string(e.what()).find("semicolon"), std::string::npos);
+    }
 }
 
 TEST_F(ModelsAppTest, ViewEntityRejectsFields) {

@@ -442,9 +442,8 @@ namespace mb {
     }
 
     void MbEntity::remove(const std::string &id) const {
-        // Views should not reach here
         if (type() == "view")
-            throw std::invalid_argument("Remove is not implemented for Entity of `view` type!");
+            throw MbException(400, "Views are read-only");
 
         const auto &sql = mbApp().db().session();
         soci::transaction tr(*sql);

@@ -1,4 +1,5 @@
 #include "../../../include/mantisbase/core/models/entity_schema.h"
+#include "../../../include/mantisbase/core/models/validators.h"
 #include "mantisbase/core/exceptions.h"
 
 #include <algorithm>
@@ -247,37 +248,9 @@ namespace mb {
         return m_viewSqlQuery;
     }
 
-    static bool isValidViewQuery(const std::string &sql) {
-        if (sql.empty()) return false;
-
-        if (sql.find(';') != std::string::npos) return false;
-
-        std::string upper = sql;
-        std::transform(upper.begin(), upper.end(), upper.begin(),
-                       [](unsigned char c) { return std::toupper(c); });
-
-        auto trimmed = upper;
-        while (!trimmed.empty() && std::isspace(static_cast<unsigned char>(trimmed.front())))
-            trimmed.erase(trimmed.begin());
-
-        if (trimmed.substr(0, 6) != "SELECT") return false;
-
-        const std::vector<std::string> forbidden = {
-            "INSERT ", "UPDATE ", "DELETE ", "DROP ", "ALTER ", "CREATE ",
-            "TRUNCATE ", "GRANT ", "REVOKE ", "EXEC ", "EXECUTE ",
-            "INTO ", "REPLACE "
-        };
-        for (const auto &kw : forbidden) {
-            if (upper.find(kw) != std::string::npos) return false;
-        }
-
-        return true;
-    }
-
     MbEntitySchema &MbEntitySchema::setViewQuery(const std::string &viewQuery) {
-        if (viewQuery.empty()) throw std::invalid_argument("Empty view query statement.");
-        if (!isValidViewQuery(viewQuery))
-            throw MbException(400, "Invalid view query: must be a SELECT statement with no DDL/DML keywords or semicolons.");
+        if (const auto err = MbValidators::viewTypeSQLCheck(viewQuery); err.has_value())
+            throw MbException(400, err.value());
         m_viewSqlQuery = viewQuery;
         return *this;
     }
@@ -782,9 +755,8 @@ namespace mb {
         }
 
         if (table_schema.type() == "view") {
-            if (trim(table_schema.viewQuery()).empty())
-                return "Entity schema view query is empty!";
-            // TODO check if query is a valid SQL view query
+            if (const auto err = MbValidators::viewTypeSQLCheck(table_schema.viewQuery()); err.has_value())
+                return err.value();
         } else {
             // First validate each field
             for (const auto &field: table_schema.fields()) {
@@ -795,51 +767,56 @@ namespace mb {
                 if (field.isForeignKey()) {
                     const std::string refEntity = field.foreignKeyTable();
                     const std::string refField = field.foreignKeyColumn();
+                    const bool isSelfRef = refEntity == table_schema.name();
 
-                    // Check if referenced entity exists
-                    // TODO
-                    if (tableExists(table_schema.mbApp(), refEntity)) {
-                        // Check if referenced field exists in the referenced entity
-                        try {
-                            const auto refEntityData = getTable(table_schema.mbApp(), MbEntitySchema::genEntityId(refEntity));
+                    if (!isSelfRef && !tableExists(table_schema.mbApp(), refEntity)) {
+                        return std::format(
+                            "Foreign key field `{}` references entity `{}` which does not exist. "
+                            "Create the referenced entity first.",
+                            field.name(), refEntity);
+                    }
+
+                    try {
+                        std::string refFieldType;
+                        if (isSelfRef) {
+                            if (!table_schema.hasField(refField)) {
+                                return "Foreign key references non-existent field `" + refField +
+                                       "` in entity `" + refEntity + "`";
+                            }
+                            for (const auto &f: table_schema.fields()) {
+                                if (f.name() == refField) {
+                                    refFieldType = f.type();
+                                    break;
+                                }
+                            }
+                        } else {
+                            const auto refEntityData = getTable(table_schema.mbApp(),
+                                                                MbEntitySchema::genEntityId(refEntity));
                             if (!refEntityData.contains("schema")) {
                                 return "Invalid schema data for referenced entity: `" + refEntity + "`";
                             }
 
-                            MbEntitySchema refEntitySchema = MbEntitySchema::fromSchema(table_schema.mbApp(), refEntityData["schema"]);
+                            MbEntitySchema refEntitySchema = MbEntitySchema::fromSchema(
+                                table_schema.mbApp(), refEntityData["schema"]);
 
                             if (!refEntitySchema.hasField(refField)) {
                                 return "Foreign key references non-existent field `" + refField +
                                        "` in entity `" + refEntity + "`";
                             }
 
-                            // Validate that field type is compatible with referenced field type
-                            const auto &refFieldSchema = refEntitySchema.field(refField);
-                            // For foreign keys, typically the field should be the same type as the referenced field
-                            // or at least a compatible type (e.g., both string types, both integer types)
-                            // This is a basic check - more sophisticated type compatibility could be added
-                            if (field.type() != refFieldSchema.type() &&
-                                !(field.type() == "string" && refFieldSchema.type() == "string")) {
-                                // Allow string types to reference string types, but warn about type mismatches
-                                // The database will enforce this more strictly
-                                table_schema.logger().warn("MbEntitySchema", "Foreign Key Type Mismatch", fmt::format(
-                                                                "Foreign key field `{}` type `{}` may not match referenced field `{}` type `{}` in entity `{}`",
-                                                                field.name(), field.type(), refField,
-                                                                refFieldSchema.type(), refEntity));
-                            }
-                        } catch (const MbException &e) {
-                            // If entity exists but we can't get its schema, that's an error
-                            return "Error validating foreign key reference: " + std::string(e.what());
-                        } catch (const std::exception &e) {
-                            return "Error validating foreign key reference: " + std::string(e.what());
+                            refFieldType = refEntitySchema.field(refField).type();
                         }
-                    } else {
-                        // MbEntity doesn't exist yet - this might be okay if entities are being created in sequence
-                        // The database will enforce the constraint when the DDL is executed
-                        table_schema.logger().warn("MbEntitySchema", "Foreign Key Reference Missing", fmt::format(
-                                                        "Foreign key references entity `{}` which does not exist yet. "
-                                                        "Ensure the referenced entity is created before this entity.",
-                                                        refEntity));
+
+                        if (field.type() != refFieldType) {
+                            return std::format(
+                                "Foreign key field `{}` type `{}` does not match referenced field `{}` "
+                                "type `{}` in entity `{}`",
+                                field.name(), field.type(), refField, refFieldType, refEntity);
+                        }
+                    } catch (const MbException &e) {
+                        return "Error validating foreign key reference: " + std::string(e.what());
+                    } catch (const std::exception &e) {
+                        return "Error validating foreign key reference: " + std::string(e.what());
                     }
                 }
             }

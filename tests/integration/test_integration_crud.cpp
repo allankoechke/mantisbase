@@ -252,7 +252,6 @@ protected:
     void TearDown() override {
         TestHelpers::cleanupTestEntity(*client, "val_products", adminToken);
         TestHelpers::cleanupTestEntity(*client, "val_users", adminToken);
-        TestHelpers::cleanupTestEntity(*client, "val_orders", adminToken);
         MbServerFixture::TearDown();
     }
 
@@ -285,18 +284,6 @@ protected:
             })}
         };
         client->Post("/api/v1/schemas", headers, users.dump(), "application/json");
-
-        nlohmann::json orders = {
-            {"name", "val_orders"},
-            {"type", "base"},
-            {"rules", TestHelpers::publicAccessRules()},
-            {"fields", nlohmann::json::array({
-                {{"name", "label"}, {"type", "string"}, {"required", true}},
-                {{"name", "user_id"}, {"type", "string"},
-                 {"foreign_key", {{"entity", "missing_users"}, {"field", "id"}}}}
-            })}
-        };
-        client->Post("/api/v1/schemas", headers, orders.dump(), "application/json");
     }
 
     std::unique_ptr<TestHttp::Client> client;
@@ -347,16 +334,6 @@ TEST_F(IntegrationValidationTest, RejectsUnknownFieldOnUpdate) {
                                    R"({"unknown_field":"x"})", "application/json");
     ASSERT_TRUE(updateRes);
     EXPECT_TRUE(updateRes->status == 400 || updateRes->status == 500);
-}
-
-TEST_F(IntegrationValidationTest, RejectsForeignKeyToMissingEntity) {
-    nlohmann::json body = {
-        {"label", "order-1"},
-        {"user_id", "00000000-0000-0000-0000-000000000001"}
-    };
-    auto res = client->Post("/api/v1/entities/val_orders", body.dump(), "application/json");
-    ASSERT_TRUE(res);
-    EXPECT_EQ(res->status, 400);
 }
 
 TEST_F(IntegrationCRUDTest, ListPaginationHasMoreAndCursor) {

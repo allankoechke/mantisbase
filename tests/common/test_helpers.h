@@ -129,7 +129,48 @@ namespace TestHelpers {
         if (token.empty() || entity_name.empty()) return;
 
         TestHttp::Headers headers = {{"Authorization", "Bearer " + token}};
-        client.Delete("/api/v1/schemas/" + entity_name, headers);
+        // Windows CI can briefly keep SQLite/schema locks after SSE/WS close;
+        // retry until the entity is gone (or clearly absent).
+        for (int attempt = 0; attempt < 5; ++attempt) {
+            auto del = client.Delete("/api/v1/schemas/" + entity_name, headers);
+            auto get = client.Get("/api/v1/schemas/" + entity_name, headers);
+            if (!get || get->status == 404) {
+                return;
+            }
+            if (del && (del->status == 204 || del->status == 404)) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(50 * (attempt + 1)));
+                continue;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(50 * (attempt + 1)));
+        }
+    }
+
+    /// Delete every non-system schema visible via GET /api/v1/schemas.
+    /// Shared-process fixtures accumulate leftovers across suites on Windows.
+    inline void purgeUserSchemas(TestHttp::Client &client, const std::string &token) {
+        if (token.empty()) return;
+
+        TestHttp::Headers headers = {{"Authorization", "Bearer " + token}};
+        auto res = client.Get("/api/v1/schemas", headers);
+        if (!res || res->status != 200) return;
+
+        nlohmann::json body;
+        try {
+            body = nlohmann::json::parse(res->body);
+        } catch (...) {
+            return;
+        }
+        if (!body.contains("data") || !body["data"].is_array()) return;
+
+        for (const auto &row : body["data"]) {
+            if (!row.contains("schema") || !row["schema"].is_object()) continue;
+            const auto &schema = row["schema"];
+            if (schema.value("system", false)) continue;
+            const auto name = schema.value("name", "");
+            if (!name.empty()) {
+                cleanupTestEntity(client, name, token);
+            }
+        }
     }
 
     inline nlohmann::json generateTestUser(const std::string& email_prefix = "testuser") {

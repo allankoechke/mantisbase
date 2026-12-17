@@ -10,7 +10,9 @@
 #ifndef DATABASE_H
 #define DATABASE_H
 
+#include <chrono>
 #include <memory>
+#include <optional>
 #include <vector>
 #include <soci/soci.h>
 #include <nlohmann/json.hpp>
@@ -103,6 +105,20 @@ namespace mb {
          * @return true if connected, false otherwise
          */
         [[nodiscard]] bool isConnected() const;
+
+        /**
+         * @brief Readiness probe: run `SELECT 1` with a short timeout.
+         *
+         * For SQLite this opens a dedicated connection with a short busy
+         * timeout so a locked database cannot hang the probe for the pool's
+         * 30s timeout. Returns `std::nullopt` when healthy, or `"database"`
+         * when the check fails or times out.
+         *
+         * @param timeout Maximum wait for the probe (rounded up to whole
+         *        seconds for SQLite busy timeout; minimum 1s).
+         */
+        [[nodiscard]] std::optional<std::string> readyCheck(
+            std::chrono::milliseconds timeout = std::chrono::milliseconds{1000}) const;
 
 #ifdef MB_SCRIPTING_ENABLED
         duk_ret_t query(duk_context *ctx) const;

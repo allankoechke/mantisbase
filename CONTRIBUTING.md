@@ -21,6 +21,14 @@ cmake --build build
 ./build/bin/mantisbase serve
 ```
 
+Optional: install [`ccache`](https://ccache.dev/) (or `sccache` on Windows) and pass the launcher at configure time for faster incremental rebuilds of `3rdParty/` and the engine:
+
+```bash
+cmake -B build -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+```
+
+CI uses the same launcher pattern (see `.github/workflows/README.md`).
+
 ### Tests
 
 Tests are disabled by default. Enable them at configure time:
