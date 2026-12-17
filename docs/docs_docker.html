@@ -29,7 +29,7 @@
  <tr id="projectrow">
   <td id="projectlogo"><img alt="Logo" src="mantisbase.png"/></td>
   <td id="projectalign">
-   <div id="projectname">MantisBase<span id="projectnumber">&#160;v0.4.9</span>
+   <div id="projectname">MantisBase<span id="projectnumber">&#160;v0.4.10</span>
    </div>
   </td>
  </tr>
@@ -96,13 +96,13 @@ $(function(){initNavTree('docs_docker.html','',''); });
 <div class="contents">
 <div class="textblock"><p>MantisBase provides Docker support for easy deployment and containerization. This guide covers building and running MantisBase in Docker containers.</p>
 <hr  />
-<h2 class="doxsection"><a class="anchor" id="autotoc_md160"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md165"></a>
 Limitations</h2>
 <p>Docker builds are currently available for <span class="tt">linux-amd64</span> platform only. For ARM builds, you will need to build the project from source.</p>
 <hr  />
-<h2 class="doxsection"><a class="anchor" id="autotoc_md162"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md167"></a>
 Building and Running</h2>
-<h3 class="doxsection"><a class="anchor" id="autotoc_md163"></a>
+<h3 class="doxsection"><a class="anchor" id="autotoc_md168"></a>
 Using Dockerfile</h3>
 <p>The repository includes a <span class="tt">Dockerfile</span> in the <span class="tt">/docker</span> directory. To build and run:</p>
 <div class="fragment"><div class="line"># Build (optionally set MB_VERSION for a specific release)</div>
@@ -115,7 +115,7 @@ Using Dockerfile</h3>
 <div class="line">  -v $(pwd)/public:/mb/public \</div>
 <div class="line">  -v $(pwd)/scripts:/mb/scripts \</div>
 <div class="line">  --rm mantisbase</div>
-</div><!-- fragment --><h3 class="doxsection"><a class="anchor" id="autotoc_md164"></a>
+</div><!-- fragment --><h3 class="doxsection"><a class="anchor" id="autotoc_md169"></a>
 Persistent Data</h3>
 <p>By default, container restarts will clear all data. To persist data, mount volumes to the following directories:</p>
 <ul>
@@ -130,7 +130,7 @@ Persistent Data</h3>
 <div class="line">  -v $(pwd)/scripts:/mb/scripts \</div>
 <div class="line">  --rm mantisbase</div>
 </div><!-- fragment --><hr  />
-<h2 class="doxsection"><a class="anchor" id="autotoc_md166"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md171"></a>
 Docker Compose</h2>
 <p>A <span class="tt">docker-compose.yaml</span> file is provided for easier management:</p>
 <div class="fragment"><div class="line">cd docker</div>
@@ -139,7 +139,7 @@ Docker Compose</h2>
 <div class="line">docker compose -f docker-compose.yaml up --build</div>
 </div><!-- fragment --><p>This builds the image (using <span class="tt">MB_VERSION</span> build arg, default <span class="tt">0.4.6</span>) and starts the container with volume mounts configured. <span class="tt">MB_JWT_SECRET</span> <b>must</b> be set outside dev mode - the server refuses to start without it. Set it and any other <span class="tt">MB_*</span> variables in a <span class="tt">.env</span> file in the same directory, or pass them when running <span class="tt">docker compose</span>.</p>
 <hr  />
-<h2 class="doxsection"><a class="anchor" id="autotoc_md168"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md173"></a>
 Container Hardening</h2>
 <p>The shipped image and compose file apply a few defaults worth knowing about:</p>
 <ul>
@@ -150,7 +150,7 @@ Container Hardening</h2>
 <li><b>Upload limits</b>: the <span class="tt">maxFileSize</span> app setting (bytes, default <span class="tt">10485760</span>) is enforced at upload time, and uploads are restricted to an allow-list of file extensions.</li>
 </ul>
 <hr  />
-<h2 class="doxsection"><a class="anchor" id="autotoc_md170"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md175"></a>
 Configuration</h2>
 <p>You can configure MantisBase using environment variables or by mounting a configuration file. The container respects the same configuration options as the CLI. All environment variables use the <b><span class="tt">MB_*</span></b> prefix:</p>
 <table class="markdownTable">
@@ -175,37 +175,40 @@ Configuration</h2>
 <tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><span class="tt">MB_SKIP_ADMIN_SETUP</span>  </td><td class="markdownTableBodyNone">Set to <span class="tt">1</span> to skip the first-boot admin setup prompt  </td><td class="markdownTableBodyNone"><span class="tt">0</span>  </td></tr>
 <tr class="markdownTableRowEven">
+<td class="markdownTableBodyNone"><span class="tt">MB_METRICS</span>  </td><td class="markdownTableBodyNone">Set to <span class="tt">1</span> to expose <span class="tt">GET /api/v1/metrics</span>. Loopback scrapes need no token; other peers need an admin token. Off leaves the route as <b>404</b>  </td><td class="markdownTableBodyNone"><span class="tt">0</span>  </td></tr>
+<tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><span class="tt">MB_DEFAULT_ADMIN_EMAIL</span>  </td><td class="markdownTableBodyNone">Admin email for <span class="tt">admins --add</span> when no positional args given  </td><td class="markdownTableBodyNone">—  </td></tr>
-<tr class="markdownTableRowOdd">
+<tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><span class="tt">MB_DEFAULT_ADMIN_PASSWORD</span>  </td><td class="markdownTableBodyNone">Admin password for <span class="tt">admins --add</span> when no positional args given  </td><td class="markdownTableBodyNone">—  </td></tr>
-<tr class="markdownTableRowEven">
+<tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><span class="tt">MB_OAUTH_ENCRYPTION_KEY</span>  </td><td class="markdownTableBodyNone">Encryption key for OAuth client secrets. <b>Required when OAuth is used</b> (at least 32 chars). No longer falls back to <span class="tt">MB_JWT_SECRET</span>, so the token-signing key and the secret-at-rest key stay separate  </td><td class="markdownTableBodyNone">—  </td></tr>
-<tr class="markdownTableRowOdd">
+<tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><span class="tt">MB_TRUSTED_PROXIES</span>  </td><td class="markdownTableBodyNone">Comma-separated list of reverse-proxy IPs whose <span class="tt">X-Forwarded-For</span> header is trusted for client-IP resolution. <b>If unset, <span class="tt">X-Forwarded-For</span> is ignored</b> and the direct peer address is used, so rate limits cannot be bypassed by spoofing the header. Set this when running behind a proxy or load balancer  </td><td class="markdownTableBodyNone">—  </td></tr>
-<tr class="markdownTableRowEven">
+<tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><span class="tt">MB_DISABLE_REALTIME_SSE</span>  </td><td class="markdownTableBodyNone">Set to <span class="tt">1</span> or <span class="tt">true</span> to disable the SSE realtime endpoint (returns 503)  </td><td class="markdownTableBodyNone"><span class="tt">0</span> (enabled)  </td></tr>
-<tr class="markdownTableRowOdd">
+<tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><span class="tt">MB_DISABLE_REALTIME_WS</span>  </td><td class="markdownTableBodyNone">Set to <span class="tt">1</span> or <span class="tt">true</span> to disable the WebSocket realtime endpoint  </td><td class="markdownTableBodyNone"><span class="tt">0</span> (enabled)  </td></tr>
-<tr class="markdownTableRowEven">
-<td class="markdownTableBodyNone"><span class="tt">MB_CORS_ORIGINS</span>  </td><td class="markdownTableBodyNone">Comma-separated browser origins allowed for cross-origin API requests with credentials (merged with <span class="tt">corsAllowedOrigins</span> from app settings). Example: <span class="tt"><a href="http://localhost:3000,https://app.example.com">http://localhost:3000,https://app.example.com</a></span>  </td><td class="markdownTableBodyNone">—  </td></tr>
 <tr class="markdownTableRowOdd">
-<td class="markdownTableBodyNone"><span class="tt">MB_DISABLE_ADMIN_MUTATIONS</span>  </td><td class="markdownTableBodyNone">Set to <span class="tt">true</span>, <span class="tt">1</span>, <span class="tt">on</span>, or <span class="tt">yes</span> to block admin account create/update/delete via the API (returns <b>503</b>). Unset or any other value: edits allowed.  </td><td class="markdownTableBodyNone">unset (edits allowed)  </td></tr>
+<td class="markdownTableBodyNone"><span class="tt">MB_CORS_ORIGINS</span>  </td><td class="markdownTableBodyNone">Comma-separated browser origins allowed for cross-origin API requests with credentials (merged with <span class="tt">corsAllowedOrigins</span> from app settings). Example: <span class="tt"><a href="http://localhost:3000,https://app.example.com">http://localhost:3000,https://app.example.com</a></span>  </td><td class="markdownTableBodyNone">—  </td></tr>
 <tr class="markdownTableRowEven">
+<td class="markdownTableBodyNone"><span class="tt">MB_DISABLE_ADMIN_MUTATIONS</span>  </td><td class="markdownTableBodyNone">Set to <span class="tt">true</span>, <span class="tt">1</span>, <span class="tt">on</span>, or <span class="tt">yes</span> to block admin account create/update/delete via the API (returns <b>503</b>). Unset or any other value: edits allowed.  </td><td class="markdownTableBodyNone">unset (edits allowed)  </td></tr>
+<tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><span class="tt">MB_DISABLE_CONFIG_MUTATIONS</span>  </td><td class="markdownTableBodyNone">Set to <span class="tt">true</span>, <span class="tt">1</span>, <span class="tt">on</span>, or <span class="tt">yes</span> to block <span class="tt">PATCH /api/v1/sys/settings/config</span> (returns <b>503</b>)  </td><td class="markdownTableBodyNone">unset (edits allowed)  </td></tr>
 </table>
 <p>MbDatabase connection is configured via command-line arguments or JSON config (e.g. <span class="tt">--db postgresql --db_url "..."</span>).</p>
 <p>SMTP credentials are not an environment variable. Set them in the admin dashboard at <span class="tt">/mb/settings</span>, with <span class="tt">PATCH /api/v1/sys/settings/config</span>, or from a startup script with <span class="tt">app.settings().set("smtp", ...)</span>. See <a href="api.md#smtp">SMTP</a>. <span class="tt">MB_DISABLE_CONFIG_MUTATIONS</span> blocks the dashboard and the PATCH endpoint only.</p>
 <hr  />
-<h2 class="doxsection"><a class="anchor" id="autotoc_md172"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md177"></a>
 Accessing the API</h2>
 <p>Once the container is running, access the API at:</p>
 <ul>
 <li>API Endpoints: <span class="tt"><a href="http://localhost:7070/api/v1/">http://localhost:7070/api/v1/</a></span></li>
 <li>Admin Dashboard: <span class="tt"><a href="http://localhost:7070/mb">http://localhost:7070/mb</a></span></li>
-<li>Health Check: <span class="tt"><a href="http://localhost:7070/api/v1/health">http://localhost:7070/api/v1/health</a></span></li>
+<li>Readiness Check: <span class="tt"><a href="http://localhost:7070/api/v1/health">http://localhost:7070/api/v1/health</a></span> (database + writable data directory)</li>
+<li>Metrics (when <span class="tt">MB_METRICS=1</span>): <span class="tt"><a href="http://127.0.0.1:7070/api/v1/metrics">http://127.0.0.1:7070/api/v1/metrics</a></span></li>
 </ul>
 <hr  />
-<h2 class="doxsection"><a class="anchor" id="autotoc_md174"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md179"></a>
 Example: Full Setup with PostgreSQL</h2>
 <div class="fragment"><div class="line">services:</div>
 <div class="line">  mantisbase:</div>

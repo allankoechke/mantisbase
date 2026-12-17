@@ -29,7 +29,7 @@
  <tr id="projectrow">
   <td id="projectlogo"><img alt="Logo" src="mantisbase.png"/></td>
   <td id="projectalign">
-   <div id="projectname">MantisBase<span id="projectnumber">&#160;v0.4.9</span>
+   <div id="projectname">MantisBase<span id="projectnumber">&#160;v0.4.10</span>
    </div>
   </td>
  </tr>
@@ -99,7 +99,7 @@ $(function(){initNavTree('docs_cpp_dev.html','',''); });
 <p>Building from source or embedding via submodule instead? See the <a class="el" href="embedding_8md.html">Embedding Guide</a>. For the server binary or Docker, see the <a class="el" href="installation_8md.html">Installation Guide</a>. </p>
 </blockquote>
 <hr  />
-<h2 class="doxsection"><a class="anchor" id="autotoc_md147"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md152"></a>
 What you get</h2>
 <p>Each GitHub release ships one C++ dev package per OS (shared library only, no static archives):</p>
 <table class="markdownTable">
@@ -126,7 +126,7 @@ What you get</h2>
 <div class="line">  MantisBaseConfigVersion.cmake  version matching</div>
 </div><!-- fragment --><p>Each <span class="tt">include/</span> tree is complete for its OS — use only the package matching your platform. Generated headers (<span class="tt">soci-config.h</span>, wolfSSL <span class="tt">options.h</span>) differ per OS and are already matched to the shipped binaries.</p>
 <hr  />
-<h2 class="doxsection"><a class="anchor" id="autotoc_md149"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md154"></a>
 Prerequisites</h2>
 <p><b>Linux</b> — the shared library needs its system dependencies at build and run time:</p>
 <div class="fragment"><div class="line">sudo apt-get update</div>
@@ -137,16 +137,16 @@ Prerequisites</h2>
 <div class="fragment"><div class="line">brew install libpq ossp-uuid</div>
 </div><!-- fragment --><p><b>Toolchain</b> — C++20 compiler (GCC/MinGW 13+, Apple Clang 15+) and CMake 3.22+.</p>
 <hr  />
-<h2 class="doxsection"><a class="anchor" id="autotoc_md151"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md156"></a>
 Integration</h2>
-<h3 class="doxsection"><a class="anchor" id="autotoc_md152"></a>
+<h3 class="doxsection"><a class="anchor" id="autotoc_md157"></a>
 Option A: <span class="tt">find_package</span> (recommended)</h3>
 <div class="fragment"><div class="line"># cmake -B build -DCMAKE_PREFIX_PATH=/path/to/mantisbase-linux-cpp-dev</div>
 <div class="line">find_package(MantisBase REQUIRED)</div>
 <div class="line">target_link_libraries(my_app PRIVATE mantisbase::shared)</div>
 </div><!-- fragment --><p>A version can be requested: <span class="tt">find_package(MantisBase 0.4 REQUIRED)</span>.</p>
 <p>The right <span class="tt">libs/&lt;arch&gt;/</span> binary is picked automatically for your CPU.</p>
-<h3 class="doxsection"><a class="anchor" id="autotoc_md153"></a>
+<h3 class="doxsection"><a class="anchor" id="autotoc_md158"></a>
 Option B: manual (without CMake)</h3>
 <p>Linux — make sure the <span class="tt">.so</span> is findable at runtime (via <span class="tt">rpath</span> or <span class="tt">LD_LIBRARY_PATH</span>):</p>
 <div class="fragment"><div class="line">g++ -std=c++20 main.cpp -I path/to/include -L path/to/libs/x86 -lmantisbase -Wl,-rpath,path/to/libs/x86 -lpq -luuid -ldl -lpthread -lm -o my_app</div>
@@ -156,7 +156,7 @@ Option B: manual (without CMake)</h3>
 </div><!-- fragment --><p>macOS — make sure the <span class="tt">.dylib</span> is findable at runtime (via <span class="tt">rpath</span>):</p>
 <div class="fragment"><div class="line"># Example: Apple Silicon, shared</div>
 <div class="line">clang++ -std=c++20 main.cpp -I path/to/include -L path/to/libs/arm -lmantisbase -Wl,-rpath,path/to/libs/arm -lpq -luuid -ldl -lpthread -lm -o my_app</div>
-</div><!-- fragment --><h3 class="doxsection"><a class="anchor" id="autotoc_md154"></a>
+</div><!-- fragment --><h3 class="doxsection"><a class="anchor" id="autotoc_md159"></a>
 <span class="tt">main.cpp</span></h3>
 <div class="fragment"><div class="line"><span class="preprocessor">#include &lt;<a class="code" href="mantisbase_8h.html">mantisbase/mantisbase.h</a>&gt;</span></div>
 <div class="line"> </div>
@@ -170,7 +170,7 @@ Option B: manual (without CMake)</h3>
 <div class="ttc" id="amantisbase_8h_html"><div class="ttname"><a href="mantisbase_8h.html">mantisbase.h</a></div><div class="ttdoc">The main application for mantisbase.</div></div>
 </div><!-- fragment --><p><span class="tt">MantisBase::create()</span> returns a <span class="tt">std::unique_ptr&lt;MantisBase&gt;</span> that you own; <span class="tt">run()</span> starts the HTTP server (blocking). Lifecycle details live in the <a class="el" href="embedding_8md.html">Embedding Guide</a>.</p>
 <hr  />
-<h2 class="doxsection"><a class="anchor" id="autotoc_md156"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md161"></a>
 Troubleshooting</h2>
 <table class="markdownTable">
 <tr class="markdownTableHead">
@@ -189,7 +189,7 @@ Troubleshooting</h2>
 <td class="markdownTableBodyNone"><span class="tt">find_package</span> reports a version mismatch  </td><td class="markdownTableBodyNone">Request a compatible version (<span class="tt">find_package(MantisBase 0.4 REQUIRED)</span>); on <span class="tt">0.x</span> releases minor versions must match.  </td></tr>
 </table>
 <hr  />
-<h2 class="doxsection"><a class="anchor" id="autotoc_md158"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md163"></a>
 Notes</h2>
 <ul>
 <li>Dev packages ship <b>shared libraries only</b>. If you need static linking (single-binary deployment), <a class="el" href="installation_8md.html">build from source</a> instead.</li>

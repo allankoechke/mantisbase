@@ -29,7 +29,7 @@
  <tr id="projectrow">
   <td id="projectlogo"><img alt="Logo" src="mantisbase.png"/></td>
   <td id="projectalign">
-   <div id="projectname">MantisBase<span id="projectnumber">&#160;v0.4.9</span>
+   <div id="projectname">MantisBase<span id="projectnumber">&#160;v0.4.10</span>
    </div>
   </td>
  </tr>
@@ -94,51 +94,58 @@ $(function(){initNavTree('docs_healthcheck.html','',''); });
   <div class="headertitle"><div class="title">Health Check </div></div>
 </div><!--header-->
 <div class="contents">
-<div class="textblock"><p>The health check endpoint provides a simple way to verify that the MantisBase server is running and responsive. It is useful for monitoring tools, load balancers, and deployment scripts.</p>
+<div class="textblock"><p><span class="tt">GET /api/v1/health</span> is a <b>readiness</b> probe: the process answers only after the database and data directory look usable. Use it for Docker <span class="tt">HEALTHCHECK</span>, Kubernetes <span class="tt">readinessProbe</span>, and load balancers so traffic is not routed to an instance that cannot serve requests.</p>
 <hr  />
-<h2 class="doxsection"><a class="anchor" id="autotoc_md230"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md235"></a>
 Endpoint</h2>
 <div class="fragment"><div class="line">GET /api/v1/health</div>
 </div><!-- fragment --><hr  />
-<h2 class="doxsection"><a class="anchor" id="autotoc_md232"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md237"></a>
+Checks</h2>
+<p>On each request the handler:</p>
+<ol type="1">
+<li>Verifies the <b>data directory</b> exists and is writable (creates and removes a short-lived probe file). Failure reason: <span class="tt">disk</span>.</li>
+<li>Runs <b><span class="tt">SELECT 1</span></b> against the database with a short timeout (about 1s). For SQLite this uses a dedicated connection so a locked database cannot hang for the pool’s 30s busy timeout. Failure reason: <span class="tt">database</span>.</li>
+</ol>
+<p>Paths and connection strings are never returned in the response body.</p>
+<hr  />
+<h2 class="doxsection"><a class="anchor" id="autotoc_md239"></a>
 Response</h2>
-<p>A successful request returns:</p>
+<p><b>Healthy</b> — HTTP <span class="tt">200 OK</span>:</p>
 <div class="fragment"><div class="line">{</div>
 <div class="line">  &quot;status&quot;: &quot;OK&quot;</div>
 <div class="line">}</div>
-</div><!-- fragment --><p>The HTTP status code for a healthy response is <span class="tt">200 OK</span>.</p>
+</div><!-- fragment --><p><b>Not ready</b> — HTTP <span class="tt">503 Service Unavailable</span>:</p>
+<div class="fragment"><div class="line">{</div>
+<div class="line">  &quot;status&quot;: &quot;unavailable&quot;,</div>
+<div class="line">  &quot;reason&quot;: &quot;database&quot;</div>
+<div class="line">}</div>
+</div><!-- fragment --><p><span class="tt">reason</span> is one of <span class="tt">database</span> or <span class="tt">disk</span>.</p>
 <hr  />
-<h2 class="doxsection"><a class="anchor" id="autotoc_md234"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md241"></a>
 Example</h2>
-<p><b>Request:</b></p>
-<div class="fragment"><div class="line">curl http://localhost:7070/api/v1/health</div>
-</div><!-- fragment --><p><b>Response:</b></p>
-<div class="fragment"><div class="line">{</div>
-<div class="line">  &quot;status&quot;: &quot;OK&quot;</div>
-<div class="line">}</div>
+<div class="fragment"><div class="line">curl -i http://localhost:7070/api/v1/health</div>
 </div><!-- fragment --><hr  />
-<h2 class="doxsection"><a class="anchor" id="autotoc_md236"></a>
-Error Handling</h2>
-<p>If the server encounters an error while processing the health check, it may return a <span class="tt">500 Internal Server Error</span> with an appropriate error message.</p>
-<hr  />
-<h2 class="doxsection"><a class="anchor" id="autotoc_md238"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md243"></a>
 Usage</h2>
 <ul>
-<li>Verify server availability and responsiveness</li>
-<li>Integrate with monitoring systems (Prometheus, Nagios, etc.)</li>
-<li>Use in orchestration systems (Kubernetes liveness/readiness probes, Docker health checks)</li>
+<li>Docker / Compose health checks</li>
+<li>Kubernetes <span class="tt">readinessProbe</span> (and optionally <span class="tt">livenessProbe</span> if you want the same bar)</li>
 <li>Load balancer health checks</li>
 </ul>
+<p>Process counters for hub sizing are a separate scrape. Enable <span class="tt">GET /api/v1/metrics</span> with <span class="tt">MB_METRICS=1</span> or <span class="tt">mantisbase serve --metrics</span>. See <a href="api.md#metrics">Metrics</a>.</p>
 <p><b>Example Docker health check:</b></p>
-<div class="fragment"><div class="line">HEALTHCHECK --interval=30s --timeout=3s \</div>
+<div class="fragment"><div class="line">HEALTHCHECK --interval=30s --timeout=3s --retries=3 \</div>
 <div class="line">  CMD curl -f http:<span class="comment">//localhost:7070/api/v1/health || exit 1</span></div>
-</div><!-- fragment --><p><b>Example Kubernetes liveness probe:</b></p>
-<div class="fragment"><div class="line">livenessProbe:</div>
+</div><!-- fragment --><p><b>Example Kubernetes readiness probe:</b></p>
+<div class="fragment"><div class="line">readinessProbe:</div>
 <div class="line">  httpGet:</div>
 <div class="line">    path: /api/v1/health</div>
 <div class="line">    port: 7070</div>
-<div class="line">  initialDelaySeconds: 30</div>
+<div class="line">  initialDelaySeconds: 5</div>
 <div class="line">  periodSeconds: 10</div>
+<div class="line">  timeoutSeconds: 3</div>
+<div class="line">  failureThreshold: 3</div>
 </div><!-- fragment --> </div></div><!-- contents -->
 </div><!-- PageDoc -->
 </div><!-- doc-content -->

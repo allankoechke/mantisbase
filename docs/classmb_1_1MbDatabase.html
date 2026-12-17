@@ -29,7 +29,7 @@
  <tr id="projectrow">
   <td id="projectlogo"><img alt="Logo" src="mantisbase.png"/></td>
   <td id="projectalign">
-   <div id="projectname">MantisBase<span id="projectnumber">&#160;v0.4.9</span>
+   <div id="projectname">MantisBase<span id="projectnumber">&#160;v0.4.10</span>
    </div>
   </td>
  </tr>
@@ -119,6 +119,8 @@ Public Member Functions</h2></td></tr>
 <tr class="memdesc:afee357cf319bf57d6187a3a1475c2bef"><td class="mdescLeft">&#160;</td><td class="mdescRight">Get access to the underlying connection pool.  <br /></td></tr>
 <tr class="memitem:a9c9d1db86f97455b5a46f28843e7261d" id="r_a9c9d1db86f97455b5a46f28843e7261d"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9c9d1db86f97455b5a46f28843e7261d">isConnected</a> () const</td></tr>
 <tr class="memdesc:a9c9d1db86f97455b5a46f28843e7261d"><td class="mdescLeft">&#160;</td><td class="mdescRight">Check if database is connected.  <br /></td></tr>
+<tr class="memitem:a7605e7161e79ee7f3b0653b8bd23c90b" id="r_a7605e7161e79ee7f3b0653b8bd23c90b"><td class="memItemLeft" align="right" valign="top">std::optional&lt; std::string &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7605e7161e79ee7f3b0653b8bd23c90b">readyCheck</a> (std::chrono::milliseconds timeout=std::chrono::milliseconds{1000}) const</td></tr>
+<tr class="memdesc:a7605e7161e79ee7f3b0653b8bd23c90b"><td class="mdescLeft">&#160;</td><td class="mdescRight">Readiness probe: run <span class="tt">SELECT 1</span> with a short timeout.  <br /></td></tr>
 </table>
 <a name="details" id="details"></a><h2 id="header-details" class="groupheader">Detailed Description</h2>
 <div class="textblock"><p><a class="el" href="classmb_1_1MbDatabase.html" title="MbDatabase connection and session management.">MbDatabase</a> connection and session management. </p>
@@ -129,9 +131,9 @@ Public Member Functions</h2></td></tr>
 <div class="line"><span class="keyword">auto</span> <a class="code hl_function" href="#a61067d8561660bae104ad5d1f48a7e15">session</a> = db.<a class="code hl_function" href="#a61067d8561660bae104ad5d1f48a7e15">session</a>();</div>
 <div class="line">*<a class="code hl_function" href="#a61067d8561660bae104ad5d1f48a7e15">session</a> &lt;&lt; <span class="stringliteral">&quot;SELECT * FROM users&quot;</span>, soci::into(rows);</div>
 <div class="ttc" id="aclassmb_1_1MantisBase_html_a39320e2aeb02263d4bc2252e1853854a"><div class="ttname"><a href="classmb_1_1MantisBase.html#a39320e2aeb02263d4bc2252e1853854a">mb::MantisBase::create</a></div><div class="ttdeci">static std::unique_ptr&lt; MantisBase &gt; create(int argc, char **argv)</div><div class="ttdoc">Create class instance given cmd args passed in.</div><div class="ttdef"><b>Definition</b> mantisbase.cpp:75</div></div>
-<div class="ttc" id="aclassmb_1_1MbDatabase_html_a1ea21a34095218708d53d3b3111b6794"><div class="ttname"><a href="#a1ea21a34095218708d53d3b3111b6794">mb::MbDatabase::MbDatabase</a></div><div class="ttdeci">MbDatabase(const MantisBase &amp;app)</div><div class="ttdoc">Construct database instance bound to an application.</div><div class="ttdef"><b>Definition</b> database.cpp:23</div></div>
-<div class="ttc" id="aclassmb_1_1MbDatabase_html_a61067d8561660bae104ad5d1f48a7e15"><div class="ttname"><a href="#a61067d8561660bae104ad5d1f48a7e15">mb::MbDatabase::session</a></div><div class="ttdeci">std::shared_ptr&lt; soci::session &gt; session() const</div><div class="ttdoc">Get a database session from the connection pool.</div><div class="ttdef"><b>Definition</b> database.cpp:474</div></div>
-<div class="ttc" id="aclassmb_1_1MbDatabase_html_af30ff874d3fda8072f593b44d58073d4"><div class="ttname"><a href="#af30ff874d3fda8072f593b44d58073d4">mb::MbDatabase::connect</a></div><div class="ttdeci">bool connect(const std::string &amp;conn_str)</div><div class="ttdoc">Connect to database and initialize connection pool.</div><div class="ttdef"><b>Definition</b> database.cpp:28</div></div>
+<div class="ttc" id="aclassmb_1_1MbDatabase_html_a1ea21a34095218708d53d3b3111b6794"><div class="ttname"><a href="#a1ea21a34095218708d53d3b3111b6794">mb::MbDatabase::MbDatabase</a></div><div class="ttdeci">MbDatabase(const MantisBase &amp;app)</div><div class="ttdoc">Construct database instance bound to an application.</div><div class="ttdef"><b>Definition</b> database.cpp:29</div></div>
+<div class="ttc" id="aclassmb_1_1MbDatabase_html_a61067d8561660bae104ad5d1f48a7e15"><div class="ttname"><a href="#a61067d8561660bae104ad5d1f48a7e15">mb::MbDatabase::session</a></div><div class="ttdeci">std::shared_ptr&lt; soci::session &gt; session() const</div><div class="ttdoc">Get a database session from the connection pool.</div><div class="ttdef"><b>Definition</b> database.cpp:480</div></div>
+<div class="ttc" id="aclassmb_1_1MbDatabase_html_af30ff874d3fda8072f593b44d58073d4"><div class="ttname"><a href="#af30ff874d3fda8072f593b44d58073d4">mb::MbDatabase::connect</a></div><div class="ttdeci">bool connect(const std::string &amp;conn_str)</div><div class="ttdoc">Connect to database and initialize connection pool.</div><div class="ttdef"><b>Definition</b> database.cpp:34</div></div>
 </div><!-- fragment --> </div><a name="doc-constructors" id="doc-constructors"></a><h2 id="header-doc-constructors" class="groupheader">Constructor &amp; Destructor Documentation</h2>
 <a id="a1ea21a34095218708d53d3b3111b6794" name="a1ea21a34095218708d53d3b3111b6794"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a1ea21a34095218708d53d3b3111b6794">&#9670;&#160;</a></span>MbDatabase()</h2>
@@ -342,6 +344,40 @@ Public Member Functions</h2></td></tr>
 
 <p>Check if database is connected. </p>
 <dl class="section return"><dt>Returns</dt><dd>true if connected, false otherwise </dd></dl>
+
+</div>
+</div>
+<a id="a7605e7161e79ee7f3b0653b8bd23c90b" name="a7605e7161e79ee7f3b0653b8bd23c90b"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a7605e7161e79ee7f3b0653b8bd23c90b">&#9670;&#160;</a></span>readyCheck()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">std::optional&lt; std::string &gt; mb::MbDatabase::readyCheck </td>
+          <td>(</td>
+          <td class="paramtype">std::chrono::milliseconds</td>          <td class="paramname"><span class="paramname"><em>timeout</em></span><span class="paramdefsep"> = </span><span class="paramdefval">std::chrono::milliseconds{1000}</span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel nodiscard">nodiscard</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+<p>Readiness probe: run <span class="tt">SELECT 1</span> with a short timeout. </p>
+<p>For SQLite this opens a dedicated connection with a short busy timeout so a locked database cannot hang the probe for the pool's 30s timeout. Returns <span class="tt">std::nullopt</span> when healthy, or <span class="tt">"database"</span> when the check fails or times out.</p>
+<dl class="params"><dt>Parameters</dt><dd>
+  <table class="params">
+    <tr><td class="paramname">timeout</td><td>Maximum wait for the probe (rounded up to whole seconds for SQLite busy timeout; minimum 1s). </td></tr>
+  </table>
+  </dd>
+</dl>
 
 </div>
 </div>

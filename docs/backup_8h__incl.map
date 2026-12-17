@@ -1,0 +1,39 @@
+<map id="/home/runner/work/mantisbase/mantisbase/include/mantisbase/core/backup.h" name="/home/runner/work/mantisbase/mantisbase/include/mantisbase/core/backup.h">
+<area shape="rect" id="Node000001" title="Consistent SQLite snapshots and backup archives." alt="" coords="368,5,600,67"/>
+<area shape="rect" id="Node000002" title=" " alt="" coords="5,115,72,143"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="365,59,237,85,88,117,86,112,236,79,370,56"/>
+<area shape="rect" id="Node000003" title=" " alt="" coords="95,115,160,143"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="366,68,176,117,175,112,369,63"/>
+<area shape="rect" id="Node000004" title=" " alt="" coords="184,115,261,143"/>
+<area shape="poly" id="edge3_Node000001_Node000004" title=" " alt="" coords="394,69,276,112,274,107,399,66"/>
+<area shape="rect" id="Node000005" title=" " alt="" coords="284,115,348,143"/>
+<area shape="poly" id="edge4_Node000001_Node000005" title=" " alt="" coords="426,69,355,110,352,105,430,66"/>
+<area shape="rect" id="Node000006" title=" " alt="" coords="372,115,446,143"/>
+<area shape="poly" id="edge5_Node000001_Node000006" title=" " alt="" coords="461,66,431,105,428,101,457,69"/>
+<area shape="rect" id="Node000007" title=" " alt="" coords="321,266,380,294"/>
+<area shape="poly" id="edge6_Node000001_Node000007" title=" " alt="" coords="482,65,475,105,461,144,442,177,420,208,376,257,373,253,416,204,438,174,456,142,470,103,478,69"/>
+<area shape="rect" id="Node000008" title=" " alt="" coords="843,115,906,143"/>
+<area shape="poly" id="edge7_Node000001_Node000008" title=" " alt="" coords="601,61,824,112,830,116,825,116,823,118,600,66"/>
+<area shape="rect" id="Node000009" title=" " alt="" coords="930,115,1054,143"/>
+<area shape="poly" id="edge8_Node000001_Node000009" title=" " alt="" coords="600,55,917,113,912,115,600,61"/>
+<area shape="rect" id="Node000010" title=" " alt="" coords="738,266,800,294"/>
+<area shape="poly" id="edge9_Node000001_Node000010" title=" " alt="" coords="560,65,605,87,650,115,694,149,731,189,750,220,763,253,758,250,745,222,727,192,690,153,647,120,602,92,560,70"/>
+<area shape="rect" id="Node000011" title=" " alt="" coords="824,266,970,294"/>
+<area shape="poly" id="edge10_Node000001_Node000011" title=" " alt="" coords="576,65,630,87,682,113,738,148,791,186,874,256,869,255,788,190,735,152,680,117,628,92,575,70"/>
+<area shape="rect" id="Node000012" href="$exceptions_8h.html" title="Custom exception class for MantisBase errors." alt="" coords="521,115,625,143"/>
+<area shape="poly" id="edge11_Node000001_Node000012" title=" " alt="" coords="514,65,552,104,547,103,513,70"/>
+<area shape="poly" id="edge13_Node000012_Node000007" title=" " alt="" coords="562,142,522,181,471,221,395,262,393,257,468,216,519,177,557,144"/>
+<area shape="rect" id="Node000013" title=" " alt="" coords="632,191,717,218"/>
+<area shape="poly" id="edge12_Node000012_Node000013" title=" " alt="" coords="592,141,647,182,642,181,591,146"/>
+<area shape="rect" id="Node000014" href="$types_8h.html" title="Core type aliases, handler signatures, and the MbAppMixin DI mixin." alt="" coords="538,191,608,218"/>
+<area shape="poly" id="edge14_Node000012_Node000014" title=" " alt="" coords="575,141,575,177,571,173,571,145"/>
+<area shape="poly" id="edge17_Node000014_Node000007" title=" " alt="" coords="541,217,395,267,394,262,535,218"/>
+<area shape="poly" id="edge18_Node000014_Node000010" title=" " alt="" coords="609,216,726,262,721,262,608,222"/>
+<area shape="poly" id="edge15_Node000014_Node000011" title=" " alt="" coords="608,213,620,216,821,263,816,263,619,221,608,218"/>
+<area shape="rect" id="Node000015" title=" " alt="" coords="403,266,490,294"/>
+<area shape="poly" id="edge16_Node000014_Node000015" title=" " alt="" coords="553,218,483,261,481,256,548,220"/>
+<area shape="rect" id="Node000016" title=" " alt="" coords="514,266,603,294"/>
+<area shape="poly" id="edge19_Node000014_Node000016" title=" " alt="" coords="573,217,566,253,562,249,568,221"/>
+<area shape="rect" id="Node000017" href="$export_8h.html" title="DLL/shared&#45;library symbol visibility macros for MantisBase." alt="" coords="627,266,714,294"/>
+<area shape="poly" id="edge20_Node000014_Node000017" title=" " alt="" coords="591,216,644,258,639,256,590,221"/>
+</map>

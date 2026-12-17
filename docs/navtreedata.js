@@ -29,16 +29,19 @@ var NAVTREE =
     [ "REST API Reference Guide", "docs_rest_api.html", null ],
     [ "Authentication API", "docs_auth_api.html", null ],
     [ "Command Line Usage", "docs_cli.html", [
-      [ "mantisbase CLI Reference", "docs_cli.html#autotoc_md130", [
-        [ "Global Options", "docs_cli.html#autotoc_md132", null ],
-        [ "serve", "docs_cli.html#autotoc_md134", null ],
-        [ "admins", "docs_cli.html#autotoc_md136", null ],
-        [ "schema", "docs_cli.html#autotoc_md138", null ],
-        [ "migrate", "docs_cli.html#autotoc_md140", [
-          [ "apply", "docs_cli.html#autotoc_md141", null ],
-          [ "schema", "docs_cli.html#autotoc_md142", null ]
+      [ "mantisbase CLI Reference", "docs_cli.html#autotoc_md132", [
+        [ "Global Options", "docs_cli.html#autotoc_md134", null ],
+        [ "serve", "docs_cli.html#autotoc_md136", null ],
+        [ "admins", "docs_cli.html#autotoc_md138", null ],
+        [ "schema", "docs_cli.html#autotoc_md140", null ],
+        [ "migrate", "docs_cli.html#autotoc_md142", [
+          [ "apply", "docs_cli.html#autotoc_md143", null ],
+          [ "schema", "docs_cli.html#autotoc_md144", null ]
         ] ],
-        [ "See Also", "docs_cli.html#autotoc_md144", null ]
+        [ "backup", "docs_cli.html#autotoc_md146", [
+          [ "Restore", "docs_cli.html#autotoc_md147", null ]
+        ] ],
+        [ "See Also", "docs_cli.html#autotoc_md149", null ]
       ] ]
     ] ],
     [ "C++ Dev Package", "docs_cpp_dev.html", null ],
@@ -85,11 +88,12 @@ var NAVTREE =
 var NAVTREEINDEX =
 [
 "access__rules_8cpp.html",
-"classmb_1_1MbEntity.html#a310a01fa3c546810098b95f47b914e6a",
-"classmb_1_1MbFilesMgr.html#aa74850be9b5cc31927c2241361811176",
-"classmb_1_1MbResponse.html#a4f4d09fecd39b9f925a200ba11a8c52d",
-"email_8h_source.html",
-"namespacemb.html#ac4020e7207d3b2f6eace4d5cfa0eacef"
+"classmb_1_1MbDatabase.html#a4c3ff8225ac3362495852dc6fc87973c",
+"classmb_1_1MbException.html",
+"classmb_1_1MbRequest.html#ad35111b4a2697ac500ececf5c2e7a3f3",
+"dir_04b1166daf6a52719574a9b034997170.html",
+"namespacemb.html#a80e7b76a5023b74babc342a83d288284",
+"structmb_1_1MbFormDataItem.html#affb83fae33ec66b80fcc482a66604516"
 ];
 
 var SYNCONMSG = 'click to disable panel synchronization';

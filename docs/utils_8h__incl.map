@@ -1,59 +1,63 @@
 <map id="/home/runner/work/mantisbase/mantisbase/include/mantisbase/utils/utils.h" name="/home/runner/work/mantisbase/mantisbase/include/mantisbase/utils/utils.h">
-<area shape="rect" id="Node000001" title="Collection of utility functions that are re&#45;used across different files." alt="" coords="922,5,1154,67"/>
-<area shape="rect" id="Node000002" title=" " alt="" coords="688,376,746,404"/>
-<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="1032,66,989,210,959,282,943,311,928,330,889,356,852,366,812,370,761,378,761,373,811,365,851,361,887,351,924,326,939,308,954,280,984,208,1028,69"/>
-<area shape="rect" id="Node000003" title=" " alt="" coords="967,376,1056,404"/>
-<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="1035,66,1030,115,1020,253,1014,362,1010,359,1015,252,1025,115,1032,70"/>
-<area shape="rect" id="Node000004" title=" " alt="" coords="1040,124,1111,151"/>
-<area shape="poly" id="edge3_Node000001_Node000004" title=" " alt="" coords="1051,65,1068,110,1063,108,1048,70"/>
-<area shape="rect" id="Node000005" title=" " alt="" coords="1135,124,1200,151"/>
-<area shape="poly" id="edge4_Node000001_Node000005" title=" " alt="" coords="1078,65,1141,114,1136,114,1077,70"/>
-<area shape="rect" id="Node000006" title=" " alt="" coords="1225,124,1321,151"/>
-<area shape="poly" id="edge5_Node000001_Node000006" title=" " alt="" coords="1110,65,1231,117,1225,117,1109,70"/>
-<area shape="rect" id="Node000007" title=" " alt="" coords="1345,124,1430,151"/>
-<area shape="poly" id="edge6_Node000001_Node000007" title=" " alt="" coords="1155,62,1333,112,1344,118,1338,118,1332,118,1155,68"/>
-<area shape="rect" id="Node000008" title=" " alt="" coords="1454,124,1540,151"/>
-<area shape="poly" id="edge7_Node000001_Node000008" title=" " alt="" coords="1155,52,1294,77,1443,112,1454,118,1449,118,1441,118,1293,82,1155,57"/>
-<area shape="rect" id="Node000009" title=" " alt="" coords="203,376,348,404"/>
-<area shape="poly" id="edge8_Node000001_Node000009" title=" " alt="" coords="919,39,693,50,558,60,421,75,289,97,173,126,124,143,81,163,47,185,21,209,12,226,8,241,10,256,16,271,40,299,73,326,100,342,128,355,190,375,185,377,127,360,97,347,70,330,36,303,12,274,5,257,3,241,7,224,17,206,43,181,78,158,122,138,172,121,288,92,420,70,558,55,693,44,924,37"/>
-<area shape="rect" id="Node000010" href="$logger_8h.html" title="Structured logging wrapper around spdlog with optional SQLite persistence." alt="" coords="424,124,586,151"/>
-<area shape="poly" id="edge9_Node000001_Node000010" title=" " alt="" coords="919,59,585,123,584,117,924,56"/>
-<area shape="rect" id="Node000020" href="$types_8h.html" title="Core type aliases, handler signatures, and the MbAppMixin DI mixin." alt="" coords="733,300,914,328"/>
-<area shape="poly" id="edge32_Node000001_Node000020" title=" " alt="" coords="991,66,961,91,935,117,902,160,874,207,835,288,832,284,869,204,897,157,931,113,958,87,986,69"/>
-<area shape="rect" id="Node000024" title=" " alt="" coords="1564,115,1712,160"/>
-<area shape="poly" id="edge33_Node000001_Node000024" title=" " alt="" coords="1155,49,1336,75,1552,115,1546,115,1336,81,1155,55"/>
-<area shape="poly" id="edge30_Node000010_Node000001" title=" " alt="" coords="582,120,909,62,904,64,583,125"/>
-<area shape="poly" id="edge11_Node000010_Node000009" title=" " alt="" coords="472,153,428,178,377,210,364,222,356,233,347,244,333,255,296,269,262,273,198,267,169,264,141,267,114,278,88,302,80,316,81,328,88,338,101,348,140,364,190,377,185,378,139,369,98,352,84,342,76,329,75,315,84,299,111,274,140,261,169,259,199,261,262,267,295,263,330,250,344,240,352,230,360,218,374,206,425,173,477,150"/>
-<area shape="rect" id="Node000011" title=" " alt="" coords="589,216,668,244"/>
-<area shape="poly" id="edge10_Node000010_Node000011" title=" " alt="" coords="523,149,601,207,596,207,522,154"/>
-<area shape="rect" id="Node000012" title=" " alt="" coords="31,216,154,244"/>
-<area shape="poly" id="edge12_Node000010_Node000012" title=" " alt="" coords="430,153,308,179,167,210,152,214,149,209,165,205,307,174,435,150"/>
-<area shape="rect" id="Node000013" title=" " alt="" coords="179,208,319,252"/>
-<area shape="poly" id="edge13_Node000010_Node000013" title=" " alt="" coords="465,153,325,204,323,200,470,150"/>
-<area shape="rect" id="Node000014" title=" " alt="" coords="99,300,175,328"/>
-<area shape="poly" id="edge14_Node000010_Node000014" title=" " alt="" coords="494,150,435,209,402,237,376,255,191,302,189,297,374,250,399,233,431,205,489,153"/>
-<area shape="rect" id="Node000015" href="$log__database_8h.html" title="SQLite database manager for application logs." alt="" coords="445,216,565,244"/>
-<area shape="poly" id="edge15_Node000010_Node000015" title=" " alt="" coords="506,149,507,202,502,200,503,154"/>
-<area shape="poly" id="edge31_Node000010_Node000020" title=" " alt="" coords="547,149,612,173,682,205,746,247,800,291,794,290,743,251,679,210,610,178,547,154"/>
-<area shape="poly" id="edge16_Node000015_Node000002" title=" " alt="" coords="545,242,617,269,650,284,672,298,695,328,710,362,705,360,691,331,668,302,647,289,615,274,544,247"/>
-<area shape="poly" id="edge22_Node000015_Node000009" title=" " alt="" coords="516,242,528,261,538,284,542,307,533,330,507,348,465,363,363,382,363,377,463,358,504,344,529,326,536,307,533,285,524,264,514,247"/>
-<area shape="poly" id="edge17_Node000015_Node000014" title=" " alt="" coords="455,245,427,255,310,279,191,302,189,297,309,274,425,250,460,244"/>
-<area shape="rect" id="Node000016" title=" " alt="" coords="594,300,658,328"/>
-<area shape="poly" id="edge18_Node000015_Node000016" title=" " alt="" coords="525,242,597,292,592,291,524,247"/>
-<area shape="rect" id="Node000017" title=" " alt="" coords="200,300,266,328"/>
-<area shape="poly" id="edge19_Node000015_Node000017" title=" " alt="" coords="459,245,281,301,280,296,463,243"/>
-<area shape="rect" id="Node000018" title=" " alt="" coords="290,300,431,328"/>
-<area shape="poly" id="edge20_Node000015_Node000018" title=" " alt="" coords="484,243,398,295,396,290,479,245"/>
-<area shape="rect" id="Node000019" title=" " alt="" coords="456,300,519,328"/>
-<area shape="poly" id="edge21_Node000015_Node000019" title=" " alt="" coords="504,243,495,287,491,284,500,246"/>
-<area shape="poly" id="edge23_Node000015_Node000020" title=" " alt="" coords="548,242,577,250,755,296,749,297,576,255,548,247"/>
-<area shape="poly" id="edge26_Node000020_Node000002" title=" " alt="" coords="807,328,749,370,747,365,802,329"/>
-<area shape="poly" id="edge28_Node000020_Node000003" title=" " alt="" coords="857,326,967,370,961,370,856,331"/>
-<area shape="poly" id="edge24_Node000020_Node000009" title=" " alt="" coords="734,330,364,379,363,374,731,325"/>
-<area shape="rect" id="Node000021" title=" " alt="" coords="770,376,856,404"/>
-<area shape="poly" id="edge25_Node000020_Node000021" title=" " alt="" coords="823,327,819,363,815,359,819,330"/>
-<area shape="rect" id="Node000022" title=" " alt="" coords="880,376,943,404"/>
-<area shape="poly" id="edge27_Node000020_Node000022" title=" " alt="" coords="840,326,887,367,882,365,838,331"/>
-<area shape="rect" id="Node000023" href="$export_8h.html" title="DLL/shared&#45;library symbol visibility macros for MantisBase." alt="" coords="576,376,663,404"/>
-<area shape="poly" id="edge29_Node000020_Node000023" title=" " alt="" coords="789,328,671,373,669,368,784,329"/>
+<area shape="rect" id="Node000001" title="Collection of utility functions that are re&#45;used across different files." alt="" coords="747,5,979,67"/>
+<area shape="rect" id="Node000002" title=" " alt="" coords="114,376,172,404"/>
+<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="743,46,536,70,417,90,299,118,182,149,135,171,80,210,47,237,20,265,12,279,8,293,10,309,18,327,34,345,54,359,101,379,96,381,52,364,31,349,14,329,5,310,3,293,7,277,16,261,43,233,77,206,132,166,180,144,298,112,416,85,535,65,748,43"/>
+<area shape="rect" id="Node000003" title=" " alt="" coords="357,376,446,404"/>
+<area shape="poly" id="edge2_Node000001_Node000003" title=" " alt="" coords="744,57,557,95,448,120,338,149,235,182,145,218,74,259,48,280,29,302,24,314,29,326,43,334,71,343,154,358,343,381,340,385,154,363,70,348,41,339,25,330,18,315,24,299,44,276,71,254,142,214,233,177,337,144,447,114,556,90,748,55"/>
+<area shape="rect" id="Node000004" title=" " alt="" coords="960,124,1032,151"/>
+<area shape="poly" id="edge3_Node000001_Node000004" title=" " alt="" coords="904,65,969,115,964,114,903,70"/>
+<area shape="rect" id="Node000005" title=" " alt="" coords="39,300,105,328"/>
+<area shape="poly" id="edge4_Node000001_Node000005" title=" " alt="" coords="772,69,638,118,121,299,119,294,636,112,777,67"/>
+<area shape="rect" id="Node000006" title=" " alt="" coords="1056,124,1152,151"/>
+<area shape="poly" id="edge5_Node000001_Node000006" title=" " alt="" coords="937,65,1061,117,1056,117,936,70"/>
+<area shape="rect" id="Node000007" title=" " alt="" coords="1177,124,1261,151"/>
+<area shape="poly" id="edge6_Node000001_Node000007" title=" " alt="" coords="980,62,1165,112,1175,118,1170,118,1163,118,979,67"/>
+<area shape="rect" id="Node000008" title=" " alt="" coords="1285,124,1371,151"/>
+<area shape="poly" id="edge7_Node000001_Node000008" title=" " alt="" coords="979,51,1121,76,1274,112,1286,118,1280,118,1273,118,1120,81,980,56"/>
+<area shape="rect" id="Node000009" title=" " alt="" coords="1010,376,1155,404"/>
+<area shape="poly" id="edge8_Node000001_Node000009" title=" " alt="" coords="877,65,907,114,927,137,950,157,973,170,996,175,1040,175,1062,175,1083,178,1104,187,1123,206,1141,236,1146,264,1140,294,1129,329,1120,349,1107,367,1104,362,1115,346,1124,327,1135,293,1140,264,1136,238,1119,209,1101,192,1082,183,1061,180,1040,180,995,181,971,175,947,162,923,141,903,117,875,70"/>
+<area shape="rect" id="Node000010" href="$logger_8h.html" title="Structured logging wrapper around spdlog with optional SQLite persistence." alt="" coords="723,124,885,151"/>
+<area shape="poly" id="edge9_Node000001_Node000010" title=" " alt="" coords="838,66,814,111,810,107,834,69"/>
+<area shape="rect" id="Node000022" href="$types_8h.html" title="Core type aliases, handler signatures, and the MbAppMixin DI mixin." alt="" coords="748,300,929,328"/>
+<area shape="poly" id="edge35_Node000001_Node000022" title=" " alt="" coords="779,67,731,93,684,124,644,162,627,184,614,209,607,231,608,240,614,251,632,264,660,276,735,297,730,297,658,281,629,269,610,254,603,242,602,231,610,207,623,182,640,159,681,120,728,89,774,69"/>
+<area shape="rect" id="Node000025" title=" " alt="" coords="1396,115,1543,160"/>
+<area shape="poly" id="edge36_Node000001_Node000025" title=" " alt="" coords="979,49,1164,75,1383,114,1378,115,1163,80,979,55"/>
+<area shape="poly" id="edge33_Node000010_Node000001" title=" " alt="" coords="816,121,844,82,848,79,820,125"/>
+<area shape="poly" id="edge11_Node000010_Node000009" title=" " alt="" coords="863,149,1009,182,1095,206,1106,224,1113,244,1115,287,1108,328,1096,364,1093,359,1103,327,1110,287,1108,245,1102,227,1092,210,1008,188,863,154"/>
+<area shape="rect" id="Node000011" title=" " alt="" coords="639,216,718,244"/>
+<area shape="poly" id="edge10_Node000010_Node000011" title=" " alt="" coords="789,150,711,209,708,204,784,153"/>
+<area shape="rect" id="Node000012" title=" " alt="" coords="742,216,866,244"/>
+<area shape="poly" id="edge12_Node000010_Node000012" title=" " alt="" coords="806,150,806,202,802,199,802,154"/>
+<area shape="rect" id="Node000013" title=" " alt="" coords="941,208,1081,252"/>
+<area shape="poly" id="edge13_Node000010_Node000013" title=" " alt="" coords="834,149,950,201,944,201,834,154"/>
+<area shape="rect" id="Node000014" title=" " alt="" coords="1005,300,1081,328"/>
+<area shape="poly" id="edge14_Node000010_Node000014" title=" " alt="" coords="819,149,930,250,1002,294,997,293,926,254,817,154"/>
+<area shape="rect" id="Node000015" href="$log__database_8h.html" title="SQLite database manager for application logs." alt="" coords="393,216,514,244"/>
+<area shape="poly" id="edge15_Node000010_Node000015" title=" " alt="" coords="751,153,520,214,518,209,756,151"/>
+<area shape="poly" id="edge34_Node000010_Node000022" title=" " alt="" coords="742,153,695,170,649,192,632,205,623,219,621,234,629,251,645,264,672,275,744,297,738,297,670,280,642,268,625,254,616,235,618,217,629,201,646,188,693,165,747,151"/>
+<area shape="poly" id="edge16_Node000015_Node000002" title=" " alt="" coords="390,240,265,265,207,282,185,292,170,302,160,315,153,330,146,362,141,359,148,328,155,312,166,298,182,287,205,277,264,259,395,238"/>
+<area shape="poly" id="edge20_Node000015_Node000005" title=" " alt="" coords="392,246,125,303,121,304,119,299,123,298,393,241"/>
+<area shape="poly" id="edge25_Node000015_Node000009" title=" " alt="" coords="514,237,768,271,942,298,1053,368,1048,367,940,303,767,276,514,242"/>
+<area shape="poly" id="edge17_Node000015_Node000014" title=" " alt="" coords="514,236,986,298,992,301,987,301,985,303,514,242"/>
+<area shape="rect" id="Node000016" title=" " alt="" coords="268,300,332,328"/>
+<area shape="poly" id="edge18_Node000015_Node000016" title=" " alt="" coords="431,243,339,295,337,290,426,245"/>
+<area shape="rect" id="Node000017" title=" " alt="" coords="356,300,423,328"/>
+<area shape="poly" id="edge19_Node000015_Node000017" title=" " alt="" coords="445,243,410,290,407,286,441,246"/>
+<area shape="rect" id="Node000018" title=" " alt="" coords="497,300,639,328"/>
+<area shape="poly" id="edge21_Node000015_Node000018" title=" " alt="" coords="472,242,540,291,535,291,471,247"/>
+<area shape="rect" id="Node000019" title=" " alt="" coords="663,300,724,328"/>
+<area shape="poly" id="edge22_Node000015_Node000019" title=" " alt="" coords="492,242,650,297,645,298,492,247"/>
+<area shape="rect" id="Node000020" title=" " alt="" coords="180,300,244,328"/>
+<area shape="poly" id="edge23_Node000015_Node000020" title=" " alt="" coords="412,246,259,300,258,295,417,243"/>
+<area shape="rect" id="Node000021" title=" " alt="" coords="530,376,593,404"/>
+<area shape="poly" id="edge24_Node000015_Node000021" title=" " alt="" coords="457,242,467,283,476,305,488,326,506,347,529,368,524,366,503,351,483,330,471,308,462,284,454,247"/>
+<area shape="poly" id="edge26_Node000015_Node000022" title=" " alt="" coords="500,242,533,250,753,297,748,298,531,255,500,247"/>
+<area shape="poly" id="edge29_Node000022_Node000002" title=" " alt="" coords="750,326,736,331,188,387,187,382,736,325,745,327"/>
+<area shape="poly" id="edge31_Node000022_Node000003" title=" " alt="" coords="763,329,462,381,461,376,757,329"/>
+<area shape="poly" id="edge27_Node000022_Node000009" title=" " alt="" coords="883,326,1028,371,1022,371,882,331"/>
+<area shape="poly" id="edge30_Node000022_Node000021" title=" " alt="" coords="792,328,608,379,607,374,786,329"/>
+<area shape="rect" id="Node000023" title=" " alt="" coords="720,376,806,404"/>
+<area shape="poly" id="edge28_Node000022_Node000023" title=" " alt="" coords="828,328,788,368,786,363,823,330"/>
+<area shape="rect" id="Node000024" href="$export_8h.html" title="DLL/shared&#45;library symbol visibility macros for MantisBase." alt="" coords="830,376,917,404"/>
+<area shape="poly" id="edge32_Node000022_Node000024" title=" " alt="" coords="846,326,863,363,858,361,843,331"/>
 </map>

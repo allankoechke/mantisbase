@@ -29,7 +29,7 @@
  <tr id="projectrow">
   <td id="projectlogo"><img alt="Logo" src="mantisbase.png"/></td>
   <td id="projectalign">
-   <div id="projectname">MantisBase<span id="projectnumber">&#160;v0.4.9</span>
+   <div id="projectname">MantisBase<span id="projectnumber">&#160;v0.4.10</span>
    </div>
   </td>
  </tr>
@@ -109,7 +109,9 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:af1255a1a94eca5f3cb6d949487567782" id="r_af1255a1a94eca5f3cb6d949487567782"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af1255a1a94eca5f3cb6d949487567782">init</a> (const std::string &amp;data_dir=&quot;&quot;)</td></tr>
 <tr class="memdesc:af1255a1a94eca5f3cb6d949487567782"><td class="mdescLeft">&#160;</td><td class="mdescRight">Initialize database: create table and start cleanup thread.  <br /></td></tr>
 <tr class="memitem:af184b830558239360e230ee83206f59c" id="r_af184b830558239360e230ee83206f59c"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af184b830558239360e230ee83206f59c">insertLog</a> (const std::string &amp;level, const std::string &amp;origin, const std::string &amp;message, const std::string &amp;details, const <a class="el" href="namespacemb.html#a4308c03eb62a8fd5a0565ab3816c3374">json</a> &amp;data=json::object())</td></tr>
-<tr class="memdesc:af184b830558239360e230ee83206f59c"><td class="mdescLeft">&#160;</td><td class="mdescRight">Insert a log entry into the database.  <br /></td></tr>
+<tr class="memdesc:af184b830558239360e230ee83206f59c"><td class="mdescLeft">&#160;</td><td class="mdescRight">Queue a log entry. Returns when the row is queued, not when SQLite commits it.  <br /></td></tr>
+<tr class="memitem:a3b68fbebc4e3407a7d57d85131d94222" id="r_a3b68fbebc4e3407a7d57d85131d94222"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3b68fbebc4e3407a7d57d85131d94222">flush</a> (std::chrono::milliseconds timeout=std::chrono::seconds(5))</td></tr>
+<tr class="memdesc:a3b68fbebc4e3407a7d57d85131d94222"><td class="mdescLeft">&#160;</td><td class="mdescRight">Block until every queued row has been written, or until <span class="tt">timeout</span> elapses.  <br /></td></tr>
 <tr class="memitem:aab62f61b60073c6dac8ab67c28928f23" id="r_aab62f61b60073c6dac8ab67c28928f23"><td class="memItemLeft" align="right" valign="top"><a class="el" href="namespacemb.html#a4308c03eb62a8fd5a0565ab3816c3374">json</a>&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aab62f61b60073c6dac8ab67c28928f23">getLogs</a> (const std::string &amp;after=&quot;&quot;, int limit=50, const std::string &amp;level_filter=&quot;&quot;, const std::string &amp;search_filter=&quot;&quot;, const std::string &amp;start_date=&quot;&quot;, const std::string &amp;end_date=&quot;&quot;)</td></tr>
 <tr class="memdesc:aab62f61b60073c6dac8ab67c28928f23"><td class="mdescLeft">&#160;</td><td class="mdescRight">Get logs with cursor-based pagination and filtering (ordered by <span class="tt">id</span> ASC).  <br /></td></tr>
 </table>
@@ -164,6 +166,26 @@ Public Member Functions</h2></td></tr>
 </div>
 </div>
 <a name="doc-func-members" id="doc-func-members"></a><h2 id="header-doc-func-members" class="groupheader">Member Function Documentation</h2>
+<a id="a3b68fbebc4e3407a7d57d85131d94222" name="a3b68fbebc4e3407a7d57d85131d94222"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a3b68fbebc4e3407a7d57d85131d94222">&#9670;&#160;</a></span>flush()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool mb::MbLogDatabase::flush </td>
+          <td>(</td>
+          <td class="paramtype">std::chrono::milliseconds</td>          <td class="paramname"><span class="paramname"><em>timeout</em></span><span class="paramdefsep"> = </span><span class="paramdefval">std::chrono::seconds(5)</span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+
+<p>Block until every queued row has been written, or until <span class="tt">timeout</span> elapses. </p>
+<dl class="section return"><dt>Returns</dt><dd>true when the queue is idle </dd></dl>
+
+</div>
+</div>
 <a id="aab62f61b60073c6dac8ab67c28928f23" name="aab62f61b60073c6dac8ab67c28928f23"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#aab62f61b60073c6dac8ab67c28928f23">&#9670;&#160;</a></span>getLogs()</h2>
 
@@ -273,7 +295,7 @@ Public Member Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 
-<p>Insert a log entry into the database. </p>
+<p>Queue a log entry. Returns when the row is queued, not when SQLite commits it. </p>
 <dl class="params"><dt>Parameters</dt><dd>
   <table class="params">
     <tr><td class="paramname">level</td><td>Log level (trace, debug, info, warn, critical) </td></tr>
@@ -284,7 +306,7 @@ Public Member Functions</h2></td></tr>
   </table>
   </dd>
 </dl>
-<dl class="section return"><dt>Returns</dt><dd>true if insert successful, false otherwise </dd></dl>
+<dl class="section return"><dt>Returns</dt><dd>true if the row was queued, false if the writer is stopped or the queue dropped it </dd></dl>
 
 </div>
 </div>

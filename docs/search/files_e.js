@@ -13,9 +13,10 @@ var searchData=
   ['router_2ecpp_10',['router.cpp',['../router_8cpp.html',1,'']]],
   ['router_2eh_11',['router.h',['../router_8h.html',1,'']]],
   ['router_5fapi_5fkeys_2ecpp_12',['router_api_keys.cpp',['../router__api__keys_8cpp.html',1,'']]],
-  ['router_5fbindings_2ecpp_13',['router_bindings.cpp',['../router__bindings_8cpp.html',1,'']]],
-  ['router_5finternals_2ecpp_14',['router_internals.cpp',['../router__internals_8cpp.html',1,'']]],
-  ['router_5foauth_2ecpp_15',['router_oauth.cpp',['../router__oauth_8cpp.html',1,'']]],
-  ['router_5fscripting_2ecpp_16',['router_scripting.cpp',['../router__scripting_8cpp.html',1,'']]],
-  ['rules_2emd_17',['rules.md',['../rules_8md.html',1,'']]]
+  ['router_5fbackup_2ecpp_13',['router_backup.cpp',['../router__backup_8cpp.html',1,'']]],
+  ['router_5fbindings_2ecpp_14',['router_bindings.cpp',['../router__bindings_8cpp.html',1,'']]],
+  ['router_5finternals_2ecpp_15',['router_internals.cpp',['../router__internals_8cpp.html',1,'']]],
+  ['router_5foauth_2ecpp_16',['router_oauth.cpp',['../router__oauth_8cpp.html',1,'']]],
+  ['router_5fscripting_2ecpp_17',['router_scripting.cpp',['../router__scripting_8cpp.html',1,'']]],
+  ['rules_2emd_18',['rules.md',['../rules_8md.html',1,'']]]
 ];

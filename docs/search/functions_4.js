@@ -10,5 +10,6 @@ var searchData=
   ['envgatemiddleware_7',['envGateMiddleware',['../namespacemb.html#a4fd313b708ab8aced6caf0e3df4d4e43',1,'mb']]],
   ['eval_8',['eval',['../structmb_1_1Expr.html#a112cec75313284bcd9b7846977f2b8db',1,'mb::Expr']]],
   ['evaluateaccessrule_9',['evaluateAccessRule',['../namespacemb.html#adce5fd59ea95a90dc5d62a3caed135ca',1,'mb']]],
-  ['expr_10',['expr',['../classmb_1_1MbAccessRule.html#a70b295739068a50e14f0322f326baf14',1,'mb::MbAccessRule']]]
+  ['expr_10',['expr',['../classmb_1_1MbAccessRule.html#a70b295739068a50e14f0322f326baf14',1,'mb::MbAccessRule']]],
+  ['extract_11',['extract',['../classmb_1_1MbBackup.html#a7e48b6a539e7848c0458016a8fa621e0',1,'mb::MbBackup']]]
 ];

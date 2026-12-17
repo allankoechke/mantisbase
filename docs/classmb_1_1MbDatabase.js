@@ -8,5 +8,6 @@ var classmb_1_1MbDatabase =
     [ "createSysTables", "classmb_1_1MbDatabase.html#a4c3ff8225ac3362495852dc6fc87973c", null ],
     [ "disconnect", "classmb_1_1MbDatabase.html#a6fe1a0fe8104c1b20cadd530ef6938cb", null ],
     [ "isConnected", "classmb_1_1MbDatabase.html#a9c9d1db86f97455b5a46f28843e7261d", null ],
+    [ "readyCheck", "classmb_1_1MbDatabase.html#a7605e7161e79ee7f3b0653b8bd23c90b", null ],
     [ "session", "classmb_1_1MbDatabase.html#a61067d8561660bae104ad5d1f48a7e15", null ]
 ];

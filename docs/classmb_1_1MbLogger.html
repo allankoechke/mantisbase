@@ -29,7 +29,7 @@
  <tr id="projectrow">
   <td id="projectlogo"><img alt="Logo" src="mantisbase.png"/></td>
   <td id="projectalign">
-   <div id="projectname">MantisBase<span id="projectnumber">&#160;v0.4.9</span>
+   <div id="projectname">MantisBase<span id="projectnumber">&#160;v0.4.10</span>
    </div>
   </td>
  </tr>
@@ -109,10 +109,13 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a9551a5209e7029b984e25154be66839a" id="r_a9551a5209e7029b984e25154be66839a"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a9551a5209e7029b984e25154be66839a">debug</a> (const std::string &amp;origin, const std::string &amp;message, const std::string &amp;details=&quot;&quot;, const <a class="el" href="namespacemb.html#a4308c03eb62a8fd5a0565ab3816c3374">json</a> &amp;data=json::object()) const</td></tr>
 <tr class="memitem:a3246a6e0ec8082879da5333909484ae0" id="r_a3246a6e0ec8082879da5333909484ae0"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a3246a6e0ec8082879da5333909484ae0">warn</a> (const std::string &amp;origin, const std::string &amp;message, const std::string &amp;details=&quot;&quot;, const <a class="el" href="namespacemb.html#a4308c03eb62a8fd5a0565ab3816c3374">json</a> &amp;data=json::object()) const</td></tr>
 <tr class="memitem:a1bb1b900f6030fab3f792afe3fe3bc5a" id="r_a1bb1b900f6030fab3f792afe3fe3bc5a"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1bb1b900f6030fab3f792afe3fe3bc5a">critical</a> (const std::string &amp;origin, const std::string &amp;message, const std::string &amp;details=&quot;&quot;, const <a class="el" href="namespacemb.html#a4308c03eb62a8fd5a0565ab3816c3374">json</a> &amp;data=json::object()) const</td></tr>
+<tr class="memitem:afc14f0ae3f6b0fcca1349dda78741337" id="r_afc14f0ae3f6b0fcca1349dda78741337"><td class="memItemLeft" align="right" valign="top">bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afc14f0ae3f6b0fcca1349dda78741337">flush</a> () const</td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-static-methods" class="groupheader"><a id="pub-static-methods" name="pub-static-methods"></a>
 Static Public Member Functions</h2></td></tr>
 <tr class="memitem:a4ab70348acca3ad9237768818419263c" id="r_a4ab70348acca3ad9237768818419263c"><td class="memItemLeft" align="right" valign="top">static void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a4ab70348acca3ad9237768818419263c">setLogLevel</a> (const <a class="el" href="namespacemb.html#a9ff2e5ee4e235526221d8beb47edf607">MbLogLevel</a> &amp;level=MbLogLevel::INFO)</td></tr>
+<tr class="memitem:a1d729315b1d5bdda1c632b4c6c91357c" id="r_a1d729315b1d5bdda1c632b4c6c91357c"><td class="memItemLeft" align="right" valign="top">static void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a1d729315b1d5bdda1c632b4c6c91357c">setDatabaseDebugLogs</a> (bool enabled)</td></tr>
+<tr class="memitem:ad5493dfeea70b747ebf8f93579cd7145" id="r_ad5493dfeea70b747ebf8f93579cd7145"><td class="memItemLeft" align="right" valign="top">static bool&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ad5493dfeea70b747ebf8f93579cd7145">databaseDebugLogs</a> ()</td></tr>
 </table><table class="memberdecls">
 <tr class="heading"><td colspan="2"><h2 id="header-pub-static-attribs" class="groupheader"><a id="pub-static-attribs" name="pub-static-attribs"></a>
 Static Public Attributes</h2></td></tr>
@@ -178,6 +181,31 @@ Static Public Attributes</h2></td></tr>
 
 </div>
 </div>
+<a id="ad5493dfeea70b747ebf8f93579cd7145" name="ad5493dfeea70b747ebf8f93579cd7145"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#ad5493dfeea70b747ebf8f93579cd7145">&#9670;&#160;</a></span>databaseDebugLogs()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool mb::MbLogger::databaseDebugLogs </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span><span class="mlabel nodiscard">nodiscard</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+
+</div>
+</div>
 <a id="a9551a5209e7029b984e25154be66839a" name="a9551a5209e7029b984e25154be66839a"></a>
 <h2 class="memtitle"><span class="permalink"><a href="#a9551a5209e7029b984e25154be66839a">&#9670;&#160;</a></span>debug()</h2>
 
@@ -206,6 +234,24 @@ Static Public Attributes</h2></td></tr>
         </tr>
       </table>
 </div><div class="memdoc">
+
+</div>
+</div>
+<a id="afc14f0ae3f6b0fcca1349dda78741337" name="afc14f0ae3f6b0fcca1349dda78741337"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#afc14f0ae3f6b0fcca1349dda78741337">&#9670;&#160;</a></span>flush()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">bool mb::MbLogger::flush </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<p>Wait until queued log rows have been written. </p><dl class="section return"><dt>Returns</dt><dd>true when the database queue is idle </dd></dl>
 
 </div>
 </div>
@@ -284,6 +330,32 @@ Static Public Attributes</h2></td></tr>
 
 <p>Get the log database instance (for API access). </p>
 <dl class="section return"><dt>Returns</dt><dd>Pointer to <a class="el" href="classmb_1_1MbLogDatabase.html" title="Manages SQLite database for application logs.">MbLogDatabase</a> instance, or nullptr if not initialized </dd></dl>
+
+</div>
+</div>
+<a id="a1d729315b1d5bdda1c632b4c6c91357c" name="a1d729315b1d5bdda1c632b4c6c91357c"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a1d729315b1d5bdda1c632b4c6c91357c">&#9670;&#160;</a></span>setDatabaseDebugLogs()</h2>
+
+<div class="memitem">
+<div class="memproto">
+<table class="mlabels">
+  <tr>
+  <td class="mlabels-left">
+      <table class="memname">
+        <tr>
+          <td class="memname">void mb::MbLogger::setDatabaseDebugLogs </td>
+          <td>(</td>
+          <td class="paramtype">bool</td>          <td class="paramname"><span class="paramname"><em>enabled</em></span></td><td>)</td>
+          <td></td>
+        </tr>
+      </table>
+  </td>
+  <td class="mlabels-right">
+<span class="mlabels"><span class="mlabel static">static</span></span>  </td>
+  </tr>
+</table>
+</div><div class="memdoc">
+<p>When false (the default), debug and trace stay on the console. Info, warn, and critical are still queued for <span class="tt">mb_logs</span>. </p>
 
 </div>
 </div>

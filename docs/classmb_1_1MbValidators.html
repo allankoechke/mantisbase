@@ -29,7 +29,7 @@
  <tr id="projectrow">
   <td id="projectlogo"><img alt="Logo" src="mantisbase.png"/></td>
   <td id="projectalign">
-   <div id="projectname">MantisBase<span id="projectnumber">&#160;v0.4.9</span>
+   <div id="projectname">MantisBase<span id="projectnumber">&#160;v0.4.10</span>
    </div>
   </td>
  </tr>
@@ -111,7 +111,7 @@ Static Public Member Functions</h2></td></tr>
 <tr class="memitem:a7eaf680eb08811bf7aa2bd1a83deb526" id="r_a7eaf680eb08811bf7aa2bd1a83deb526"><td class="memItemLeft" align="right" valign="top">static std::optional&lt; std::string &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a7eaf680eb08811bf7aa2bd1a83deb526">validatorConstraintCheck</a> (const <a class="el" href="namespacemb.html#a4308c03eb62a8fd5a0565ab3816c3374">json</a> &amp;field, const <a class="el" href="namespacemb.html#a4308c03eb62a8fd5a0565ab3816c3374">json</a> &amp;body)</td></tr>
 <tr class="memitem:af4ec77b175a558fd717058afc4d1341b" id="r_af4ec77b175a558fd717058afc4d1341b"><td class="memItemLeft" align="right" valign="top">static std::optional&lt; std::string &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af4ec77b175a558fd717058afc4d1341b">foreignKeyConstraintCheck</a> (const <a class="el" href="classmb_1_1MantisBase.html">MantisBase</a> &amp;app, const <a class="el" href="namespacemb.html#a4308c03eb62a8fd5a0565ab3816c3374">json</a> &amp;field, const <a class="el" href="namespacemb.html#a4308c03eb62a8fd5a0565ab3816c3374">json</a> &amp;body)</td></tr>
 <tr class="memdesc:af4ec77b175a558fd717058afc4d1341b"><td class="mdescLeft">&#160;</td><td class="mdescRight">Validate a foreign-key field against a referenced entity record.  <br /></td></tr>
-<tr class="memitem:afeffdaeee8e6664a304c8fc1a5587b4d" id="r_afeffdaeee8e6664a304c8fc1a5587b4d"><td class="memItemLeft" align="right" valign="top">static std::optional&lt; std::string &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#afeffdaeee8e6664a304c8fc1a5587b4d">viewTypeSQLCheck</a> (const <a class="el" href="namespacemb.html#a4308c03eb62a8fd5a0565ab3816c3374">json</a> &amp;body)</td></tr>
+<tr class="memitem:a0d2fe9cda098cfb4899f6205cc5a80c2" id="r_a0d2fe9cda098cfb4899f6205cc5a80c2"><td class="memItemLeft" align="right" valign="top">static std::optional&lt; std::string &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a0d2fe9cda098cfb4899f6205cc5a80c2">viewTypeSQLCheck</a> (const std::string &amp;view_query)</td></tr>
 <tr class="memitem:a083a3f09e2210c3b0f640f721f67ce7f" id="r_a083a3f09e2210c3b0f640f721f67ce7f"><td class="memItemLeft" align="right" valign="top">static std::optional&lt; std::string &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a083a3f09e2210c3b0f640f721f67ce7f">validateTableSchema</a> (const <a class="el" href="namespacemb.html#a4308c03eb62a8fd5a0565ab3816c3374">json</a> &amp;entity_schema)</td></tr>
 <tr class="memitem:ae0d7cce1e8683379fa5d6ec5b9fc0b0c" id="r_ae0d7cce1e8683379fa5d6ec5b9fc0b0c"><td class="memItemLeft" align="right" valign="top">static std::optional&lt; std::string &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ae0d7cce1e8683379fa5d6ec5b9fc0b0c">validateRequestBody</a> (const <a class="el" href="classmb_1_1MbEntity.html">MbEntity</a> &amp;entity, const <a class="el" href="namespacemb.html#a4308c03eb62a8fd5a0565ab3816c3374">json</a> &amp;body)</td></tr>
 <tr class="memitem:a8d09c308d6dc2371b9e1cb97501d079d" id="r_a8d09c308d6dc2371b9e1cb97501d079d"><td class="memItemLeft" align="right" valign="top">static std::optional&lt; std::string &gt;&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a8d09c308d6dc2371b9e1cb97501d079d">validateUpdateRequestBody</a> (const <a class="el" href="classmb_1_1MbEntity.html">MbEntity</a> &amp;entity, const <a class="el" href="namespacemb.html#a4308c03eb62a8fd5a0565ab3816c3374">json</a> &amp;body)</td></tr>
@@ -449,8 +449,8 @@ Static Public Member Functions</h2></td></tr>
 
 </div>
 </div>
-<a id="afeffdaeee8e6664a304c8fc1a5587b4d" name="afeffdaeee8e6664a304c8fc1a5587b4d"></a>
-<h2 class="memtitle"><span class="permalink"><a href="#afeffdaeee8e6664a304c8fc1a5587b4d">&#9670;&#160;</a></span>viewTypeSQLCheck()</h2>
+<a id="a0d2fe9cda098cfb4899f6205cc5a80c2" name="a0d2fe9cda098cfb4899f6205cc5a80c2"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#a0d2fe9cda098cfb4899f6205cc5a80c2">&#9670;&#160;</a></span>viewTypeSQLCheck()</h2>
 
 <div class="memitem">
 <div class="memproto">
@@ -461,7 +461,7 @@ Static Public Member Functions</h2></td></tr>
         <tr>
           <td class="memname">std::optional&lt; std::string &gt; mb::MbValidators::viewTypeSQLCheck </td>
           <td>(</td>
-          <td class="paramtype">const <a class="el" href="namespacemb.html#a4308c03eb62a8fd5a0565ab3816c3374">json</a> &amp;</td>          <td class="paramname"><span class="paramname"><em>body</em></span></td><td>)</td>
+          <td class="paramtype">const std::string &amp;</td>          <td class="paramname"><span class="paramname"><em>view_query</em></span></td><td>)</td>
           <td></td>
         </tr>
       </table>
@@ -471,7 +471,7 @@ Static Public Member Functions</h2></td></tr>
   </tr>
 </table>
 </div><div class="memdoc">
-<p>Validate <span class="tt">viewQuery</span> SQL for view-type entity schemas. </p>
+<p>Validate <span class="tt">view_query</span> SQL for view-type entity schemas. </p>
 
 </div>
 </div>

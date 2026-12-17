@@ -29,7 +29,7 @@
  <tr id="projectrow">
   <td id="projectlogo"><img alt="Logo" src="mantisbase.png"/></td>
   <td id="projectalign">
-   <div id="projectname">MantisBase<span id="projectnumber">&#160;v0.4.9</span>
+   <div id="projectname">MantisBase<span id="projectnumber">&#160;v0.4.10</span>
    </div>
   </td>
  </tr>
@@ -97,7 +97,7 @@ $(function(){initNavTree('docs_embedding.html','',''); });
 <div class="textblock"><p>MantisBase is designed as a lightweight C++ library that can be embedded directly into your desktop, mobile, or embedded application. This guide explains how to integrate MantisBase into your project and configure it.</p>
 <p>The same embedded server is available from Python. See the <a class="el" href="python_8md.html">Python Bindings</a> guide (<span class="tt">pip install mantisbase</span>).</p>
 <hr  />
-<h2 class="doxsection"><a class="anchor" id="autotoc_md176"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md181"></a>
 Why Embed MantisBase?</h2>
 <ul>
 <li>Add full-featured local storage and REST API support to your Qt, Slint, or CLI app</li>
@@ -106,16 +106,16 @@ Why Embed MantisBase?</h2>
 <li>No separate server deployment required</li>
 </ul>
 <hr  />
-<h2 class="doxsection"><a class="anchor" id="autotoc_md178"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md183"></a>
 Dependencies</h2>
 <p>On Linux, building MantisBase requires <b>libpq</b> (PostgreSQL client) and <b>libuuid</b> development packages. These match what CI installs in <span class="tt">.github/workflows/build-matrix.yml</span>:</p>
 <div class="fragment"><div class="line">sudo apt-get update</div>
 <div class="line">sudo apt-get install -y libpq-dev uuid-dev</div>
 </div><!-- fragment --><p>Runtime shared libraries on Debian/Ubuntu are <span class="tt">libpq5</span> and <span class="tt">libuuid1</span> (see <span class="tt">docker/Dockerfile</span>).</p>
 <hr  />
-<h2 class="doxsection"><a class="anchor" id="autotoc_md180"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md185"></a>
 Integration</h2>
-<h3 class="doxsection"><a class="anchor" id="autotoc_md181"></a>
+<h3 class="doxsection"><a class="anchor" id="autotoc_md186"></a>
 As a Prebuilt Package (no source build)</h3>
 <p>Download the prebuilt C++ dev package for your OS from <a href="https://github.com/allankoechke/mantisbase/releases">GitHub Releases</a> (<span class="tt">mantisbase_&lt;tag&gt;-linux-cpp-dev.zip</span>, <span class="tt">mantisbase_&lt;tag&gt;-windows-cpp-dev.zip</span> or <span class="tt">mantisbase_&lt;tag&gt;-darwin-cpp-dev.zip</span>):</p>
 <div class="fragment"><div class="line"># For Windows</div>
@@ -128,20 +128,20 @@ As a Prebuilt Package (no source build)</h3>
 <div class="line">find_package(MantisBase REQUIRED)</div>
 <div class="line">target_link_libraries(my_app PRIVATE mantisbase::shared)</div>
 </div><!-- fragment --><p>See the <a class="el" href="cpp-dev-package_8md.html">C++ Dev Package Guide</a> for the full walkthrough.</p>
-<h3 class="doxsection"><a class="anchor" id="autotoc_md182"></a>
+<h3 class="doxsection"><a class="anchor" id="autotoc_md187"></a>
 As a Static or Shared Library</h3>
 <p>Add MantisBase as a submodule or include it in your CMake project:</p>
 <div class="fragment"><div class="line">add_subdirectory(mantisbase)</div>
 <div class="line">target_link_libraries(your_app PRIVATE mantisbase)</div>
 </div><!-- fragment --><hr  />
-<h2 class="doxsection"><a class="anchor" id="autotoc_md184"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md189"></a>
 Application lifecycle</h2>
 <p><span class="tt">MantisBase::create()</span> returns a <span class="tt">std::unique_ptr&lt;MantisBase&gt;</span> that <b>you own</b>. There is no global <span class="tt">MantisBase::instance()</span> accessor. Hold the pointer in <span class="tt"><a class="el" href="main_8cpp.html#a638b85ceffac097c2aa79b76ba8c055e" title="MantisApp standalone entrypoint.">main</a></span> (or your app object), pass <span class="tt">const MantisBase&amp;</span> into your own code, and call <span class="tt">app-&gt;run()</span> to start the HTTP server.</p>
 <p>Services that run inside MantisBase (<span class="tt">MbEntity</span>, <span class="tt">MbRouter</span>, <span class="tt">MbRequest</span>, <span class="tt">MbApiKeyMgr</span>, <span class="tt">MbOAuthMgr</span>, etc.) inherit <span class="tt">MbAppMixin</span> and expose <span class="tt">mbApp()</span> when you only have a request or service reference.</p>
 <hr  />
-<h2 class="doxsection"><a class="anchor" id="autotoc_md186"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md191"></a>
 Basic Usage</h2>
-<h3 class="doxsection"><a class="anchor" id="autotoc_md187"></a>
+<h3 class="doxsection"><a class="anchor" id="autotoc_md192"></a>
 Using Command-Line Arguments</h3>
 <p>The simplest way to embed MantisBase is using command-line arguments:</p>
 <div class="fragment"><div class="line"><span class="preprocessor">#include &lt;<a class="code" href="mantisbase_8h.html">mantisbase/mantisbase.h</a>&gt;</span></div>
@@ -155,7 +155,7 @@ Using Command-Line Arguments</h3>
 <div class="ttc" id="amain_8cpp_html_a638b85ceffac097c2aa79b76ba8c055e"><div class="ttname"><a href="main_8cpp.html#a638b85ceffac097c2aa79b76ba8c055e">main</a></div><div class="ttdeci">int main(const int argc, char *argv[])</div><div class="ttdoc">MantisApp standalone entrypoint.</div><div class="ttdef"><b>Definition</b> main.cpp:16</div></div>
 <div class="ttc" id="amantisbase_8h_html"><div class="ttname"><a href="mantisbase_8h.html">mantisbase.h</a></div><div class="ttdoc">The main application for mantisbase.</div></div>
 </div><!-- fragment --><p>This allows your application to accept standard MantisBase CLI arguments like <span class="tt">--db</span>, <span class="tt">--db_url</span>, <span class="tt">--dev</span>, and subcommands such as <span class="tt">serve --host</span> / <span class="tt">serve --port</span>.</p>
-<h3 class="doxsection"><a class="anchor" id="autotoc_md188"></a>
+<h3 class="doxsection"><a class="anchor" id="autotoc_md193"></a>
 Using JSON Configuration</h3>
 <p>For more control when embedding, use JSON configuration:</p>
 <div class="fragment"><div class="line"><span class="preprocessor">#include &lt;<a class="code" href="mantisbase_8h.html">mantisbase/mantisbase.h</a>&gt;</span></div>
@@ -177,7 +177,7 @@ Using JSON Configuration</h3>
 <div class="line">    <span class="keywordflow">return</span> app-&gt;run();</div>
 <div class="line">}</div>
 <div class="ttc" id="anamespacemb_html_a4308c03eb62a8fd5a0565ab3816c3374"><div class="ttname"><a href="namespacemb.html#a4308c03eb62a8fd5a0565ab3816c3374">mb::json</a></div><div class="ttdeci">nlohmann::json json</div><div class="ttdoc">Shorten JSON namespace.</div><div class="ttdef"><b>Definition</b> api_keys.h:36</div></div>
-</div><!-- fragment --><h3 class="doxsection"><a class="anchor" id="autotoc_md189"></a>
+</div><!-- fragment --><h3 class="doxsection"><a class="anchor" id="autotoc_md194"></a>
 Minimal Configuration</h3>
 <p>You can also create an instance with default settings:</p>
 <div class="fragment"><div class="line"><span class="preprocessor">#include &lt;<a class="code" href="mantisbase_8h.html">mantisbase/mantisbase.h</a>&gt;</span></div>
@@ -189,7 +189,7 @@ Minimal Configuration</h3>
 <div class="line">    <span class="keywordflow">return</span> app-&gt;run();</div>
 <div class="line">}</div>
 </div><!-- fragment --><hr  />
-<h2 class="doxsection"><a class="anchor" id="autotoc_md191"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md196"></a>
 Accessing services (DI)</h2>
 <p>Reach auth, entities, and database APIs through your owned app instance:</p>
 <div class="fragment"><div class="line"><span class="keyword">auto</span> app = <a class="code hl_function" href="classmb_1_1MantisBase.html#a39320e2aeb02263d4bc2252e1853854a">mb::MantisBase::create</a>(config);</div>
@@ -212,15 +212,15 @@ Accessing services (DI)</h2>
 <div class="line">    <span class="keyword">auto</span> count = req.<a class="code hl_function" href="classmb_1_1MbAppMixin.html#a8c1a09527a25b8230995d5ccac652903">mbApp</a>().<a class="code hl_function" href="classmb_1_1MantisBase.html#a611a16767dd1f88c19a1508ddaab2c85">entity</a>(<span class="stringliteral">&quot;posts&quot;</span>).<a class="code hl_function" href="classmb_1_1MbEntity.html#a094fe74b9202705605e67b373b3466a9">countRecords</a>();</div>
 <div class="line">    res.<a class="code hl_function" href="classmb_1_1MbResponse.html#a037c6ef4bb52444545a53c690a0095f8">sendJSON</a>(200, {{<span class="stringliteral">&quot;posts&quot;</span>, count}});</div>
 <div class="line">});</div>
-<div class="ttc" id="aclassmb_1_1MantisBase_html_a611a16767dd1f88c19a1508ddaab2c85"><div class="ttname"><a href="classmb_1_1MantisBase.html#a611a16767dd1f88c19a1508ddaab2c85">mb::MantisBase::entity</a></div><div class="ttdeci">MbEntity entity(const std::string &amp;entity_name) const</div><div class="ttdoc">Fetch a table schema encapsulated by an MbEntity object from given the table name....</div><div class="ttdef"><b>Definition</b> mantisbase.cpp:414</div></div>
+<div class="ttc" id="aclassmb_1_1MantisBase_html_a611a16767dd1f88c19a1508ddaab2c85"><div class="ttname"><a href="classmb_1_1MantisBase.html#a611a16767dd1f88c19a1508ddaab2c85">mb::MantisBase::entity</a></div><div class="ttdeci">MbEntity entity(const std::string &amp;entity_name) const</div><div class="ttdoc">Fetch a table schema encapsulated by an MbEntity object from given the table name....</div><div class="ttdef"><b>Definition</b> mantisbase.cpp:427</div></div>
 <div class="ttc" id="aclassmb_1_1MbAppMixin_html_a8c1a09527a25b8230995d5ccac652903"><div class="ttname"><a href="classmb_1_1MbAppMixin.html#a8c1a09527a25b8230995d5ccac652903">mb::MbAppMixin::mbApp</a></div><div class="ttdeci">const MantisBase &amp; mbApp() const</div><div class="ttdoc">Application that owns this service or request context.</div><div class="ttdef"><b>Definition</b> types.cpp:8</div></div>
-<div class="ttc" id="aclassmb_1_1MbEntity_html_a094fe74b9202705605e67b373b3466a9"><div class="ttname"><a href="classmb_1_1MbEntity.html#a094fe74b9202705605e67b373b3466a9">mb::MbEntity::countRecords</a></div><div class="ttdeci">int countRecords(const json &amp;filter=json::object()) const</div><div class="ttdoc">Count records in the entity table, optionally matching a filter.</div><div class="ttdef"><b>Definition</b> entity_crud.cpp:480</div></div>
+<div class="ttc" id="aclassmb_1_1MbEntity_html_a094fe74b9202705605e67b373b3466a9"><div class="ttname"><a href="classmb_1_1MbEntity.html#a094fe74b9202705605e67b373b3466a9">mb::MbEntity::countRecords</a></div><div class="ttdeci">int countRecords(const json &amp;filter=json::object()) const</div><div class="ttdoc">Count records in the entity table, optionally matching a filter.</div><div class="ttdef"><b>Definition</b> entity_crud.cpp:496</div></div>
 <div class="ttc" id="aclassmb_1_1MbRequest_html"><div class="ttname"><a href="classmb_1_1MbRequest.html">mb::MbRequest</a></div><div class="ttdoc">HTTP request wrapper bound to a MantisBase instance.</div><div class="ttdef"><b>Definition</b> http.h:66</div></div>
 <div class="ttc" id="aclassmb_1_1MbResponse_html"><div class="ttname"><a href="classmb_1_1MbResponse.html">mb::MbResponse</a></div><div class="ttdoc">HTTP response wrapper bound to a MantisBase instance.</div><div class="ttdef"><b>Definition</b> http.h:213</div></div>
 <div class="ttc" id="aclassmb_1_1MbResponse_html_a037c6ef4bb52444545a53c690a0095f8"><div class="ttname"><a href="classmb_1_1MbResponse.html#a037c6ef4bb52444545a53c690a0095f8">mb::MbResponse::sendJSON</a></div><div class="ttdeci">void sendJSON(int statusCode=200, const json &amp;data=json::object()) const</div><div class="ttdef"><b>Definition</b> http_response.cpp:126</div></div>
 </div><!-- fragment --><p>Per-request data (<span class="tt">auth</span>, <span class="tt">verification</span>, etc.) is stored on <span class="tt">MbRequest</span> via <span class="tt">set()</span> / <span class="tt">get()</span>, not a global singleton.</p>
 <hr  />
-<h2 class="doxsection"><a class="anchor" id="autotoc_md193"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md198"></a>
 Configuration Options</h2>
 <p>The JSON configuration supports the following options:</p>
 <div class="fragment"><div class="line">{</div>
@@ -251,7 +251,7 @@ Configuration Options</h2>
 <div class="line">}</div>
 </div><!-- fragment --><p>All options are optional and will use sensible defaults if omitted.</p>
 <hr  />
-<h2 class="doxsection"><a class="anchor" id="autotoc_md195"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md200"></a>
 Adding Custom Routes</h2>
 <p>You can add custom API endpoints using the router:</p>
 <div class="fragment"><div class="line"><span class="preprocessor">#include &lt;<a class="code" href="mantisbase_8h.html">mantisbase/mantisbase.h</a>&gt;</span></div>
@@ -290,10 +290,10 @@ Adding Custom Routes</h2>
 <div class="line">}</div>
 <div class="ttc" id="aclassmb_1_1MbRequest_html_a8259c781b99fc410009e7d0bc60003aa"><div class="ttname"><a href="classmb_1_1MbRequest.html#a8259c781b99fc410009e7d0bc60003aa">mb::MbRequest::get</a></div><div class="ttdeci">const T &amp; get(const std::string &amp;key, T default_value)</div><div class="ttdef"><b>Definition</b> http.h:193</div></div>
 <div class="ttc" id="amiddlewares_8h_html"><div class="ttname"><a href="middlewares_8h.html">middlewares.h</a></div><div class="ttdoc">Middleware functions for request processing.</div></div>
-<div class="ttc" id="anamespacemb_html_ad02575da702704a42163e674c380c6d2"><div class="ttname"><a href="namespacemb.html#ad02575da702704a42163e674c380c6d2">mb::requireEntityAuth</a></div><div class="ttdeci">MANTISBASE_API MbMiddlewareFn requireEntityAuth(const std::string &amp;entity_name)</div><div class="ttdoc">Require entity-specific authentication.</div><div class="ttdef"><b>Definition</b> middlewares.cpp:535</div></div>
-<div class="ttc" id="anamespacemb_html_af4d67e180d9193e855cbe7043c6c3a89"><div class="ttname"><a href="namespacemb.html#af4d67e180d9193e855cbe7043c6c3a89">mb::requireAdminAuth</a></div><div class="ttdeci">MANTISBASE_API MbMiddlewareFn requireAdminAuth()</div><div class="ttdoc">Require admin authentication.</div><div class="ttdef"><b>Definition</b> middlewares.cpp:408</div></div>
+<div class="ttc" id="anamespacemb_html_ad02575da702704a42163e674c380c6d2"><div class="ttname"><a href="namespacemb.html#ad02575da702704a42163e674c380c6d2">mb::requireEntityAuth</a></div><div class="ttdeci">MANTISBASE_API MbMiddlewareFn requireEntityAuth(const std::string &amp;entity_name)</div><div class="ttdoc">Require entity-specific authentication.</div><div class="ttdef"><b>Definition</b> middlewares.cpp:537</div></div>
+<div class="ttc" id="anamespacemb_html_af4d67e180d9193e855cbe7043c6c3a89"><div class="ttname"><a href="namespacemb.html#af4d67e180d9193e855cbe7043c6c3a89">mb::requireAdminAuth</a></div><div class="ttdeci">MANTISBASE_API MbMiddlewareFn requireAdminAuth()</div><div class="ttdoc">Require admin authentication.</div><div class="ttdef"><b>Definition</b> middlewares.cpp:410</div></div>
 </div><!-- fragment --><hr  />
-<h2 class="doxsection"><a class="anchor" id="autotoc_md197"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md202"></a>
 Accessing MbDatabase</h2>
 <p>You can access the database directly for custom operations:</p>
 <div class="fragment"><div class="line"><span class="preprocessor">#include &lt;<a class="code" href="mantisbase_8h.html">mantisbase/mantisbase.h</a>&gt;</span></div>
@@ -319,7 +319,7 @@ Accessing MbDatabase</h2>
 <div class="line">    <span class="keywordflow">return</span> app-&gt;run();</div>
 <div class="line">}</div>
 </div><!-- fragment --><hr  />
-<h2 class="doxsection"><a class="anchor" id="autotoc_md199"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md204"></a>
 Working with Entities</h2>
 <p>You can interact with entities programmatically:</p>
 <div class="fragment"><div class="line"><span class="preprocessor">#include &lt;<a class="code" href="mantisbase_8h.html">mantisbase/mantisbase.h</a>&gt;</span></div>
@@ -356,7 +356,7 @@ Working with Entities</h2>
 <div class="line">    <span class="keywordflow">return</span> app-&gt;run();</div>
 <div class="line">}</div>
 </div><!-- fragment --><hr  />
-<h2 class="doxsection"><a class="anchor" id="autotoc_md201"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md206"></a>
 Using as a Submodule</h2>
 <p>Add MantisBase as a git submodule:</p>
 <div class="fragment"><div class="line">git submodule add https://github.com/allankoechke/mantisbase.git</div>
@@ -365,7 +365,7 @@ Using as a Submodule</h2>
 <div class="fragment"><div class="line">add_subdirectory(mantisbase)</div>
 <div class="line">target_link_libraries(your_app PRIVATE mantisbase)</div>
 </div><!-- fragment --><hr  />
-<h2 class="doxsection"><a class="anchor" id="autotoc_md203"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md208"></a>
 Testing Embedded APIs</h2>
 <p>Once your app is running, test the APIs:</p>
 <div class="fragment"><div class="line"># Test entity endpoints</div>
@@ -381,7 +381,7 @@ Testing Embedded APIs</h2>
 <div class="line">curl -H &quot;Authorization: Bearer mb_sk_...&quot; \</div>
 <div class="line">     http://localhost:7070/api/v1/entities/posts</div>
 </div><!-- fragment --><hr  />
-<h2 class="doxsection"><a class="anchor" id="autotoc_md205"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md210"></a>
 Notes</h2>
 <ul>
 <li>MantisBase APIs respect all access rules and authentication even in embedded mode</li>
@@ -392,10 +392,10 @@ Notes</h2>
 <li>API keys and OAuth routes live under <span class="tt">/api/v1/auth/&lt;entity&gt;/api-keys</span> and <span class="tt">/api/v1/auth/&lt;entity&gt;/oauth/</span></li>
 <li>Schema management endpoints are at <span class="tt">/api/v1/schemas/*</span> (admin only)</li>
 <li>File serving endpoints are at <span class="tt">/api/v1/files/*</span></li>
-<li>System endpoints are at <span class="tt">/api/v1/sys/*</span> (logs, admins, settings, api-keys, oauth); health is at <span class="tt">/api/v1/health</span></li>
+<li>System endpoints are at <span class="tt">/api/v1/sys/*</span> (logs, admins, settings, api-keys, oauth, backups); health is at <span class="tt">/api/v1/health</span>; process metrics are at <span class="tt">/api/v1/metrics</span> when <span class="tt">MB_METRICS</span> or <span class="tt">serve --metrics</span> is on</li>
 </ul>
 <hr  />
-<h2 class="doxsection"><a class="anchor" id="autotoc_md207"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md212"></a>
 Complete Example</h2>
 <div class="fragment"><div class="line"><span class="preprocessor">#include &lt;<a class="code" href="mantisbase_8h.html">mantisbase/mantisbase.h</a>&gt;</span></div>
 <div class="line"><span class="preprocessor">#include &lt;<a class="code" href="middlewares_8h.html">mantisbase/core/middlewares.h</a>&gt;</span></div>
@@ -416,7 +416,7 @@ Complete Example</h2>
 <div class="line">    <span class="keywordflow">return</span> app-&gt;run();</div>
 <div class="line">}</div>
 </div><!-- fragment --><hr  />
-<h2 class="doxsection"><a class="anchor" id="autotoc_md209"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md214"></a>
 Summary</h2>
 <p>By embedding MantisBase, you gain powerful backend features including database storage, JWT and API-key authentication, OAuth, and REST APIs without requiring a separate server deployment. Own the <span class="tt">MantisBase</span> instance in your process, inject <span class="tt">const MantisBase&amp;</span> (or use <span class="tt">mbApp()</span> in handlers), and integrate with minimal configuration. </p>
 </div></div><!-- contents -->

@@ -1,6 +1,8 @@
 var hierarchy =
 [
     [ "mb::ApiKeyResult", "structmb_1_1ApiKeyResult.html", null ],
+    [ "mb::BackupJob", "structmb_1_1BackupJob.html", null ],
+    [ "mb::BackupOptions", "structmb_1_1BackupOptions.html", null ],
     [ "dukglue::types::DukType&lt; mb::MbScriptJson &gt;", "structdukglue_1_1types_1_1DukType_3_01mb_1_1MbScriptJson_01_4.html", null ],
     [ "dukglue::types::DukType&lt; nlohmann::json &gt;", "structdukglue_1_1types_1_1DukType_3_01nlohmann_1_1json_01_4.html", null ],
     [ "mb::EntityListPage", "structmb_1_1EntityListPage.html", null ],
@@ -30,6 +32,7 @@ var hierarchy =
     ] ],
     [ "mb::MbAuth", "classmb_1_1MbAuth.html", null ],
     [ "mb::MbAuthMethods", "structmb_1_1MbAuthMethods.html", null ],
+    [ "mb::MbBackup", "classmb_1_1MbBackup.html", null ],
     [ "mb::MbContextStore", "classmb_1_1MbContextStore.html", null ],
     [ "mb::MbDatabase", "classmb_1_1MbDatabase.html", null ],
     [ "mb::MbEmailMsg", "structmb_1_1MbEmailMsg.html", null ],
@@ -48,6 +51,7 @@ var hierarchy =
     [ "mb::MbSSESession", "classmb_1_1MbSSESession.html", null ],
     [ "mb::MbValidators", "classmb_1_1MbValidators.html", null ],
     [ "mb::MbWSMgr", "classmb_1_1MbWSMgr.html", null ],
+    [ "mb::MetricsNanos", "classmb_1_1MetricsNanos.html", null ],
     [ "mb::RealtimeAuthSnapshot", "structmb_1_1RealtimeAuthSnapshot.html", null ],
     [ "mb::RealtimeWsSession", "structmb_1_1RealtimeWsSession.html", null ],
     [ "mb::TopicAccessResult", "structmb_1_1TopicAccessResult.html", null ],

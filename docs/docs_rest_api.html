@@ -29,7 +29,7 @@
  <tr id="projectrow">
   <td id="projectlogo"><img alt="Logo" src="mantisbase.png"/></td>
   <td id="projectalign">
-   <div id="projectname">MantisBase<span id="projectnumber">&#160;v0.4.9</span>
+   <div id="projectname">MantisBase<span id="projectnumber">&#160;v0.4.10</span>
    </div>
   </td>
  </tr>
@@ -129,20 +129,22 @@ API Namespaces</h2>
 <tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><span class="tt">/api/v1/files/</span>  </td><td class="markdownTableBodyNone">Uploaded file serving  </td></tr>
 <tr class="markdownTableRowOdd">
-<td class="markdownTableBodyNone"><span class="tt">/api/v1/health</span>  </td><td class="markdownTableBodyNone">Server health check  </td></tr>
+<td class="markdownTableBodyNone"><span class="tt">/api/v1/health</span>  </td><td class="markdownTableBodyNone">Readiness check (database + data directory)  </td></tr>
 <tr class="markdownTableRowEven">
+<td class="markdownTableBodyNone"><span class="tt">/api/v1/metrics</span>  </td><td class="markdownTableBodyNone">Process counters for hub sizing (off unless enabled; loopback or admin)  </td></tr>
+<tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><span class="tt">/api/v1/sys/logs/</span>  </td><td class="markdownTableBodyNone">System logs (admin only)  </td></tr>
-<tr class="markdownTableRowOdd">
+<tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><span class="tt">/api/v1/sys/admins/</span>  </td><td class="markdownTableBodyNone">Admin accounts, admin auth, and initial setup  </td></tr>
-<tr class="markdownTableRowEven">
+<tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><span class="tt">/api/v1/sys/api-keys/</span>  </td><td class="markdownTableBodyNone">Admin API key management  </td></tr>
-<tr class="markdownTableRowOdd">
+<tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><span class="tt">/api/v1/sys/oauth/</span>  </td><td class="markdownTableBodyNone">OAuth provider registry and entity enablement (admin)  </td></tr>
-<tr class="markdownTableRowEven">
-<td class="markdownTableBodyNone"><span class="tt">/api/v1/sys/settings/</span>  </td><td class="markdownTableBodyNone">Application settings  </td></tr>
 <tr class="markdownTableRowOdd">
-<td class="markdownTableBodyNone"><span class="tt">/api/v1/realtime</span>  </td><td class="markdownTableBodyNone">Server-Sent Events for live database changes  </td></tr>
+<td class="markdownTableBodyNone"><span class="tt">/api/v1/sys/settings/</span>  </td><td class="markdownTableBodyNone">Application settings  </td></tr>
 <tr class="markdownTableRowEven">
+<td class="markdownTableBodyNone"><span class="tt">/api/v1/realtime</span>  </td><td class="markdownTableBodyNone">Server-Sent Events for live database changes  </td></tr>
+<tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><span class="tt">WS /api/v1/realtime/ws</span>  </td><td class="markdownTableBodyNone">WebSocket for live database changes  </td></tr>
 </table>
 <hr  />
@@ -312,13 +314,13 @@ Using Middlewares</h3>
 <div class="line">    <a class="code hl_function" href="namespacemb.html#af4d67e180d9193e855cbe7043c6c3a89">requireAdminAuth</a>(),</div>
 <div class="line">    <a class="code hl_function" href="namespacemb.html#a804beb644f058718530978818ed97336">requireExprEval</a>(<span class="stringliteral">&quot;req.body.priority &lt;= 5&quot;</span>)</div>
 <div class="line">});</div>
-<div class="ttc" id="anamespacemb_html_a3031e3debf61c2009ef72b80e3233b06"><div class="ttname"><a href="namespacemb.html#a3031e3debf61c2009ef72b80e3233b06">mb::requireGuestOnly</a></div><div class="ttdeci">MANTISBASE_API MbMiddlewareFn requireGuestOnly()</div><div class="ttdoc">Require guest-only access (no authentication).</div><div class="ttdef"><b>Definition</b> middlewares.cpp:393</div></div>
+<div class="ttc" id="anamespacemb_html_a3031e3debf61c2009ef72b80e3233b06"><div class="ttname"><a href="namespacemb.html#a3031e3debf61c2009ef72b80e3233b06">mb::requireGuestOnly</a></div><div class="ttdeci">MANTISBASE_API MbMiddlewareFn requireGuestOnly()</div><div class="ttdoc">Require guest-only access (no authentication).</div><div class="ttdef"><b>Definition</b> middlewares.cpp:395</div></div>
 <div class="ttc" id="anamespacemb_html_a4308c03eb62a8fd5a0565ab3816c3374"><div class="ttname"><a href="namespacemb.html#a4308c03eb62a8fd5a0565ab3816c3374">mb::json</a></div><div class="ttdeci">nlohmann::json json</div><div class="ttdoc">Shorten JSON namespace.</div><div class="ttdef"><b>Definition</b> api_keys.h:36</div></div>
-<div class="ttc" id="anamespacemb_html_a804beb644f058718530978818ed97336"><div class="ttname"><a href="namespacemb.html#a804beb644f058718530978818ed97336">mb::requireExprEval</a></div><div class="ttdeci">MANTISBASE_API MbMiddlewareFn requireExprEval(const std::string &amp;expr)</div><div class="ttdoc">Require expression evaluation to pass.</div><div class="ttdef"><b>Definition</b> middlewares.cpp:380</div></div>
-<div class="ttc" id="anamespacemb_html_ad02575da702704a42163e674c380c6d2"><div class="ttname"><a href="namespacemb.html#ad02575da702704a42163e674c380c6d2">mb::requireEntityAuth</a></div><div class="ttdeci">MANTISBASE_API MbMiddlewareFn requireEntityAuth(const std::string &amp;entity_name)</div><div class="ttdoc">Require entity-specific authentication.</div><div class="ttdef"><b>Definition</b> middlewares.cpp:535</div></div>
-<div class="ttc" id="anamespacemb_html_aec462b3d9984ec753a5c506ff8bd2569"><div class="ttname"><a href="namespacemb.html#aec462b3d9984ec753a5c506ff8bd2569">mb::rateLimit</a></div><div class="ttdeci">MANTISBASE_API MbMiddlewareFn rateLimit(int max_requests, int window_seconds, bool use_user_id=false)</div><div class="ttdoc">Rate limiting middleware to prevent abuse.</div><div class="ttdef"><b>Definition</b> middlewares.cpp:582</div></div>
-<div class="ttc" id="anamespacemb_html_af4d67e180d9193e855cbe7043c6c3a89"><div class="ttname"><a href="namespacemb.html#af4d67e180d9193e855cbe7043c6c3a89">mb::requireAdminAuth</a></div><div class="ttdeci">MANTISBASE_API MbMiddlewareFn requireAdminAuth()</div><div class="ttdoc">Require admin authentication.</div><div class="ttdef"><b>Definition</b> middlewares.cpp:408</div></div>
-<div class="ttc" id="anamespacemb_html_af56ff8a1b4f017f90a5647176b465290"><div class="ttname"><a href="namespacemb.html#af56ff8a1b4f017f90a5647176b465290">mb::requireAdminOrEntityAuth</a></div><div class="ttdeci">MANTISBASE_API MbMiddlewareFn requireAdminOrEntityAuth(const std::string &amp;entity_name)</div><div class="ttdoc">Require admin OR entity authentication.</div><div class="ttdef"><b>Definition</b> middlewares.cpp:510</div></div>
+<div class="ttc" id="anamespacemb_html_a804beb644f058718530978818ed97336"><div class="ttname"><a href="namespacemb.html#a804beb644f058718530978818ed97336">mb::requireExprEval</a></div><div class="ttdeci">MANTISBASE_API MbMiddlewareFn requireExprEval(const std::string &amp;expr)</div><div class="ttdoc">Require expression evaluation to pass.</div><div class="ttdef"><b>Definition</b> middlewares.cpp:377</div></div>
+<div class="ttc" id="anamespacemb_html_ad02575da702704a42163e674c380c6d2"><div class="ttname"><a href="namespacemb.html#ad02575da702704a42163e674c380c6d2">mb::requireEntityAuth</a></div><div class="ttdeci">MANTISBASE_API MbMiddlewareFn requireEntityAuth(const std::string &amp;entity_name)</div><div class="ttdoc">Require entity-specific authentication.</div><div class="ttdef"><b>Definition</b> middlewares.cpp:537</div></div>
+<div class="ttc" id="anamespacemb_html_aec462b3d9984ec753a5c506ff8bd2569"><div class="ttname"><a href="namespacemb.html#aec462b3d9984ec753a5c506ff8bd2569">mb::rateLimit</a></div><div class="ttdeci">MANTISBASE_API MbMiddlewareFn rateLimit(int max_requests, int window_seconds, bool use_user_id=false)</div><div class="ttdoc">Rate limiting middleware to prevent abuse.</div><div class="ttdef"><b>Definition</b> middlewares.cpp:584</div></div>
+<div class="ttc" id="anamespacemb_html_af4d67e180d9193e855cbe7043c6c3a89"><div class="ttname"><a href="namespacemb.html#af4d67e180d9193e855cbe7043c6c3a89">mb::requireAdminAuth</a></div><div class="ttdeci">MANTISBASE_API MbMiddlewareFn requireAdminAuth()</div><div class="ttdoc">Require admin authentication.</div><div class="ttdef"><b>Definition</b> middlewares.cpp:410</div></div>
+<div class="ttc" id="anamespacemb_html_af56ff8a1b4f017f90a5647176b465290"><div class="ttname"><a href="namespacemb.html#af56ff8a1b4f017f90a5647176b465290">mb::requireAdminOrEntityAuth</a></div><div class="ttdeci">MANTISBASE_API MbMiddlewareFn requireAdminOrEntityAuth(const std::string &amp;entity_name)</div><div class="ttdoc">Require admin OR entity authentication.</div><div class="ttdef"><b>Definition</b> middlewares.cpp:512</div></div>
 </div><!-- fragment --><h3 class="doxsection"><a class="anchor" id="autotoc_md18"></a>
 Accessing User Data in Handlers</h3>
 <p>After middlewares run, you can access authenticated user data from the request context:</p>
@@ -449,11 +451,14 @@ Field Name Validation</h3>
 View Query Validation</h3>
 <p><span class="tt">view</span> entities require a <span class="tt">view_query</span> that:</p>
 <ul>
-<li>Starts with <span class="tt">SELECT</span> (case-insensitive after trimming)</li>
-<li>Contains <b>no semicolons</b></li>
-<li>Contains <b>no DDL/DML keywords</b> (e.g. <span class="tt">INSERT</span>, <span class="tt">UPDATE</span>, <span class="tt">DELETE</span>, <span class="tt">DROP</span>)</li>
+<li>Is a single <span class="tt">SELECT</span> or <span class="tt">WITH ... SELECT</span> (case-insensitive after trimming)</li>
+<li>Contains <b>no semicolons</b> (multiple statements are rejected)</li>
+<li>Contains <b>no SQL comments</b> (<span class="tt">--</span> or <span class="tt">/* */</span>) that could hide a second statement</li>
+<li>Contains <b>no DDL/DML keywords</b> (e.g. <span class="tt">INSERT</span>, <span class="tt">UPDATE</span>, <span class="tt">DELETE</span>, <span class="tt">DROP</span>, <span class="tt">ATTACH</span>)</li>
+<li>Returns an <b><span class="tt">id</span> column</b> in the result set (select <span class="tt">id</span>, <span class="tt">… AS id</span>, or <span class="tt">SELECT *</span> from a table that has <span class="tt">id</span>)</li>
 </ul>
-<p>Invalid view queries are rejected with a <b>400</b> error.</p>
+<p>Invalid view queries are rejected with a <b>400</b> error. If the query passes these checks but the database rejects <span class="tt">CREATE VIEW</span>, or the created view has no <span class="tt">id</span> column, the response is also <b>400</b>.</p>
+<p>View entities are read-only: row create/update/delete returns <b>400</b> (<span class="tt">Views are read-only</span>). Deleting the schema drops the underlying SQL view.</p>
 <h3 class="doxsection"><a class="anchor" id="autotoc_md26"></a>
 Updating Schemas</h3>
 <p>When updating a schema, you can add, update, or remove fields:</p>
@@ -641,11 +646,11 @@ Foreign Key Policies</h4>
 Foreign Key Validation</h4>
 <p>When creating or updating schemas with foreign keys, MantisBase automatically validates:</p>
 <ol type="1">
-<li><b>Referenced MbEntity Exists</b> - The entity referenced by <span class="tt">foreign_key.entity</span> must exist</li>
+<li><b>Referenced MbEntity Exists</b> - The entity referenced by <span class="tt">foreign_key.entity</span> must exist (create the target first, or use a self-reference)</li>
 <li><b>Referenced Field Exists</b> - The field specified in <span class="tt">foreign_key.field</span> must exist in the referenced entity</li>
-<li><b>Type Compatibility</b> - Field types should be compatible (warnings issued for mismatches)</li>
+<li><b>Type Match</b> - The FK field type must match the referenced field type (e.g. string→string, int→int)</li>
 </ol>
-<p><b>Note:</b> If the referenced entity doesn't exist yet, a warning is issued but the schema is still created. The database will enforce the constraint when the DDL is executed.</p>
+<p>Validation failures return <b>400</b> before DDL runs.</p>
 <h4 class="doxsection"><a class="anchor" id="autotoc_md41"></a>
 Examples</h4>
 <p><b>Example 1: Comments with Post Reference</b></p>
@@ -710,10 +715,76 @@ Health Check</h3>
 <tr class="markdownTableHead">
 <th class="markdownTableHeadNone">Method  </th><th class="markdownTableHeadNone">Endpoint  </th><th class="markdownTableHeadNone">Description  </th></tr>
 <tr class="markdownTableRowOdd">
-<td class="markdownTableBodyNone">GET  </td><td class="markdownTableBodyNone"><span class="tt">/api/v1/health</span>  </td><td class="markdownTableBodyNone">Server health and uptime  </td></tr>
+<td class="markdownTableBodyNone">GET  </td><td class="markdownTableBodyNone"><span class="tt">/api/v1/health</span>  </td><td class="markdownTableBodyNone">Readiness: database <span class="tt">SELECT 1</span> + writable data directory  </td></tr>
 </table>
-<p>See <a class="el" href="healthcheck_8md.html">Healthcheck</a> for details.</p>
+<p>Returns <span class="tt">200</span> with <span class="tt">{"status":"OK"}</span> when ready, or <span class="tt">503</span> with <span class="tt">{"status":"unavailable","reason":"database"|"disk"}</span> when not. See <a class="el" href="healthcheck_8md.html">Healthcheck</a> for details.</p>
 <h3 class="doxsection"><a class="anchor" id="autotoc_md46"></a>
+Metrics</h3>
+<p><span class="tt">GET /api/v1/metrics</span> returns Prometheus text (<span class="tt">text/plain; version=0.0.4; charset=utf-8</span>). The route answers <b>404</b> until metrics are turned on with <span class="tt">mantisbase serve --metrics</span> or <span class="tt">MB_METRICS=1</span>.</p>
+<p>A request from a loopback address (<span class="tt">127.0.0.1</span>, <span class="tt">::1</span>) is served without a token. Any other peer needs an admin token: missing auth is <b>401</b>, a non-admin token is <b>403</b>. The peer address is the TCP connection, so <span class="tt">X-Forwarded-For</span> does not make a remote client look local.</p>
+<p>The scrape reads counters kept in the process. It does not open a database session. <span class="tt">mantisbase_change_log_rows</span> is refreshed by the realtime worker on its read-only connection.</p>
+<table class="markdownTable">
+<tr class="markdownTableHead">
+<th class="markdownTableHeadNone">Metric  </th><th class="markdownTableHeadNone">Kind  </th><th class="markdownTableHeadNone">Meaning  </th></tr>
+<tr class="markdownTableRowOdd">
+<td class="markdownTableBodyNone"><span class="tt">mantisbase_sse_connections</span>  </td><td class="markdownTableBodyNone">gauge  </td><td class="markdownTableBodyNone">Open Server-Sent Events connections (cap 1024)  </td></tr>
+<tr class="markdownTableRowEven">
+<td class="markdownTableBodyNone"><span class="tt">mantisbase_inflight_requests</span>  </td><td class="markdownTableBodyNone">gauge  </td><td class="markdownTableBodyNone">Requests currently inside the router  </td></tr>
+<tr class="markdownTableRowOdd">
+<td class="markdownTableBodyNone"><span class="tt">mantisbase_pool_checkout_wait_seconds</span>  </td><td class="markdownTableBodyNone">counter  </td><td class="markdownTableBodyNone">Time spent leasing a pooled database connection  </td></tr>
+<tr class="markdownTableRowEven">
+<td class="markdownTableBodyNone"><span class="tt">mantisbase_pool_checkouts</span>  </td><td class="markdownTableBodyNone">counter  </td><td class="markdownTableBodyNone">Pool leases taken through <span class="tt">Database::session()</span>  </td></tr>
+<tr class="markdownTableRowOdd">
+<td class="markdownTableBodyNone"><span class="tt">mantisbase_pool_size</span>  </td><td class="markdownTableBodyNone">gauge  </td><td class="markdownTableBodyNone">Configured pool size  </td></tr>
+<tr class="markdownTableRowEven">
+<td class="markdownTableBodyNone"><span class="tt">mantisbase_change_log_rows</span>  </td><td class="markdownTableBodyNone">gauge  </td><td class="markdownTableBodyNone">Rows in <span class="tt">mb_change_log</span>, sampled by the realtime worker  </td></tr>
+<tr class="markdownTableRowOdd">
+<td class="markdownTableBodyNone"><span class="tt">mantisbase_bcrypt_seconds</span>  </td><td class="markdownTableBodyNone">counter  </td><td class="markdownTableBodyNone">Time spent in bcrypt hash or verify  </td></tr>
+<tr class="markdownTableRowEven">
+<td class="markdownTableBodyNone"><span class="tt">mantisbase_access_rule_seconds</span>  </td><td class="markdownTableBodyNone">counter  </td><td class="markdownTableBodyNone">Time spent evaluating access rules  </td></tr>
+<tr class="markdownTableRowOdd">
+<td class="markdownTableBodyNone"><span class="tt">mantisbase_database_info</span>  </td><td class="markdownTableBodyNone">gauge  </td><td class="markdownTableBodyNone"><span class="tt">1</span>, labeled with the active database <span class="tt">type</span>  </td></tr>
+</table>
+<div class="fragment"><div class="line">MB_METRICS=1 mantisbase serve</div>
+<div class="line">curl -s http://127.0.0.1:7070/api/v1/metrics</div>
+</div><!-- fragment --><h3 class="doxsection"><a class="anchor" id="autotoc_md47"></a>
+Backups</h3>
+<p>Requires <b>admin authentication</b>. A caller who is not signed in receives <b>401</b>. A signed-in user who is not an admin receives <b>403</b>.</p>
+<table class="markdownTable">
+<tr class="markdownTableHead">
+<th class="markdownTableHeadNone">Method  </th><th class="markdownTableHeadNone">Endpoint  </th><th class="markdownTableHeadNone">Description  </th></tr>
+<tr class="markdownTableRowOdd">
+<td class="markdownTableBodyNone">POST  </td><td class="markdownTableBodyNone"><span class="tt">/api/v1/sys/backups</span>  </td><td class="markdownTableBodyNone">Create a consistent snapshot archive  </td></tr>
+<tr class="markdownTableRowEven">
+<td class="markdownTableBodyNone">GET  </td><td class="markdownTableBodyNone"><span class="tt">/api/v1/sys/backups</span>  </td><td class="markdownTableBodyNone">List backup jobs started by this process  </td></tr>
+<tr class="markdownTableRowOdd">
+<td class="markdownTableBodyNone">GET  </td><td class="markdownTableBodyNone"><span class="tt">/api/v1/sys/backups/:id</span>  </td><td class="markdownTableBodyNone">Fetch one backup job  </td></tr>
+</table>
+<p>POST copies the SQLite database with the online backup API (a consistent snapshot, not a raw copy of the WAL), then stores that database and the <span class="tt">files/</span> tree in a zip archive under <span class="tt">&lt;dataDir&gt;/backups/&lt;id&gt;.zip</span>.</p>
+<div class="fragment"><div class="line">{</div>
+<div class="line">  &quot;include_files&quot;: true,</div>
+<div class="line">  &quot;include_logs&quot;: false,</div>
+<div class="line">  &quot;background&quot;: false</div>
+<div class="line">}</div>
+</div><!-- fragment --><table class="markdownTable">
+<tr class="markdownTableHead">
+<th class="markdownTableHeadNone">Field  </th><th class="markdownTableHeadNone">Type  </th><th class="markdownTableHeadNone">Default  </th><th class="markdownTableHeadNone">Description  </th></tr>
+<tr class="markdownTableRowOdd">
+<td class="markdownTableBodyNone"><span class="tt">include_files</span>  </td><td class="markdownTableBodyNone">boolean  </td><td class="markdownTableBodyNone"><span class="tt">true</span>  </td><td class="markdownTableBodyNone">Store uploaded files under <span class="tt">files/</span>  </td></tr>
+<tr class="markdownTableRowEven">
+<td class="markdownTableBodyNone"><span class="tt">include_logs</span>  </td><td class="markdownTableBodyNone">boolean  </td><td class="markdownTableBodyNone"><span class="tt">false</span>  </td><td class="markdownTableBodyNone">Include <span class="tt">mantis_logs.db</span>  </td></tr>
+<tr class="markdownTableRowOdd">
+<td class="markdownTableBodyNone"><span class="tt">background</span>  </td><td class="markdownTableBodyNone">boolean  </td><td class="markdownTableBodyNone"><span class="tt">false</span>  </td><td class="markdownTableBodyNone">Run on a background thread and return immediately  </td></tr>
+</table>
+<p>Archives whose estimated size is above 64 MiB are always started in the background, so the request thread is not held for a large file tree. Set <span class="tt">MB_BACKUP_SYNC_LIMIT_BYTES</span> to change that threshold. Passing <span class="tt">"background": false</span> when the estimate is over the limit returns <b>413</b>. A second backup while one is running returns <b>409</b>.</p>
+<p>A finished job returns <b>201</b>. A background job returns <b>202</b> with <span class="tt">"state": "running"</span>. Poll <span class="tt">GET /api/v1/sys/backups/:id</span> until <span class="tt">state</span> is <span class="tt">completed</span> or <span class="tt">failed</span>.</p>
+<div class="fragment"><div class="line">curl -X POST http://localhost:7070/api/v1/sys/backups \</div>
+<div class="line">  -H &quot;Authorization: Bearer &lt;admin-token&gt;&quot; \</div>
+<div class="line">  -H &quot;Content-Type: application/json&quot; \</div>
+<div class="line">  -d &#39;{&quot;include_files&quot;: true}&#39;</div>
+</div><!-- fragment --><p>The response <span class="tt">data.path</span> is the archive on the server. Restore is offline: stop the process, extract the zip into an empty data directory, and start again. Remove any leftover <span class="tt">mantis.db-wal</span> and <span class="tt">mantis.db-shm</span> from the previous database so SQLite does not replay them onto the snapshot. See <a href="cmd.md#backup">Command Line Usage</a>.</p>
+<p>Online backup is implemented for SQLite. Other engines return <b>400</b>.</p>
+<h3 class="doxsection"><a class="anchor" id="autotoc_md48"></a>
 Settings</h3>
 <p>Requires <b>admin authentication</b> for all settings endpoints.</p>
 <table class="markdownTable">
@@ -742,23 +813,25 @@ Settings</h3>
 <tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><span class="tt">logRetentionDays</span>  </td><td class="markdownTableBodyNone">integer  </td><td class="markdownTableBodyNone"><span class="tt">5</span>  </td><td class="markdownTableBodyNone">Delete application logs older than this many days (hourly cleanup job)  </td></tr>
 <tr class="markdownTableRowEven">
+<td class="markdownTableBodyNone"><span class="tt">databaseDebugLogs</span>  </td><td class="markdownTableBodyNone">boolean  </td><td class="markdownTableBodyNone"><span class="tt">false</span>  </td><td class="markdownTableBodyNone">When <b>false</b>, <span class="tt">debug</span> and <span class="tt">trace</span> are console-only and are not inserted into <span class="tt">mb_logs</span>. <span class="tt">info</span>, <span class="tt">warn</span>, and <span class="tt">critical</span> are still stored. When <b>true</b>, <span class="tt">debug</span> and <span class="tt">trace</span> are stored as well. Database writes are queued on a background thread either way  </td></tr>
+<tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><span class="tt">disableAdminRegistration</span>  </td><td class="markdownTableBodyNone">boolean  </td><td class="markdownTableBodyNone"><span class="tt">false</span>  </td><td class="markdownTableBodyNone">When <b>true</b>, blocks creating new admin accounts via the API (<span class="tt">POST /api/v1/sys/admins</span>, <span class="tt">POST /api/v1/sys/admins/setup</span>) with <b>503</b>. When false or unset, admin API registration is allowed. Does not affect <span class="tt">mantisbase admins --add</span>.  </td></tr>
-<tr class="markdownTableRowOdd">
+<tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><span class="tt">disableSchemaMutations</span>  </td><td class="markdownTableBodyNone">boolean  </td><td class="markdownTableBodyNone"><span class="tt">false</span>  </td><td class="markdownTableBodyNone">When <b>true</b>, blocks schema mutations via the API (<span class="tt">POST</span>, <span class="tt">PATCH</span>, <span class="tt">DELETE</span> on <span class="tt">/api/v1/schemas/*</span>) with <b>503</b>. <span class="tt">GET</span> remains available. Does not affect <span class="tt">mantisbase schema</span> CLI commands.  </td></tr>
-<tr class="markdownTableRowEven">
+<tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><span class="tt">emailVerificationRequired</span>  </td><td class="markdownTableBodyNone">boolean  </td><td class="markdownTableBodyNone"><span class="tt">false</span>  </td><td class="markdownTableBodyNone">Require email verification on registration  </td></tr>
-<tr class="markdownTableRowOdd">
+<tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><span class="tt">sessionTimeout</span>  </td><td class="markdownTableBodyNone">integer  </td><td class="markdownTableBodyNone"><span class="tt">86400</span>  </td><td class="markdownTableBodyNone">User session timeout in seconds (24 h)  </td></tr>
-<tr class="markdownTableRowEven">
+<tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><span class="tt">adminSessionTimeout</span>  </td><td class="markdownTableBodyNone">integer  </td><td class="markdownTableBodyNone"><span class="tt">3600</span>  </td><td class="markdownTableBodyNone">Admin session timeout in seconds (1 h)  </td></tr>
-<tr class="markdownTableRowOdd">
-<td class="markdownTableBodyNone"><span class="tt">jwtEnableSetIssuer</span>  </td><td class="markdownTableBodyNone">boolean  </td><td class="markdownTableBodyNone"><span class="tt">false</span>  </td><td class="markdownTableBodyNone">Set JWT issuer from <span class="tt">orgName</span>  </td></tr>
 <tr class="markdownTableRowEven">
-<td class="markdownTableBodyNone"><span class="tt">jwtEnableSetAudience</span>  </td><td class="markdownTableBodyNone">boolean  </td><td class="markdownTableBodyNone"><span class="tt">false</span>  </td><td class="markdownTableBodyNone">Set JWT audience from <span class="tt">siteDomain</span>  </td></tr>
+<td class="markdownTableBodyNone"><span class="tt">jwtEnableSetIssuer</span>  </td><td class="markdownTableBodyNone">boolean  </td><td class="markdownTableBodyNone"><span class="tt">false</span>  </td><td class="markdownTableBodyNone">Set JWT issuer from <span class="tt">orgName</span>  </td></tr>
 <tr class="markdownTableRowOdd">
+<td class="markdownTableBodyNone"><span class="tt">jwtEnableSetAudience</span>  </td><td class="markdownTableBodyNone">boolean  </td><td class="markdownTableBodyNone"><span class="tt">false</span>  </td><td class="markdownTableBodyNone">Set JWT audience from <span class="tt">siteDomain</span>  </td></tr>
+<tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><span class="tt">smtp</span>  </td><td class="markdownTableBodyNone">object  </td><td class="markdownTableBodyNone">see below  </td><td class="markdownTableBodyNone">Outbound mail configuration  </td></tr>
 </table>
-<h4 class="doxsection"><a class="anchor" id="autotoc_md47"></a>
+<h4 class="doxsection"><a class="anchor" id="autotoc_md49"></a>
 SMTP</h4>
 <p>SMTP credentials are stored in the <span class="tt">smtp</span> object of application settings. There is no SMTP environment variable. Any of these writes the same record and applies it to the mailer immediately (no restart):</p>
 <ol type="1">
@@ -808,7 +881,7 @@ SMTP</h4>
 <div class="line">    &quot;tls&quot;: true</div>
 <div class="line">  }</div>
 <div class="line">}</div>
-</div><!-- fragment --><h4 class="doxsection"><a class="anchor" id="autotoc_md48"></a>
+</div><!-- fragment --><h4 class="doxsection"><a class="anchor" id="autotoc_md50"></a>
 Test a saved SMTP configuration</h4>
 <p><span class="tt">POST /api/v1/sys/settings/smtp/test</span> sends a message whose subject and body are <span class="tt">Hey, it works!</span> to the address in the body. Admin authentication is required. The call uses the SMTP settings already stored; it does not change them, and <span class="tt">MB_DISABLE_CONFIG_MUTATIONS</span> does not block it.</p>
 <div class="fragment"><div class="line">{ &quot;email&quot;: &quot;you@example.com&quot; }</div>
@@ -836,7 +909,7 @@ Test a saved SMTP configuration</h4>
 <td class="markdownTableBodyNone"><b>502</b>  </td><td class="markdownTableBodyNone">The SMTP server rejected the message or could not be reached  </td></tr>
 </table>
 <p>The GET response also includes <span class="tt">mantisVersion</span> (the running server version).</p>
-<h4 class="doxsection"><a class="anchor" id="autotoc_md49"></a>
+<h4 class="doxsection"><a class="anchor" id="autotoc_md51"></a>
 Cross-Origin Resource Sharing (CORS)</h4>
 <p>MantisBase enables credentialed cross-origin browser access when the request <span class="tt">Origin</span> header matches an entry in the allowlist. Allowed origins are loaded from:</p>
 <ol type="1">
@@ -855,7 +928,7 @@ Cross-Origin Resource Sharing (CORS)</h4>
 </div><!-- fragment --><p>For credentialed requests (<span class="tt">fetch(..., { credentials: "include" })</span>), responses echo the exact matching origin and set <span class="tt">Access-Control-Allow-Credentials: true</span>. Wildcard <span class="tt">Access-Control-Allow-Origin: *</span> is not used.</p>
 <p><span class="tt"><a href="http://localhost:3000">http://localhost:3000</a></span> and <span class="tt"><a href="http://127.0.0.1:3000">http://127.0.0.1:3000</a></span> are different origins; list each host your frontend uses. Preflight <span class="tt">OPTIONS</span> requests are handled automatically for allowed origins.</p>
 <p>See also <a class="el" href="docker_8md.html">Docker configuration</a> for <span class="tt">MB_CORS_ORIGINS</span> in container deployments.</p>
-<h3 class="doxsection"><a class="anchor" id="autotoc_md50"></a>
+<h3 class="doxsection"><a class="anchor" id="autotoc_md52"></a>
 Admin Accounts</h3>
 <p>Admin account CRUD and authentication live under <span class="tt">/api/v1/sys/admins/</span>.</p>
 <table class="markdownTable">
@@ -880,16 +953,17 @@ Admin Accounts</h3>
 <tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone">DELETE  </td><td class="markdownTableBodyNone"><span class="tt">/api/v1/sys/admins/:id</span>  </td><td class="markdownTableBodyNone">Delete admin account  </td></tr>
 </table>
-<h3 class="doxsection"><a class="anchor" id="autotoc_md51"></a>
+<h3 class="doxsection"><a class="anchor" id="autotoc_md53"></a>
 Logs Endpoint</h3>
-<p>The logs endpoint provides access to system logs with filtering and cursor pagination. <b>Requires admin authentication.</b> Results are ordered by log <span class="tt">id</span> (ascending).</p>
+<p>The logs endpoint provides access to system logs with filtering and cursor pagination. <b>Requires admin authentication.</b> Results are ordered by log <span class="tt">id</span> (descending).</p>
+<p><span class="tt">info</span>, <span class="tt">warn</span>, and <span class="tt">critical</span> are written to <span class="tt">mb_logs</span>. <span class="tt">debug</span> and <span class="tt">trace</span> go to the console unless <span class="tt">databaseDebugLogs</span> is <b>true</b> (see Settings). Every database write is queued: the request thread does not wait on <span class="tt">mantis_logs.db</span>. <span class="tt">GET</span> waits for that queue to drain, so a line issued before the call is included. <span class="tt">search</span> is a <span class="tt">LIKE</span> scan over <span class="tt">message</span> and <span class="tt">details</span>; <span class="tt">message</span> is not indexed.</p>
 <table class="markdownTable">
 <tr class="markdownTableHead">
 <th class="markdownTableHeadNone">Method  </th><th class="markdownTableHeadNone">Endpoint  </th><th class="markdownTableHeadNone">Description  </th></tr>
 <tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone">GET  </td><td class="markdownTableBodyNone"><span class="tt">/api/v1/sys/logs</span>  </td><td class="markdownTableBodyNone">Get system logs with filtering and pagination  </td></tr>
 </table>
-<h4 class="doxsection"><a class="anchor" id="autotoc_md52"></a>
+<h4 class="doxsection"><a class="anchor" id="autotoc_md54"></a>
 Query Parameters</h4>
 <table class="markdownTable">
 <tr class="markdownTableHead">
@@ -903,13 +977,13 @@ Query Parameters</h4>
 <tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><span class="tt">min_level</span>  </td><td class="markdownTableBodyNone">string  </td><td class="markdownTableBodyNone">—  </td><td class="markdownTableBodyNone">Filter by minimum log level (includes that level and above)  </td></tr>
 <tr class="markdownTableRowOdd">
-<td class="markdownTableBodyNone"><span class="tt">search</span>  </td><td class="markdownTableBodyNone">string  </td><td class="markdownTableBodyNone">—  </td><td class="markdownTableBodyNone">Search in log messages  </td></tr>
+<td class="markdownTableBodyNone"><span class="tt">search</span>  </td><td class="markdownTableBodyNone">string  </td><td class="markdownTableBodyNone">—  </td><td class="markdownTableBodyNone">Substring match on <span class="tt">message</span> and <span class="tt">details</span> (<span class="tt">LIKE</span>). <span class="tt">message</span> is not indexed  </td></tr>
 <tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><span class="tt">start_date</span>  </td><td class="markdownTableBodyNone">string  </td><td class="markdownTableBodyNone">—  </td><td class="markdownTableBodyNone">Start date filter (ISO 8601 format)  </td></tr>
 <tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><span class="tt">end_date</span>  </td><td class="markdownTableBodyNone">string  </td><td class="markdownTableBodyNone">—  </td><td class="markdownTableBodyNone">End date filter (ISO 8601 format)  </td></tr>
 </table>
-<h4 class="doxsection"><a class="anchor" id="autotoc_md53"></a>
+<h4 class="doxsection"><a class="anchor" id="autotoc_md55"></a>
 Example Requests</h4>
 <div class="fragment"><div class="line"># Get recent logs (default: 50 records)</div>
 <div class="line">curl -H &quot;Authorization: Bearer &lt;admin_token&gt;&quot; \</div>
@@ -938,7 +1012,7 @@ Example Requests</h4>
 <div class="line"># Combined filters</div>
 <div class="line">curl -H &quot;Authorization: Bearer &lt;admin_token&gt;&quot; \</div>
 <div class="line">  &quot;http://localhost:7070/api/v1/sys/logs?min_level=warn&amp;search=error&amp;limit=20&quot;</div>
-</div><!-- fragment --><h4 class="doxsection"><a class="anchor" id="autotoc_md54"></a>
+</div><!-- fragment --><h4 class="doxsection"><a class="anchor" id="autotoc_md56"></a>
 Response Format</h4>
 <div class="fragment"><div class="line">{</div>
 <div class="line">  &quot;data&quot;: {</div>
@@ -960,7 +1034,7 @@ Response Format</h4>
 <div class="line">  }</div>
 <div class="line">}</div>
 </div><!-- fragment --><p>Pass the returned <span class="tt">cursor</span> value as the <span class="tt">after</span> parameter in subsequent requests to page through results. When <span class="tt">has_more</span> is <span class="tt">false</span>, you have reached the last page.</p>
-<h4 class="doxsection"><a class="anchor" id="autotoc_md55"></a>
+<h4 class="doxsection"><a class="anchor" id="autotoc_md57"></a>
 Log Levels</h4>
 <p>Log levels in order of severity (lowest to highest):</p>
 <ol type="1">
@@ -971,7 +1045,7 @@ Log Levels</h4>
 <li><span class="tt">critical</span> - Critical errors</li>
 </ol>
 <p>When using <span class="tt">min_level</span>, all logs at that level and above are included. For example, <span class="tt">min_level=warn</span> includes <span class="tt">warn</span> and <span class="tt">critical</span> logs.</p>
-<h4 class="doxsection"><a class="anchor" id="autotoc_md56"></a>
+<h4 class="doxsection"><a class="anchor" id="autotoc_md58"></a>
 Error Responses</h4>
 <p><b>503 Service Unavailable</b> - Log database not initialized: </p><div class="fragment"><div class="line">{</div>
 <div class="line">  &quot;error&quot;: &quot;Log database not initialized&quot;,</div>
@@ -984,10 +1058,10 @@ Error Responses</h4>
 <div class="line">  &quot;data&quot;: {}</div>
 <div class="line">}</div>
 </div><!-- fragment --><hr  />
-<h2 class="doxsection"><a class="anchor" id="autotoc_md58"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md60"></a>
 Realtime API</h2>
 <p>MantisBase provides <b>realtime database change notifications</b> over <b>Server-Sent Events (SSE)</b> for both SQLite and PostgreSQL backends. Clients subscribe to topics (entity names and optionally specific row IDs) and receive live <span class="tt">insert</span>, <span class="tt">update</span>, and <span class="tt">delete</span> events as they occur.</p>
-<h3 class="doxsection"><a class="anchor" id="autotoc_md59"></a>
+<h3 class="doxsection"><a class="anchor" id="autotoc_md61"></a>
 Endpoints</h3>
 <table class="markdownTable">
 <tr class="markdownTableHead">
@@ -997,12 +1071,12 @@ Endpoints</h3>
 <tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone">POST  </td><td class="markdownTableBodyNone"><span class="tt">/api/v1/realtime</span>  </td><td class="markdownTableBodyNone">Set topics for an existing session. Returns granted topics and a <span class="tt">denied</span> list.  </td></tr>
 </table>
-<h3 class="doxsection"><a class="anchor" id="autotoc_md60"></a>
+<h3 class="doxsection"><a class="anchor" id="autotoc_md62"></a>
 Authentication</h3>
 <p>Realtime connections accept optional credentials via <span class="tt">?token=</span> (overrides header) or <span class="tt">Authorization: Bearer &lt;token&gt;</span>. Invalid or expired tokens at connect time are treated as <b>guest</b>. MbAuth can be upgraded on subscribe (POST or WS <span class="tt">subscribe</span> message) but cannot be downgraded or switched to another user.</p>
 <p>Session IDs use the prefixes <span class="tt">rt_sse_...</span> and <span class="tt">rt_ws_...</span>.</p>
 <p>Connect-only sessions with no subscribed topics are closed after <b>60 seconds</b>. Authenticated sessions expire when the JWT/session is revoked or expires; idle subscribed sessions are closed after <b>10 minutes</b>.</p>
-<h3 class="doxsection"><a class="anchor" id="autotoc_md61"></a>
+<h3 class="doxsection"><a class="anchor" id="autotoc_md63"></a>
 GET /api/v1/realtime — Open SSE connection</h3>
 <p>Establishes a long-lived SSE stream. Topics are optional on connect; use POST to subscribe after receiving <span class="tt">client_id</span>.</p>
 <p><b>Query parameters</b></p>
@@ -1024,7 +1098,7 @@ GET /api/v1/realtime — Open SSE connection</h3>
 <li><b>Connection:</b> keep-alive</li>
 </ul>
 <p>The stream sends events in SSE format. Each event has an <span class="tt">event</span> type and a <span class="tt">data</span> line (JSON).</p>
-<h3 class="doxsection"><a class="anchor" id="autotoc_md62"></a>
+<h3 class="doxsection"><a class="anchor" id="autotoc_md64"></a>
 POST /api/v1/realtime — Subscribe / update session</h3>
 <p>Sets the topic list for an existing SSE session (replaces prior subscriptions). Pass optional auth to upgrade from guest.</p>
 <p><b>Request body (JSON)</b></p>
@@ -1055,7 +1129,7 @@ POST /api/v1/realtime — Subscribe / update session</h3>
 <div class="line">    &quot;client_id&quot;: &quot;rt_sse_1769987962000_0abc1&quot;,</div>
 <div class="line">    &quot;topics&quot;: [&quot;posts&quot;, &quot;comments&quot;]</div>
 <div class="line">  }&#39;</div>
-</div><!-- fragment --><h3 class="doxsection"><a class="anchor" id="autotoc_md63"></a>
+</div><!-- fragment --><h3 class="doxsection"><a class="anchor" id="autotoc_md65"></a>
 SSE event types</h3>
 <table class="markdownTable">
 <tr class="markdownTableHead">
@@ -1069,7 +1143,7 @@ SSE event types</h3>
 <tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><span class="tt">error</span>  </td><td class="markdownTableBodyNone">Session error (e.g. <span class="tt">token_expired</span>). Connection may close afterward.  </td></tr>
 </table>
-<h3 class="doxsection"><a class="anchor" id="autotoc_md64"></a>
+<h3 class="doxsection"><a class="anchor" id="autotoc_md66"></a>
 Event data format</h3>
 <p><b>connected</b></p>
 <div class="fragment"><div class="line">{</div>
@@ -1118,7 +1192,7 @@ Event data format</h3>
 <div class="line">  &quot;timestamp&quot;: 1769988013,</div>
 <div class="line">  &quot;topic&quot;: &quot;test&quot;</div>
 <div class="line">}</div>
-</div><!-- fragment --><h3 class="doxsection"><a class="anchor" id="autotoc_md65"></a>
+</div><!-- fragment --><h3 class="doxsection"><a class="anchor" id="autotoc_md67"></a>
 Access control</h3>
 <p>Realtime endpoints use the same access rules as entity <span class="tt">list</span> and <span class="tt">get</span>:</p>
 <ul>
@@ -1126,7 +1200,7 @@ Access control</h3>
 <li>Subscribing to a specific row (e.g. <span class="tt">posts:&amp;lt;id&amp;gt;</span>) requires <b>get</b> access.</li>
 </ul>
 <p>Invalid or unauthorized topics result in <span class="tt">400</span>, <span class="tt">401</span>, or <span class="tt">403</span> responses depending on whether the request is malformed, unauthenticated, or forbidden by access rules.</p>
-<h3 class="doxsection"><a class="anchor" id="autotoc_md66"></a>
+<h3 class="doxsection"><a class="anchor" id="autotoc_md68"></a>
 Backend support</h3>
 <p>Realtime is supported for:</p>
 <ul>
@@ -1134,13 +1208,13 @@ Backend support</h3>
 <li><b>PostgreSQL</b> — Change detection via <span class="tt">LISTEN</span>/<span class="tt">NOTIFY</span> and triggers.</li>
 </ul>
 <hr  />
-<h2 class="doxsection"><a class="anchor" id="autotoc_md68"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md70"></a>
 WebSocket Realtime API</h2>
 <p>In addition to SSE, MantisBase provides a <b>WebSocket endpoint</b> for realtime notifications. It uses the same topic model as SSE.</p>
-<h3 class="doxsection"><a class="anchor" id="autotoc_md69"></a>
+<h3 class="doxsection"><a class="anchor" id="autotoc_md71"></a>
 Endpoint</h3>
 <div class="fragment"><div class="line">WS /api/v1/realtime/ws</div>
-</div><!-- fragment --><h3 class="doxsection"><a class="anchor" id="autotoc_md70"></a>
+</div><!-- fragment --><h3 class="doxsection"><a class="anchor" id="autotoc_md72"></a>
 Connection</h3>
 <p>Authentication is <b>optional</b> at connect. Supply a JWT or API key (<span class="tt">mb_sk_...</span>) via <span class="tt">?token=</span> (overrides header) or <span class="tt">Authorization: Bearer &lt;token&gt;</span>. Invalid tokens are treated as guest. You receive a <span class="tt">client_id</span> immediately and subscribe afterward.</p>
 <div class="fragment"><div class="line">const ws = new WebSocket(&quot;ws://localhost:7070/api/v1/realtime/ws&quot;);</div>
@@ -1158,7 +1232,7 @@ Connection</h3>
 <div class="line">  const msg = JSON.parse(event.data);</div>
 <div class="line">  console.log(msg);</div>
 <div class="line">};</div>
-</div><!-- fragment --><h3 class="doxsection"><a class="anchor" id="autotoc_md71"></a>
+</div><!-- fragment --><h3 class="doxsection"><a class="anchor" id="autotoc_md73"></a>
 Welcome message</h3>
 <p>On connect, the server sends:</p>
 <div class="fragment"><div class="line">{</div>
@@ -1166,7 +1240,7 @@ Welcome message</h3>
 <div class="line">  &quot;client_id&quot;: &quot;rt_ws_1769987962000_0abc1&quot;,</div>
 <div class="line">  &quot;topics&quot;: []</div>
 <div class="line">}</div>
-</div><!-- fragment --><h3 class="doxsection"><a class="anchor" id="autotoc_md72"></a>
+</div><!-- fragment --><h3 class="doxsection"><a class="anchor" id="autotoc_md74"></a>
 Subscribing</h3>
 <p>Send <span class="tt">{ "type": "subscribe", "topics": [...] }</span>. Optional <span class="tt">token</span> upgrades auth (for browsers that cannot set headers after connect). <span class="tt">{ "type": "auth", "token": "..." }</span> is equivalent to a token-only upgrade.</p>
 <p>Topics follow the same format as SSE — entity name or <span class="tt">entity:row_id</span>. Subscribing <b>replaces</b> the current topic set.</p>
@@ -1177,7 +1251,7 @@ Subscribing</h3>
 <div class="line">  &quot;topics&quot;: [&quot;posts&quot;],</div>
 <div class="line">  &quot;denied&quot;: [{ &quot;topic&quot;: &quot;private_items&quot;, &quot;reason&quot;: &quot;forbidden&quot;, &quot;status&quot;: 403 }]</div>
 <div class="line">}</div>
-</div><!-- fragment --><h3 class="doxsection"><a class="anchor" id="autotoc_md73"></a>
+</div><!-- fragment --><h3 class="doxsection"><a class="anchor" id="autotoc_md75"></a>
 Change events</h3>
 <p>MbDatabase changes are delivered in the same format as SSE <span class="tt">change</span> events:</p>
 <div class="fragment"><div class="line">{</div>
@@ -1190,12 +1264,12 @@ Change events</h3>
 <div class="line">}</div>
 </div><!-- fragment --><p>WebSocket realtime can be disabled by setting the environment variable <span class="tt">MB_DISABLE_REALTIME_WS=1</span> (or <span class="tt">true</span>). SSE can be disabled with <span class="tt">MB_DISABLE_REALTIME_SSE=1</span>.</p>
 <hr  />
-<h2 class="doxsection"><a class="anchor" id="autotoc_md75"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md77"></a>
 Admin Dashboard</h2>
 <p>The MantisBase Admin Dashboard is a comprehensive web-based interface accessible at <span class="tt">/mb</span> (e.g., <span class="tt"><a href="http://localhost:7070/mb">http://localhost:7070/mb</a></span>). It provides a visual alternative to the REST API for managing your backend.</p>
-<h3 class="doxsection"><a class="anchor" id="autotoc_md76"></a>
+<h3 class="doxsection"><a class="anchor" id="autotoc_md78"></a>
 Dashboard Features</h3>
-<h4 class="doxsection"><a class="anchor" id="autotoc_md77"></a>
+<h4 class="doxsection"><a class="anchor" id="autotoc_md79"></a>
 MbEntity Management</h4>
 <ul>
 <li><b>Browse Entities</b> - View all entities (tables) in your database</li>
@@ -1204,7 +1278,7 @@ MbEntity Management</h4>
 <li><b>Edit Records</b> - Update existing records inline</li>
 <li><b>Delete Records</b> - Remove records with confirmation</li>
 </ul>
-<h4 class="doxsection"><a class="anchor" id="autotoc_md78"></a>
+<h4 class="doxsection"><a class="anchor" id="autotoc_md80"></a>
 Schema Management</h4>
 <ul>
 <li><b>Schema Builder</b> - Create and configure entity schemas visually</li>
@@ -1213,7 +1287,7 @@ Schema Management</h4>
 <li><b>Foreign Key Setup</b> - Configure relationships between entities</li>
 <li><b>View MbEntity Support</b> - Create and manage SQL view entities</li>
 </ul>
-<h4 class="doxsection"><a class="anchor" id="autotoc_md79"></a>
+<h4 class="doxsection"><a class="anchor" id="autotoc_md81"></a>
 Data Exploration</h4>
 <ul>
 <li><b>Search &amp; Filter</b> - Quickly find records with built-in search</li>
@@ -1221,21 +1295,21 @@ Data Exploration</h4>
 <li><b>Sorting</b> - Sort records by any column</li>
 <li><b>Real-time Updates</b> - See changes reflected immediately</li>
 </ul>
-<h4 class="doxsection"><a class="anchor" id="autotoc_md80"></a>
+<h4 class="doxsection"><a class="anchor" id="autotoc_md82"></a>
 User Management</h4>
 <ul>
 <li><b>Authentication Entities</b> - Manage auth-type entities</li>
 <li><b>User Accounts</b> - View and manage user accounts</li>
 <li><b>Admin Accounts</b> - Manage admin users</li>
 </ul>
-<h4 class="doxsection"><a class="anchor" id="autotoc_md81"></a>
+<h4 class="doxsection"><a class="anchor" id="autotoc_md83"></a>
 System Management</h4>
 <ul>
 <li><b>Logs Viewer</b> - Access system logs directly from the dashboard</li>
 <li><b>Health Status</b> - Monitor system health</li>
 <li><b>Configuration</b> - View and manage system settings, including SMTP credentials at <span class="tt">/mb/settings</span></li>
 </ul>
-<h3 class="doxsection"><a class="anchor" id="autotoc_md82"></a>
+<h3 class="doxsection"><a class="anchor" id="autotoc_md84"></a>
 Accessing the Dashboard</h3>
 <ol type="1">
 <li><b>Create an Admin Account</b> (if not already created): <div class="fragment"><div class="line">./mantisbase admins --add admin@example.com your_password</div>
@@ -1244,7 +1318,7 @@ Accessing the Dashboard</h3>
 </div><!-- fragment --></li>
 <li><b>Login</b> with your admin credentials</li>
 </ol>
-<h3 class="doxsection"><a class="anchor" id="autotoc_md83"></a>
+<h3 class="doxsection"><a class="anchor" id="autotoc_md85"></a>
 Dashboard Requirements</h3>
 <ul>
 <li><b>Admin Authentication Required</b> - Only users authenticated as admins can access the dashboard</li>

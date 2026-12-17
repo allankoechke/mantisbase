@@ -29,7 +29,7 @@
  <tr id="projectrow">
   <td id="projectlogo"><img alt="Logo" src="mantisbase.png"/></td>
   <td id="projectalign">
-   <div id="projectname">MantisBase<span id="projectnumber">&#160;v0.4.9</span>
+   <div id="projectname">MantisBase<span id="projectnumber">&#160;v0.4.10</span>
    </div>
   </td>
  </tr>
@@ -142,7 +142,7 @@ $(function(){initNavTree('docs_python.html','',''); });
 <div class="line">    app.entity(<span class="stringliteral">&quot;nope&quot;</span>)</div>
 <div class="line"><span class="keywordflow">except</span> mantisbase.MantisError <span class="keyword">as</span> exc:</div>
 <div class="line">    print(exc.code, exc)</div>
-</div><!-- fragment --><h2 class="doxsection"><a class="anchor" id="autotoc_md248"></a>
+</div><!-- fragment --><h2 class="doxsection"><a class="anchor" id="autotoc_md253"></a>
 App</h2>
 <div class="fragment"><div class="line">app = mantisbase.App(</div>
 <div class="line">    port=8080,</div>
@@ -208,7 +208,7 @@ App</h2>
 </table>
 <p><span class="tt">mantisbase.version()</span> returns the same version string.</p>
 <p>Schema JSON matches the REST schema body. See the <a class="el" href="api_8md.html">API Reference</a> for field types, rules, and indexes.</p>
-<h2 class="doxsection"><a class="anchor" id="autotoc_md249"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md254"></a>
 Router</h2>
 <p>Paths use <span class="tt">{param}</span> placeholders. Pass a handler, or omit it and use the method as a decorator. <span class="tt">middlewares</span> is a callable, a <span class="tt">Middleware</span>, or a list of either.</p>
 <p>A handler may take <span class="tt">(req, res)</span>, <span class="tt">(req)</span>, or no arguments. A return value other than <span class="tt">None</span> is sent as JSON with status 200. Call <span class="tt">res.json(status, data)</span> when the status is not 200, or when the handler writes the response itself; that return should stay <span class="tt">None</span>.</p>
@@ -243,7 +243,7 @@ Router</h2>
 <div class="line"> </div>
 <div class="line">app.router.redirect(<span class="stringliteral">&quot;/old&quot;</span>, <span class="stringliteral">&quot;/notes/1&quot;</span>, status=301, methods=[<span class="stringliteral">&quot;GET&quot;</span>, <span class="stringliteral">&quot;POST&quot;</span>])</div>
 </div><!-- fragment --><p><span class="tt">req</span> and <span class="tt">res</span> are only valid for the duration of the handler or middleware that received them.</p>
-<h3 class="doxsection"><a class="anchor" id="autotoc_md250"></a>
+<h3 class="doxsection"><a class="anchor" id="autotoc_md255"></a>
 middlewares</h3>
 <p><span class="tt">mantisbase.middlewares</span> builds the C++ middleware used by the HTTP API:</p>
 <table class="markdownTable">
@@ -279,7 +279,7 @@ middlewares</h3>
 <td class="markdownTableBodyNone"><span class="tt">rate_limit(max_requests, window_seconds, by_user=False)</span>  </td><td class="markdownTableBodyNone">429 when the window is exhausted. <span class="tt">by_user=True</span> keys on the authenticated id and falls back to the client IP.  </td></tr>
 </table>
 <p>Calling a <span class="tt">Middleware</span> as <span class="tt">mw(req, res)</span> returns <span class="tt">True</span> when the chain should continue.</p>
-<h2 class="doxsection"><a class="anchor" id="autotoc_md251"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md256"></a>
 Request</h2>
 <table class="markdownTable">
 <tr class="markdownTableHead">
@@ -325,7 +325,7 @@ Request</h2>
 <div class="line">    req.parse_form(entity)</div>
 <div class="line">    req.write_files(entity.name)</div>
 <div class="line">    res.json(200, req.file_metadata())</div>
-</div><!-- fragment --><h2 class="doxsection"><a class="anchor" id="autotoc_md252"></a>
+</div><!-- fragment --><h2 class="doxsection"><a class="anchor" id="autotoc_md257"></a>
 Response</h2>
 <table class="markdownTable">
 <tr class="markdownTableHead">
@@ -353,7 +353,7 @@ Response</h2>
 <tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><span class="tt">location</span>  </td><td class="markdownTableBodyNone"><span class="tt">Location</span> header.  </td></tr>
 </table>
-<h2 class="doxsection"><a class="anchor" id="autotoc_md253"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md258"></a>
 Database</h2>
 <p><span class="tt">app.db.query(sql, *params)</span> returns a list of dicts. Each item in <span class="tt">params</span> is a dict of named parameters (<span class="tt">:name</span> in the SQL). Values are <span class="tt">None</span>, <span class="tt">bool</span>, <span class="tt">int</span>, <span class="tt">float</span>, or <span class="tt">str</span>. The GIL is released while the query runs. <span class="tt">Transaction.query</span> takes the same arguments and uses the leased session.</p>
 <div class="fragment"><div class="line">rows = app.db.query(</div>
@@ -366,7 +366,7 @@ Database</h2>
 <div class="line">    tx.query(<span class="stringliteral">&quot;UPDATE notes SET title = :title WHERE id = :id&quot;</span>,</div>
 <div class="line">             {<span class="stringliteral">&quot;title&quot;</span>: <span class="stringliteral">&quot;Renamed&quot;</span>, <span class="stringliteral">&quot;id&quot;</span>: note_id})</div>
 </div><!-- fragment --><p><span class="tt">commit()</span> and <span class="tt">rollback()</span> end the transaction early.</p>
-<h2 class="doxsection"><a class="anchor" id="autotoc_md254"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md259"></a>
 Entity</h2>
 <p><span class="tt">app.entity(name)</span> is the table. CRUD checks the schema and talks to the database directly. It does not re-run HTTP access rules. Call these from a route when the route's own middleware has already decided who is allowed in.</p>
 <table class="markdownTable">
@@ -416,7 +416,7 @@ Entity</h2>
 <div class="line">    <span class="stringliteral">&quot;pagination&quot;</span>: {<span class="stringliteral">&quot;limit&quot;</span>: 20, <span class="stringliteral">&quot;after&quot;</span>: last_id},</div>
 <div class="line">    <span class="stringliteral">&quot;filter&quot;</span>: {<span class="stringliteral">&quot;title&quot;</span>: <span class="stringliteral">&quot;Hello&quot;</span>},</div>
 <div class="line">})</div>
-</div><!-- fragment --><h2 class="doxsection"><a class="anchor" id="autotoc_md255"></a>
+</div><!-- fragment --><h2 class="doxsection"><a class="anchor" id="autotoc_md260"></a>
 Auth</h2>
 <p><span class="tt">app.auth</span> issues JWTs and owns API keys and OAuth.</p>
 <table class="markdownTable">
@@ -453,7 +453,7 @@ Auth</h2>
 <div class="line">checked = app.auth.verify_token(token)</div>
 <div class="line">user_id = checked[<span class="stringliteral">&quot;claims&quot;</span>][<span class="stringliteral">&quot;id&quot;</span>]</div>
 </div><!-- fragment --><p>OTP, verification, and reset calls require SMTP. See <a class="el" href="auth_8md.html">Authentication</a> for the HTTP equivalents.</p>
-<h3 class="doxsection"><a class="anchor" id="autotoc_md256"></a>
+<h3 class="doxsection"><a class="anchor" id="autotoc_md261"></a>
 API keys</h3>
 <p><span class="tt">app.auth.api_keys</span> stores hashed keys. <span class="tt">create</span> and <span class="tt">create_admin</span> return the raw <span class="tt">key</span> once.</p>
 <table class="markdownTable">
@@ -475,7 +475,7 @@ API keys</h3>
 <td class="markdownTableBodyNone"><span class="tt">revoke_admin(key_id)</span>  </td><td class="markdownTableBodyNone">Revoke an admin key.  </td></tr>
 </table>
 <p><span class="tt">permissions</span> is a list. <span class="tt">expires_at</span> is a timestamp string, or <span class="tt">""</span> for no expiry.</p>
-<h3 class="doxsection"><a class="anchor" id="autotoc_md257"></a>
+<h3 class="doxsection"><a class="anchor" id="autotoc_md262"></a>
 OAuth</h3>
 <p><span class="tt">app.auth.oauth</span> configures providers and completes login. Client secrets stay in the database. The encryption key is not exposed.</p>
 <table class="markdownTable">
@@ -498,7 +498,7 @@ OAuth</h3>
 <tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><span class="tt">linked_accounts(entity, user_id)</span>  </td><td class="markdownTableBodyNone">Linked identities.  </td></tr>
 </table>
-<h2 class="doxsection"><a class="anchor" id="autotoc_md258"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md263"></a>
 Files</h2>
 <p><span class="tt">app.files</span> reads and writes entity upload directories under the data directory. Paths are checked for traversal.</p>
 <table class="markdownTable">
@@ -521,7 +521,7 @@ Files</h2>
 <tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><span class="tt">is_canonical(path)</span>  </td><td class="markdownTableBodyNone">Whether <span class="tt">canonical_path</span> would succeed.  </td></tr>
 </table>
-<h2 class="doxsection"><a class="anchor" id="autotoc_md259"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md264"></a>
 Settings</h2>
 <p><span class="tt">app.settings</span> is the same record as the admin Settings page and <span class="tt">PATCH /api/v1/sys/settings/config</span>.</p>
 <table class="markdownTable">
@@ -545,11 +545,11 @@ Settings</h2>
 <div class="line">    <span class="stringliteral">&quot;tls&quot;</span>: <span class="keyword">True</span>,</div>
 <div class="line">})</div>
 </div><!-- fragment --><p><span class="tt">MB_DISABLE_CONFIG_MUTATIONS</span> blocks the dashboard and the PATCH route. <span class="tt">settings.set</span> still writes, because it runs inside the process.</p>
-<h2 class="doxsection"><a class="anchor" id="autotoc_md260"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md265"></a>
 Logs</h2>
-<p><span class="tt">app.logs.trace</span>, <span class="tt">debug</span>, <span class="tt">info</span>, <span class="tt">warn</span>, <span class="tt">critical</span>, and <span class="tt">error</span> take <span class="tt">(origin, message, details="", data=None)</span>. <span class="tt">error</span> is <span class="tt">critical</span>. <span class="tt">data</span> is a JSON value stored with the log row.</p>
+<p><span class="tt">app.logs.trace</span>, <span class="tt">debug</span>, <span class="tt">info</span>, <span class="tt">warn</span>, <span class="tt">critical</span>, and <span class="tt">error</span> take <span class="tt">(origin, message, details="", data=None)</span>. <span class="tt">error</span> is <span class="tt">critical</span>. <span class="tt">info</span>, <span class="tt">warn</span>, and <span class="tt">critical</span> are queued into <span class="tt">mb_logs</span>. <span class="tt">debug</span> and <span class="tt">trace</span> stay on the console unless settings <span class="tt">databaseDebugLogs</span> is true. <span class="tt">data</span> is stored on the row when the line is persisted.</p>
 <div class="fragment"><div class="line">app.logs.info(<span class="stringliteral">&quot;Notes&quot;</span>, <span class="stringliteral">&quot;Created&quot;</span>, details=note[<span class="stringliteral">&quot;id&quot;</span>], data={<span class="stringliteral">&quot;title&quot;</span>: note[<span class="stringliteral">&quot;title&quot;</span>]})</div>
-</div><!-- fragment --><h2 class="doxsection"><a class="anchor" id="autotoc_md261"></a>
+</div><!-- fragment --><h2 class="doxsection"><a class="anchor" id="autotoc_md266"></a>
 Realtime</h2>
 <p><span class="tt">app.rt.notify_change()</span> wakes the database worker so it drains the change log. <span class="tt">add_hooks(entity)</span> and <span class="tt">drop_hooks(entity)</span> install or remove the database triggers or poll hooks for one table. <span class="tt">broadcast(event)</span> and <span class="tt">app.router.broadcast(event)</span> push an event to current SSE and WebSocket subscribers without waiting for the database worker.</p>
 <p><span class="tt">app.router.sse</span> is the session manager:</p>
@@ -568,7 +568,7 @@ Realtime</h2>
 <td class="markdownTableBodyNone"><span class="tt">ws_connection_count()</span>  </td><td class="markdownTableBodyNone">Active WebSocket connections.  </td></tr>
 </table>
 <p>Clients still connect through <span class="tt">GET /api/v1/realtime</span> and the WebSocket endpoint. See the <a class="el" href="api_8md.html">API Reference</a>.</p>
-<h2 class="doxsection"><a class="anchor" id="autotoc_md262"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md267"></a>
 Mailer</h2>
 <p><span class="tt">app.mailer</span> sends SMTP mail. <span class="tt">configure(smtp)</span> accepts <span class="tt">host</span>, <span class="tt">port</span>, <span class="tt">user</span>, <span class="tt">password</span>, <span class="tt">from</span>, and <span class="tt">tls</span>. <span class="tt">apply_settings(configs)</span> reads the <span class="tt">smtp</span> object out of a full settings dict. <span class="tt">is_configured</span> reports whether a host is set. <span class="tt">config</span> is that SMTP dict with a non-empty password replaced by <span class="tt">"********"</span>.</p>
 <table class="markdownTable">
@@ -590,7 +590,7 @@ Mailer</h2>
 <td class="markdownTableBodyNone"><span class="tt">clear_rate_limits()</span>  </td><td class="markdownTableBodyNone">Reset the in-memory rate limit.  </td></tr>
 </table>
 <p><span class="tt">send</span> raises <span class="tt">MantisError</span> when SMTP is missing, the address is invalid, the rate limit trips, or delivery fails.</p>
-<h2 class="doxsection"><a class="anchor" id="autotoc_md263"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md268"></a>
 Utils</h2>
 <p><span class="tt">mantisbase.utils</span> mirrors the C++ helpers:</p>
 <table class="markdownTable">
@@ -615,16 +615,16 @@ Utils</h2>
 <tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><span class="tt">str_to_bool(value)</span>  </td><td class="markdownTableBodyNone"><span class="tt">true</span>, <span class="tt">1</span>, <span class="tt">on</span>, <span class="tt">yes</span> and their opposites.  </td></tr>
 </table>
-<h2 class="doxsection"><a class="anchor" id="autotoc_md264"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md269"></a>
 Threading</h2>
 <p>Route handlers run on MantisBase worker threads. The GIL is acquired around each Python handler, middleware, and callback, and released around database and filesystem work. Python handlers therefore serialize on the GIL the same way a Flask threaded server does.</p>
 <p>Do not call <span class="tt">stop()</span> from inside a handler on the server thread that is running that handler. Call it from another thread, or from the thread that called a non-blocking <span class="tt">start()</span>.</p>
-<h2 class="doxsection"><a class="anchor" id="autotoc_md265"></a>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md270"></a>
 Editor hints</h2>
-<p><span class="tt">import mantisbase</span> loads the nanobind extension. The wheel ships that extension only. There is no <span class="tt">mantisbase.pyi</span>.</p>
-<p><span class="tt">help()</span> and <span class="tt">function.__doc__</span> show a one-line class summary plus a signature built from the binding's argument names, for example <span class="tt">start(self, blocking: bool = True) -&gt; None</span>. Prose beyond that signature is attached to <span class="tt">version</span>, <span class="tt">App.quit</span>, <span class="tt">router.redirect</span>, <span class="tt">router.broadcast</span>, <span class="tt">request.parse_form</span>, <span class="tt">mailer.configure</span>, <span class="tt">mailer.apply_settings</span>, <span class="tt">middlewares.get_auth_token</span>, and <span class="tt">middlewares.env_gate</span>.</p>
-<p><span class="tt">App(...)</span> is bound as <span class="tt">**kwargs</span>. Its signature lists no constructor names (<span class="tt">port</span>, <span class="tt">host</span>, <span class="tt">data_dir</span>, and the rest above). <span class="tt">MantisError.code</span> and <span class="tt">MantisError.description</span> exist on the instance after a C++ error is translated. The class itself has no annotations for them, so completion skips them. mypy and Pyright treat the module as an untyped native extension. Parameter descriptions live on this page.</p>
-<h2 class="doxsection"><a class="anchor" id="autotoc_md266"></a>
+<p><span class="tt">import mantisbase</span> loads the nanobind extension. The wheel also ships <span class="tt">mantisbase.pyi</span> next to that extension. mypy and Pyright use the stub, including <span class="tt">App</span>'s constructor arguments and <span class="tt">MantisError.code</span> / <span class="tt">MantisError.description</span>. <span class="tt">mantisbase.utils</span> and <span class="tt">mantisbase.middlewares</span> are typed as attributes of the module.</p>
+<p><span class="tt">help()</span> and <span class="tt">function.__doc__</span> still show the runtime signature nanobind writes, for example <span class="tt">start(self, blocking: bool = True) -&gt; None</span>. Prose beyond that signature is attached to <span class="tt">version</span>, <span class="tt">App.quit</span>, <span class="tt">router.redirect</span>, <span class="tt">router.broadcast</span>, <span class="tt">request.parse_form</span>, <span class="tt">mailer.configure</span>, <span class="tt">mailer.apply_settings</span>, <span class="tt">middlewares.get_auth_token</span>, and <span class="tt">middlewares.env_gate</span>.</p>
+<p><span class="tt">App(...)</span> is bound as <span class="tt">**kwargs</span>, so <span class="tt">help(App)</span> does not list <span class="tt">port</span>, <span class="tt">host</span>, or <span class="tt">data_dir</span>. Those names are in the stub. Unknown keywords are ignored. Parameter descriptions live on this page.</p>
+<h2 class="doxsection"><a class="anchor" id="autotoc_md271"></a>
 Building from source</h2>
 <p>The wheel links the MantisBase shared library. Build and install that library first (<span class="tt">cmake --install</span> is required; a plain build does not install it):</p>
 <div class="fragment"><div class="line">cmake -B build -DMB_BUILD_SHARED_LIB=ON</div>
