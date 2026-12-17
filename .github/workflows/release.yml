@@ -105,7 +105,8 @@ jobs:
             echo "channel=" >> "$GITHUB_OUTPUT"
           fi
 
-      # Group first-parent commits since the previous v* tag. GitHub's
+      # Group first-parent commits since the previous matching baseline tag
+      # (last stable for releases, last pre-release for pre-releases). GitHub's
       # generated notes only list merged pull requests, and these tags are
       # mostly direct commits, so the release body is this changelog.
       - name: Build release notes
