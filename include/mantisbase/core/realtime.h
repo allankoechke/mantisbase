@@ -85,6 +85,13 @@ namespace mb {
         void stopWorker() const;
 
         /**
+         * Re-open the poller connection and start the worker thread again.
+         * No-op if the worker was never created. Used by tests that briefly
+         * release SQLite file handles (e.g. Windows rename of mantis.db).
+         */
+        void restartWorker() const;
+
+        /**
          * Wake the worker to drain change events immediately (push, not poll).
          * Called by the write path after a mutation commits. No-op if the worker
          * is not running. Thread-safe.
@@ -115,6 +122,9 @@ namespace mb {
         void addCallback(const RtCallback &cb);
 
         void stopWorker();
+
+        /** Re-init the DB poller connection and spawn a new worker thread. */
+        void restartWorker();
 
         /** Signal the worker (SQLite) to wake and drain the change log now. */
         void notify();

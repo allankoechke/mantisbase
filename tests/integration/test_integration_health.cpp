@@ -1,6 +1,8 @@
 #include <gtest/gtest.h>
+#include <chrono>
 #include <filesystem>
 #include <system_error>
+#include <thread>
 
 #include "../common/test_fixture.h"
 #include "../common/test_helpers.h"
@@ -38,6 +40,7 @@ TEST_F(IntegrationHealthTest, MissingDatabaseFileReturns503) {
 
     const auto conn_str = mantis().db().connectionStr();
     bool disconnected = false;
+    bool rt_stopped = false;
 
     auto restore = [&]() -> bool {
         std::error_code ec;
@@ -56,25 +59,39 @@ TEST_F(IntegrationHealthTest, MissingDatabaseFileReturns503) {
                 fs::remove(bak_path, ec);
             }
         }
+        bool ok = true;
         if (disconnected) {
-            const bool ok = mantis().db().connect(conn_str);
+            ok = mantis().db().connect(conn_str);
             disconnected = false;
-            return ok;
         }
-        return true;
+        if (rt_stopped) {
+            mantis().rt().restartWorker();
+            rt_stopped = false;
+        }
+        return ok;
     };
 
-    // Windows cannot rename mantis.db while the pool holds it open (unlike
-    // POSIX). Release handles first; readiness still fails because the path is
-    // no longer a regular file (see MbDatabase::readyCheck).
+    // Windows cannot rename mantis.db while any SQLite handle is open. The
+    // pool is one source; the realtime poller also keeps a read-only session
+    // on the same file. Release both before moving the path aside.
+    mantis().rt().stopWorker();
+    rt_stopped = true;
     mantis().db().disconnect();
     disconnected = true;
 
     std::error_code rename_ec;
     fs::remove(bak_path, rename_ec);
-    rename_ec.clear();
-    fs::rename(db_path, bak_path, rename_ec);
-    if (rename_ec) {
+    bool renamed = false;
+    for (int attempt = 0; attempt < 40; ++attempt) {
+        rename_ec.clear();
+        fs::rename(db_path, bak_path, rename_ec);
+        if (!rename_ec) {
+            renamed = true;
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(25));
+    }
+    if (!renamed) {
         EXPECT_TRUE(restore()) << "Failed to restore DB after rename error";
         FAIL() << "Failed to move SQLite DB aside: " << rename_ec.message();
     }
