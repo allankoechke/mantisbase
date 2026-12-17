@@ -207,6 +207,12 @@ void mb::MbRealtimeDB::stopWorker() const {
     }
 }
 
+void mb::MbRealtimeDB::restartWorker() const {
+    if (m_rtDbWorker) {
+        m_rtDbWorker->restartWorker();
+    }
+}
+
 void mb::MbRealtimeDB::notifyChange() const {
     // No-op until the worker is started (e.g. during bootstrap or when the
     // server isn't serving). The worker signals itself; this is the push from
@@ -344,9 +350,13 @@ void mb::MbRtDbWorker::stopWorker() {
     if (th.joinable())
         th.join();
 
-    // Close audit session
-    if (sql_ro && sql_ro->is_connected()) {
-        sql_ro->close();
+    // Close audit session and drop the handle so Windows can rename/delete
+    // mantis.db (sharing violation while any SQLite connection remains open).
+    if (sql_ro) {
+        if (sql_ro->is_connected()) {
+            sql_ro->close();
+        }
+        sql_ro.reset();
     }
 
 #if MB_HAS_POSTGRESQL
@@ -356,6 +366,29 @@ void mb::MbRtDbWorker::stopWorker() {
         psql.reset();
     }
 #endif
+}
+
+void mb::MbRtDbWorker::restartWorker() {
+    stopWorker();
+
+    m_running.store(true);
+    m_notified = false;
+
+    if (m_db_type == "sqlite3") {
+        if (!initSQLite())
+            throw MbException(500, "Worker: SQLite db restart failed!");
+    }
+#if MB_HAS_POSTGRESQL
+    else if (m_db_type == "postgresql") {
+        if (!initPSQL())
+            throw MbException(500, "Worker: PostgreSQL db restart failed!");
+    }
+#endif
+    else {
+        throw MbException(500, std::format("Worker: Database type `{}` is not supported!", m_db_type));
+    }
+
+    th = std::thread(&MbRtDbWorker::run, this);
 }
 
 void mb::MbRtDbWorker::run() {

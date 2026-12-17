@@ -96,15 +96,15 @@ jobs:
         run: |
           choco install mingw ninja --no-progress
 
-      - name: Install llvm-mingw (Windows ARM64)
+      - name: Resolve llvm-mingw release
         if: matrix.lib_platform == 'windows' && matrix.arch == 'aarch64'
+        id: llvm_mingw
         shell: pwsh
         run: |
           # No llvm-mingw package exists on the Chocolatey community feed,
           # so fetch the toolchain directly from upstream GitHub releases.
           # The x86_64-hosted build runs fine under x64 emulation on the
           # ARM64 runner and ships the aarch64-windows target we need.
-          choco install ninja --no-progress
           $headers = @{}
           if ($env:GITHUB_TOKEN) { $headers['Authorization'] = "Bearer $env:GITHUB_TOKEN" }
           $rel = Invoke-RestMethod -Uri 'https://api.github.com/repos/mstorsjo/llvm-mingw/releases/latest' -Headers $headers
@@ -112,18 +112,42 @@ jobs:
           $ver = $tag -replace '^llvm-mingw-', ''
           $zip = "llvm-mingw-$ver-ucrt-x86_64.zip"
           $url = "https://github.com/mstorsjo/llvm-mingw/releases/download/$tag/$zip"
-          Write-Host "Downloading $url"
-          Invoke-WebRequest -Uri $url -OutFile "$env:RUNNER_TEMP\$zip"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "tag=$tag"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "zip=$zip"
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "url=$url"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Cache llvm-mingw
+        if: matrix.lib_platform == 'windows' && matrix.arch == 'aarch64'
+        id: cache_llvm_mingw
+        uses: actions/cache@v4
+        with:
+          path: C:\llvm-mingw
+          # Tag-scoped so a new upstream release fetches a fresh toolchain.
+          key: llvm-mingw-${{ steps.llvm_mingw.outputs.tag }}-ucrt-x86_64
+
+      - name: Install llvm-mingw (Windows ARM64)
+        if: matrix.lib_platform == 'windows' && matrix.arch == 'aarch64'
+        shell: pwsh
+        run: |
+          choco install ninja --no-progress
           $dest = 'C:\llvm-mingw'
-          if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
-          Expand-Archive -Path "$env:RUNNER_TEMP\$zip" -DestinationPath $dest
+          if ("${{ steps.cache_llvm_mingw.outputs.cache-hit }}" -ne 'true') {
+            $zip = "${{ steps.llvm_mingw.outputs.zip }}"
+            $url = "${{ steps.llvm_mingw.outputs.url }}"
+            Write-Host "Downloading $url"
+            Invoke-WebRequest -Uri $url -OutFile "$env:RUNNER_TEMP\$zip"
+            if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
+            Expand-Archive -Path "$env:RUNNER_TEMP\$zip" -DestinationPath $dest
+          } else {
+            Write-Host "Using cached llvm-mingw at $dest"
+          }
           # The archive has a single top-level directory; expose its bin/.
           $binDir = Get-ChildItem -Path $dest -Directory | Select-Object -First 1
           $bin = Join-Path $binDir.FullName 'bin'
           if (-not (Test-Path (Join-Path $bin 'aarch64-w64-mingw32-clang++.exe'))) { throw "llvm-mingw toolchain not found under $bin" }
           Add-Content -Path $env:GITHUB_PATH -Value $bin
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Add MinGW to PATH
         if: matrix.lib_platform == 'windows' && matrix.arch == 'x86_64'
@@ -148,6 +172,24 @@ jobs:
             Get-ChildItem "C:\ProgramData\mingw64" -Recurse -Filter "mingw32-make.exe" | Select-Object -First 1 FullName
           }
 
+      # Compiler cache: ccache on Unix, sccache on Windows (more reliable with MinGW).
+      # Bump the key suffix (…-v1 → …-v2) to bust a poisoned cache.
+      - name: Setup compiler cache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ${{ matrix.platform }}-${{ matrix.c_compiler }}-${{ matrix.build_type }}-v1
+          variant: ${{ matrix.lib_platform == 'windows' && 'sccache' || 'ccache' }}
+          max-size: 2G
+
+      - name: Export compiler launcher
+        shell: bash
+        run: |
+          if [ "${{ matrix.lib_platform }}" = "windows" ]; then
+            echo "COMPILER_LAUNCHER=sccache" >> "$GITHUB_ENV"
+          else
+            echo "COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"
+          fi
+
       - name: Set reusable strings
         id: strings
         shell: bash
@@ -164,6 +206,8 @@ jobs:
             -G Ninja `
             -DCMAKE_CXX_COMPILER="$mingwBin\g++.exe" `
             -DCMAKE_C_COMPILER="$mingwBin\gcc.exe" `
+            -DCMAKE_C_COMPILER_LAUNCHER="$env:COMPILER_LAUNCHER" `
+            -DCMAKE_CXX_COMPILER_LAUNCHER="$env:COMPILER_LAUNCHER" `
             -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} `
             -DMB_BUILD_TESTS=true `
             -DMB_BUILD_DOCS=OFF `
@@ -192,6 +236,8 @@ jobs:
             -G Ninja `
             -DCMAKE_CXX_COMPILER="$cxxPath" `
             -DCMAKE_C_COMPILER="$ccPath" `
+            -DCMAKE_C_COMPILER_LAUNCHER="$env:COMPILER_LAUNCHER" `
+            -DCMAKE_CXX_COMPILER_LAUNCHER="$env:COMPILER_LAUNCHER" `
             -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} `
             -DMB_BUILD_TESTS=true `
             -DMB_BUILD_DOCS=OFF `
@@ -204,6 +250,8 @@ jobs:
         run: |
           cmake -B ${{ steps.strings.outputs.build-output-dir }} \
             -G Ninja \
+            -DCMAKE_C_COMPILER_LAUNCHER=${COMPILER_LAUNCHER} \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=${COMPILER_LAUNCHER} \
             -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
             -DMB_BUILD_TESTS=ON \
             -DMB_BUILD_DOCS=OFF \
@@ -218,13 +266,14 @@ jobs:
             -G Ninja \
             -DCMAKE_C_COMPILER=${{ matrix.c_compiler }} \
             -DCMAKE_CXX_COMPILER=${{ matrix.cpp_compiler }} \
+            -DCMAKE_C_COMPILER_LAUNCHER=${COMPILER_LAUNCHER} \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=${COMPILER_LAUNCHER} \
             -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
             -DMB_BUILD_TESTS=ON \
             -DMB_BUILD_DOCS=OFF \
             -DMB_BUILD_SHARED_LIB=ON \
             -DMB_BUILD_BINDINGS=ON \
             -S ${{ github.workspace }}
-
       - name: Build
         run: cmake --build ${{ steps.strings.outputs.build-output-dir }} --config Release
 
@@ -498,10 +547,20 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libpq-dev uuid-dev ninja-build
 
+      # Separate key from the main linux-x86_64 job (different CMake flags / objects).
+      # Bump …-v1 → …-v2 to bust a poisoned cache.
+      - name: Setup compiler cache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: linux-x86_64-gcc-Release-scripting-v1
+          max-size: 2G
+
       - name: Configure CMake
         run: |
           cmake -B build-scripting \
             -G Ninja \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             -DCMAKE_BUILD_TYPE=Release \
             -DMB_BUILD_TESTS=ON \
             -DMB_SCRIPTING_ENABLED=ON \
