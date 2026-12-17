@@ -14,6 +14,8 @@ protected:
         client = std::make_unique<TestHttp::Client>("127.0.0.1", getPort());
         adminToken = TestHelpers::createTestAdminToken(*client, mantis());
         ASSERT_FALSE(adminToken.empty());
+        // Shared server DB: earlier suites (WS/SSE) may leave schemas on Windows.
+        TestHelpers::purgeUserSchemas(*client, adminToken);
     }
 
     void TearDown() override {
@@ -121,7 +123,16 @@ TEST_F(IntegrationSchemaTest, ListSchemas) {
     auto response = nlohmann::json::parse(res->body);
     EXPECT_TRUE(response.contains("data"));
     EXPECT_TRUE(response["data"].is_array());
-    EXPECT_EQ(response["data"].size(), 0);
+
+    // Only user schemas are stored in mb_tables; after SetUp purge the list is empty.
+    size_t user_count = 0;
+    for (const auto &row : response["data"]) {
+        if (!row.contains("schema") || !row["schema"].is_object()) continue;
+        if (!row["schema"].value("system", false)) {
+            ++user_count;
+        }
+    }
+    EXPECT_EQ(user_count, 0u) << res->body;
 }
 
 TEST_F(IntegrationSchemaTest, RejectsForeignKeyToMissingEntity) {
@@ -401,6 +412,7 @@ protected:
         client = std::make_unique<TestHttp::Client>("127.0.0.1", getPort());
         adminToken = TestHelpers::createTestAdminToken(*client, mantis());
         ASSERT_FALSE(adminToken.empty());
+        TestHelpers::purgeUserSchemas(*client, adminToken);
 
         dumpPath = std::filesystem::temp_directory_path() / "mantisbase_test_migrate_dump.json";
     }
@@ -446,7 +458,8 @@ TEST_F(IntegrationMigrateTest, DumpAndRestoreRoundTrip) {
     ASSERT_TRUE(res_b != nullptr);
     EXPECT_EQ(res_b->status, 201);
 
-    // Dump schemas via MbEntitySchema::listTables and write to file
+    // Dump only the entities under test — restoring every user schema would
+    // collide with leftovers from other shared-fixture suites.
     auto list_res = client->Get("/api/v1/schemas", headers);
     ASSERT_TRUE(list_res != nullptr);
     EXPECT_EQ(list_res->status, 200);
@@ -454,7 +467,10 @@ TEST_F(IntegrationMigrateTest, DumpAndRestoreRoundTrip) {
     auto list_body = nlohmann::json::parse(list_res->body);
     nlohmann::json dump = nlohmann::json::array();
     for (const auto &row : list_body["data"]) {
-        if (!row["schema"].value("system", false)) {
+        if (!row.contains("schema") || !row["schema"].is_object()) continue;
+        if (row["schema"].value("system", false)) continue;
+        const auto name = row["schema"].value("name", "");
+        if (name == "migrate_test_a" || name == "migrate_test_b") {
             dump.push_back({{"schema", row["schema"]}});
         }
     }
@@ -473,7 +489,7 @@ TEST_F(IntegrationMigrateTest, DumpAndRestoreRoundTrip) {
     in.close();
 
     ASSERT_TRUE(dumped.is_array());
-    EXPECT_GE(dumped.size(), 2);
+    EXPECT_EQ(dumped.size(), 2u);
 
     bool found_a = false, found_b = false;
     for (const auto &entry : dumped) {
@@ -484,15 +500,17 @@ TEST_F(IntegrationMigrateTest, DumpAndRestoreRoundTrip) {
     EXPECT_TRUE(found_a);
     EXPECT_TRUE(found_b);
 
-    // Drop both entities
-    client->Delete("/api/v1/schemas/migrate_test_a", headers);
-    client->Delete("/api/v1/schemas/migrate_test_b", headers);
+    // Drop both entities (retry until registry + physical table are gone)
+    TestHelpers::cleanupTestEntity(*client, "migrate_test_a", adminToken);
+    TestHelpers::cleanupTestEntity(*client, "migrate_test_b", adminToken);
 
     // Verify they're gone
     auto get_a = client->Get("/api/v1/schemas/migrate_test_a", headers);
     EXPECT_EQ(get_a->status, 404);
     auto get_b = client->Get("/api/v1/schemas/migrate_test_b", headers);
     EXPECT_EQ(get_b->status, 404);
+    EXPECT_FALSE(mb::MbEntitySchema::tableExists(mantis(), "migrate_test_a"));
+    EXPECT_FALSE(mb::MbEntitySchema::tableExists(mantis(), "migrate_test_b"));
 
     // Restore from dump using MbEntitySchema::fromSchema + createTable
     for (const auto &entry : dumped) {

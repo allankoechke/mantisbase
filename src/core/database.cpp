@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <chrono>
 #include <regex>
+#include <system_error>
 
 #if MB_HAS_POSTGRESQL
 #include <soci/postgresql/soci-postgresql.h>
@@ -517,10 +518,6 @@ namespace mb {
     }
 
     std::optional<std::string> MbDatabase::readyCheck(const std::chrono::milliseconds timeout) const {
-        if (!m_connPool) {
-            return "database";
-        }
-
         try {
             const auto db_type = mbApp.dbType();
             // Round up to whole seconds; SQLite SOCI `timeout=` is in seconds.
@@ -528,10 +525,28 @@ namespace mb {
                 1, static_cast<int>((timeout.count() + 999) / 1000));
 
             if (db_type == "sqlite3") {
+                // Fail fast when the DB path is missing or not a regular file
+                // (e.g. replaced by a directory). Do this before opening so
+                // Windows/Linux both report unavailable without depending on
+                // rename-while-open semantics of the connection pool.
+                const auto db_path = joinPaths(mbApp.dataDir(), "mantis.db");
+                std::error_code ec;
+                if (!fs::is_regular_file(db_path, ec)) {
+                    return "database";
+                }
+
                 // Dedicated short-timeout connection: do not borrow from the
-                // pool (whose connections use a 30s busy timeout).
+                // pool (whose connections use a 30s busy timeout). Pool may be
+                // absent during tests that briefly release SQLite file handles.
+                if (m_connStr.empty()) {
+                    return "database";
+                }
                 soci::session sql(soci::sqlite3, withBusyTimeoutSeconds(m_connStr, timeout_sec));
                 return runSelectOne(sql);
+            }
+
+            if (!m_connPool) {
+                return "database";
             }
 
             const auto sql = session();
