@@ -53,6 +53,7 @@ docker/www/
 bench-results/
 
 docs/
+data/
 
 
 # Rust files
