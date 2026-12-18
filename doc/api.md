@@ -707,6 +707,10 @@ The scrape reads counters kept in the process. It does not open a database sessi
 | `mantisbase_bcrypt_seconds` | counter | Time spent in bcrypt hash or verify |
 | `mantisbase_access_rule_seconds` | counter | Time spent evaluating access rules |
 | `mantisbase_database_info` | gauge | `1`, labeled with the active database `type` |
+| `mantisbase_http_requests_total` | counter | Completed requests, labeled `method`, `status`, and `route` |
+| `mantisbase_http_request_duration_seconds` | histogram | Request duration in seconds, labeled `method` and `route` |
+
+`route` is the registered pattern, such as `/api/v1/entities/:entity_name/:id`, never the raw path. `status` is the HTTP status that was sent. Histogram buckets run from 1 ms to 10 s. The metrics scrape itself is not recorded, so polling does not fill the series.
 
 ```bash
 MB_METRICS=1 mantisbase serve

@@ -141,6 +141,22 @@ namespace mb {
 
             MbRequest ma_req{mbApp(), req};
             MbResponse ma_res{mbApp()};
+            const auto started = std::chrono::steady_clock::now();
+            struct RequestObservation {
+                std::string method;
+                std::string route;
+                const MbResponse *response = nullptr;
+                std::chrono::steady_clock::time_point started;
+                ~RequestObservation() {
+                    if (route == "/api/v1/metrics" || response == nullptr)
+                        return;
+                    const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                        std::chrono::steady_clock::now() - started).count();
+                    metricsObserveHttp(method, route, response->getStatus(),
+                                       ns > 0 ? static_cast<std::uint64_t>(ns) : 0);
+                }
+            } observation{_method, _path, &ma_res, started};
+            (void)observation;
 
             const auto param_names = req->getRoutingParameters();
 

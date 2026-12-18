@@ -5,8 +5,13 @@
 #include "mantisbase/mantisbase.h"
 #include "mantisbase/utils/utils.h"
 
+#include <array>
 #include <atomic>
 #include <format>
+#include <memory>
+#include <mutex>
+#include <shared_mutex>
+#include <unordered_map>
 
 namespace mb {
     namespace {
@@ -16,6 +21,38 @@ namespace mb {
         std::atomic<std::uint64_t> g_bcrypt_ns{0};
         std::atomic<std::uint64_t> g_access_rule_ns{0};
         std::atomic<std::int64_t> g_change_log_rows{0};
+
+        constexpr std::array<double, 12> kDurationBuckets{0.001, 0.005, 0.01, 0.025, 0.05, 0.1,
+                                                          0.25, 0.5, 1, 2.5, 5, 10};
+        constexpr std::array<const char *, 12> kDurationBucketLabels{"0.001", "0.005", "0.01", "0.025", "0.05", "0.1",
+                                                                     "0.25", "0.5", "1", "2.5", "5", "10"};
+
+        struct HttpCounter {
+            std::string method;
+            std::string route;
+            int status = 0;
+            std::atomic<std::uint64_t> count{0};
+        };
+
+        struct HttpHistogram {
+            std::string method;
+            std::string route;
+            std::array<std::atomic<std::uint64_t>, kDurationBuckets.size()> buckets{};
+            std::atomic<std::uint64_t> count{0};
+            std::atomic<std::uint64_t> sum_ns{0};
+        };
+
+        std::shared_mutex g_http_mu;
+        std::unordered_map<std::string, std::shared_ptr<HttpCounter>> g_http_counters;
+        std::unordered_map<std::string, std::shared_ptr<HttpHistogram>> g_http_histograms;
+
+        std::string httpCounterKey(const std::string &method, const std::string &route, const int status) {
+            return method + "\n" + route + "\n" + std::to_string(status);
+        }
+
+        std::string httpHistogramKey(const std::string &method, const std::string &route) {
+            return method + "\n" + route;
+        }
 
         std::string seconds(std::uint64_t ns) {
             return std::format("{:.6f}", static_cast<double>(ns) / 1'000'000'000.0);
@@ -100,6 +137,55 @@ namespace mb {
         g_change_log_rows.store(rows, std::memory_order_relaxed);
     }
 
+    void metricsObserveHttp(const std::string &method, const std::string &route, const int status,
+                            const std::uint64_t duration_ns) {
+        const auto counter_key = httpCounterKey(method, route, status);
+        std::shared_ptr<HttpCounter> counter;
+        {
+            std::shared_lock lock(g_http_mu);
+            if (const auto it = g_http_counters.find(counter_key); it != g_http_counters.end())
+                counter = it->second;
+        }
+        if (!counter) {
+            std::unique_lock lock(g_http_mu);
+            auto &slot = g_http_counters[counter_key];
+            if (!slot) {
+                slot = std::make_shared<HttpCounter>();
+                slot->method = method;
+                slot->route = route;
+                slot->status = status;
+            }
+            counter = slot;
+        }
+        counter->count.fetch_add(1, std::memory_order_relaxed);
+
+        const auto histogram_key = httpHistogramKey(method, route);
+        std::shared_ptr<HttpHistogram> histogram;
+        {
+            std::shared_lock lock(g_http_mu);
+            if (const auto it = g_http_histograms.find(histogram_key); it != g_http_histograms.end())
+                histogram = it->second;
+        }
+        if (!histogram) {
+            std::unique_lock lock(g_http_mu);
+            auto &slot = g_http_histograms[histogram_key];
+            if (!slot) {
+                slot = std::make_shared<HttpHistogram>();
+                slot->method = method;
+                slot->route = route;
+            }
+            histogram = slot;
+        }
+
+        const double elapsed = static_cast<double>(duration_ns) / 1'000'000'000.0;
+        for (size_t i = 0; i < kDurationBuckets.size(); ++i) {
+            if (elapsed <= kDurationBuckets[i])
+                histogram->buckets[i].fetch_add(1, std::memory_order_relaxed);
+        }
+        histogram->count.fetch_add(1, std::memory_order_relaxed);
+        histogram->sum_ns.fetch_add(duration_ns, std::memory_order_relaxed);
+    }
+
     bool metricsEnabled(const MantisBase &app) {
         return app.metricsEnabled() || strToBool(getEnvOrDefault("MB_METRICS", "0"));
     }
@@ -139,6 +225,62 @@ namespace mb {
         writeCounter(out, "mantisbase_access_rule_seconds",
                      "Time spent evaluating access rules.",
                      g_access_rule_ns.load(std::memory_order_relaxed));
+
+        out += "# HELP mantisbase_http_requests_total Completed HTTP requests.\n";
+        out += "# TYPE mantisbase_http_requests_total counter\n";
+        out += "# HELP mantisbase_http_request_duration_seconds HTTP request duration in seconds.\n";
+        out += "# TYPE mantisbase_http_request_duration_seconds histogram\n";
+        {
+            std::shared_lock lock(g_http_mu);
+            for (const auto &[_, counter]: g_http_counters) {
+                out += "mantisbase_http_requests_total{method=\"";
+                out += escapeLabel(counter->method);
+                out += "\",status=\"";
+                out += std::to_string(counter->status);
+                out += "\",route=\"";
+                out += escapeLabel(counter->route);
+                out += "\"} ";
+                out += std::to_string(counter->count.load(std::memory_order_relaxed));
+                out += '\n';
+            }
+            for (const auto &[_, histogram]: g_http_histograms) {
+                const auto method = escapeLabel(histogram->method);
+                const auto route = escapeLabel(histogram->route);
+                const auto count = histogram->count.load(std::memory_order_relaxed);
+                for (size_t i = 0; i < kDurationBuckets.size(); ++i) {
+                    out += "mantisbase_http_request_duration_seconds_bucket{method=\"";
+                    out += method;
+                    out += "\",route=\"";
+                    out += route;
+                    out += "\",le=\"";
+                    out += kDurationBucketLabels[i];
+                    out += "\"} ";
+                    out += std::to_string(histogram->buckets[i].load(std::memory_order_relaxed));
+                    out += '\n';
+                }
+                out += "mantisbase_http_request_duration_seconds_bucket{method=\"";
+                out += method;
+                out += "\",route=\"";
+                out += route;
+                out += "\",le=\"+Inf\"} ";
+                out += std::to_string(count);
+                out += '\n';
+                out += "mantisbase_http_request_duration_seconds_sum{method=\"";
+                out += method;
+                out += "\",route=\"";
+                out += route;
+                out += "\"} ";
+                out += seconds(histogram->sum_ns.load(std::memory_order_relaxed));
+                out += '\n';
+                out += "mantisbase_http_request_duration_seconds_count{method=\"";
+                out += method;
+                out += "\",route=\"";
+                out += route;
+                out += "\"} ";
+                out += std::to_string(count);
+                out += '\n';
+            }
+        }
 
         const auto db_type = app.dbType().empty() ? "unknown" : escapeLabel(app.dbType());
         out += "# HELP mantisbase_database_info Active database backend.\n";
