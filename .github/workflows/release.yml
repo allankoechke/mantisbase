@@ -45,12 +45,12 @@ jobs:
             -DMB_LIB_STAGING_DIR=${{ github.workspace }}/dev-staging \
             -DMB_LINUX_HEADERS_DIR=${{ github.workspace }}/dev-headers/mantisbase_${{ github.ref_name }}_linux-x86_64-headers/include \
             -DMB_WINDOWS_HEADERS_DIR=${{ github.workspace }}/dev-headers/mantisbase_${{ github.ref_name }}_windows-x86_64-headers/include \
-            -DMB_DARWIN_HEADERS_DIR=${{ github.workspace }}/dev-headers/mantisbase_${{ github.ref_name }}_darwin-x86_64-headers/include \
+            -DMB_DARWIN_HEADERS_DIR=${{ github.workspace }}/dev-headers/mantisbase_${{ github.ref_name }}_darwin-aarch64-headers/include \
             -DMB_OUTPUT_DIR=${{ github.workspace }}/dev-package \
             -P cmake/package-dev.cmake
-          # NOTE: the x86_64 header tree is the canonical one per OS (generated
-          # headers can differ per arch). If macos-15-intel is ever dropped
-          # from the matrix, switch the darwin tree to macos-aarch64-headers.
+          # NOTE: linux/windows still use the x86_64 header tree as canonical
+          # (generated headers can differ per arch). Darwin ships Apple Silicon
+          # only, so the aarch64 tree is the Darwin package source.
 
       - name: Create dev zips (one per OS)
         run: |

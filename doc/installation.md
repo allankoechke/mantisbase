@@ -8,7 +8,7 @@ MantisBase is available as:
 
 - ✅ **Precompiled binaries** for **Windows**, **Linux** and **macOS** (64-bit)
     - You can find them in the [Releases section](https://github.com/allankoechke/mantisbase/releases).
-  > _64-bit builds are provided for Linux (x86-64, ARM64), Windows (x86-64, ARM64) and macOS (Intel + Apple Silicon)._
+  > _64-bit builds are provided for Linux (x86-64, ARM64), Windows (x86-64, ARM64) and macOS Apple Silicon. Intel Macs can build from source._
 
 - 💻 **Source code** for embedding into your own C++ application
     - See the [Embedding MantisBase](embedding.md) guide for details.

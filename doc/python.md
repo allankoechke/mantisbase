@@ -6,7 +6,7 @@ Python bindings embed the MantisBase server in a process and expose the same ser
 pip install mantisbase
 ```
 
-Published wheels cover CPython 3.10–3.14 on Linux (x86-64 and aarch64), Windows x86-64, and macOS (arm64 and x86-64). Windows ARM64 wheels start at 3.11. Each wheel vendors `libmantisbase`, so `pip install` is enough to import it. Python 3.9 can build the extension from source and has no published wheel.
+Published wheels cover CPython 3.10–3.14 on Linux (x86-64 and aarch64), Windows x86-64, and macOS Apple Silicon (arm64). Windows ARM64 wheels start at 3.11. Each wheel vendors `libmantisbase`, so `pip install` is enough to import it. Python 3.9 and Intel Macs can build the extension from source and have no published wheel.
 
 The published copy of this page is [docs_python.html](https://allankoechke.github.io/mantisbase/docs_python.html).
 

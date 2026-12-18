@@ -14,7 +14,7 @@ Each GitHub release ships one C++ dev package per OS (shared library only, no st
 |---|---|
 | `mantisbase_<tag>-linux-cpp-dev.zip` | `libmantisbase.so` for x86-64 (`libs/x86`) and aarch64 (`libs/arm`) + Linux headers |
 | `mantisbase_<tag>-windows-cpp-dev.zip` | `libmantisbase.dll` (+ import lib) for x86-64 (`libs/x86`) and ARM64 (`libs/arm`) + Windows headers |
-| `mantisbase_<tag>-darwin-cpp-dev.zip` | `libmantisbase.dylib` for Intel (`libs/x86`) and Apple Silicon (`libs/arm`) + macOS headers |
+| `mantisbase_<tag>-darwin-cpp-dev.zip` | `libmantisbase.dylib` for Apple Silicon (`libs/arm`) + macOS headers (Intel Macs: build from source) |
 
 Download from [GitHub Releases](https://github.com/allankoechke/mantisbase/releases) and unzip, e.g. into `mantisbase-linux-cpp-dev/`. Every package contains:
 
@@ -116,7 +116,7 @@ int main(int argc, char* argv[])
 | Symptom | Cause / fix |
 |---|---|
 | `MantisBase dev package does not support '<system>'` | You unzipped the wrong OS package — download the `-linux-cpp-dev`, `-windows-cpp-dev` or `-darwin-cpp-dev` zip matching your machine. |
-| `MantisBase shared library not found: '.../libs/<arch>/...'` | No binary for your CPU in this package (e.g. 32-bit). Check `libs/` for shipped architectures, or [build from source](installation.md). |
+| `MantisBase shared library not found: '.../libs/<arch>/...'` | No binary for your CPU in this package (e.g. Intel Mac or 32-bit). Check `libs/` for shipped architectures, or [build from source](installation.md). |
 | `MantisBase requires libpq / libuuid` (Linux/macOS) | Install `libpq-dev` and `uuid-dev` on Linux, `libpq` and `ossp-uuid` (Homebrew) on macOS (see Prerequisites). |
 | App builds but fails to start: `libmantisbase.so: cannot open shared object file` | The loader can't find the `.so` — set `LD_LIBRARY_PATH` or link with `-Wl,-rpath,<libs dir>`. |
 | App builds but fails to start on Windows (`0xc0000135` / missing DLL) | Copy `libmantisbase.dll` next to your `.exe`. |

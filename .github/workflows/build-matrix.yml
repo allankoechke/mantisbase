@@ -40,16 +40,9 @@ jobs:
             arch: x86_64
             arch_label: x86-64
             pkg_arch: x86
-          # NOTE: macos-15-intel is GitHub's last x86-64 macOS image and is on
-          # the deprecation path — if it disappears, drop this entry (ARM covers macOS).
-          - os: macos-15-intel
-            c_compiler: clang
-            cpp_compiler: clang++
-            platform: darwin-x86_64
-            lib_platform: darwin
-            arch: x86_64
-            arch_label: x86-64
-            pkg_arch: x86
+          # Apple Silicon only. Homebrew no longer builds Intel bottles, and
+          # GitHub's macos-15-intel runners are on the deprecation path —
+          # Intel Mac users can still build from source.
           - os: macos-latest
             c_compiler: clang
             cpp_compiler: clang++
