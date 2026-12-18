@@ -24,7 +24,7 @@ These options can appear before the subcommand:
 | `--scripts-dir <path>` | `--scriptsDir` | JavaScript extensions directory | `./scripts` | — |
 | `--disable-scripting` | `--no-scripting` | Skip JavaScript VM init and script load at runtime | off | `MB_SCRIPTING_DISABLED=1` |
 | `--dev` | | Enable verbose development logging | off | `MB_LOG_LEVEL` |
-| `--db <type>` | | MbDatabase type (`sqlite3`, `postgresql`, `mysql`) | `sqlite3` | `MB_DATABASE_TYPE` |
+| `--db <type>` | | MbDatabase type (`sqlite3`, `postgresql`) | `sqlite3` | `MB_DATABASE_TYPE` |
 | `--db_url <url>` | | MbDatabase connection string | *(empty)* | `MB_DATABASE_URL` |
 
 When an environment variable is set, it overrides the matching CLI option. For logging, `MB_LOG_LEVEL` (`trace`, `debug`, `info`, `warn`, `critical`) overrides `--dev`.

@@ -541,7 +541,7 @@ namespace mb {
             return;
         }
 
-        throw MbException(500, "Expected database type of either `sqlite3` or `postgresql` but got {}", dbType);
+        throw MbException(500, "Expected database type of either `sqlite3` or `postgresql` but got `" + dbType + "`.");
     }
 
     std::string MantisBase::jwtSecretKey() const {

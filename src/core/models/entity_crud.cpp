@@ -127,9 +127,7 @@ namespace mb {
 
             // SQLite: "unique constraint failed: table.id"
             // PostgreSQL: "Key (id)=(...)" / constraint "pk_<table>_id"
-            // MySQL: "Duplicate entry ... for key 'PRIMARY'"
             if (msg.find("primary key") != std::string::npos) return true;
-            if (msg.find("for key 'primary'") != std::string::npos) return true;
             if (msg.find("(id)") != std::string::npos) return true;
             if (msg.find(".id") != std::string::npos) return true;
             if (msg.find("pk_") != std::string::npos && msg.find("_id") != std::string::npos) {

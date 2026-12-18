@@ -33,7 +33,8 @@ set ( SOCI_SQLITE3 ON CACHE BOOL "Enable SQLite3 backend" FORCE )
 set ( SOCI_SQLITE3_BUILTIN ON CACHE BOOL "Use builtin SQLite3" FORCE )
 
 # Explicitly disable other backends
-set ( SOCI_MYSQL OFF CACHE BOOL "Disable MySQL backend" FORCE )
+# MantisBase supports SQLite and PostgreSQL only. Keep the SOCI MySQL backend off.
+set ( SOCI_MYSQL OFF CACHE BOOL "MantisBase does not support MySQL" FORCE )
 set ( SOCI_ORACLE OFF CACHE BOOL "Disable Oracle backend" FORCE )
 set ( SOCI_ODBC OFF CACHE BOOL "Disable ODBC backend" FORCE )
 set ( SOCI_DB2 OFF CACHE BOOL "Disable DB2 backend" FORCE )

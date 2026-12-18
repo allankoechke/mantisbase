@@ -37,8 +37,6 @@ namespace mb {
 
             if (normalized == "sqlite" || normalized == "sqlite3")
                 return "sqlite3";
-            if (normalized == "mysql")
-                return "mysql";
             if (normalized == "psql" || normalized == "postgresql" || normalized == "postgres")
                 return "postgresql";
 
@@ -304,7 +302,7 @@ namespace mb {
         program.add_argument("--db")
                 .nargs(1)
                 .metavar("TYPE")
-                .help("Database type: sqlite3, postgresql, mysql (overridden by MB_DATABASE_TYPE)");
+                .help("Database type: sqlite3, postgresql (overridden by MB_DATABASE_TYPE)");
         program.add_argument("--db-url")
                 .nargs(1)
                 .metavar("URL")
@@ -426,7 +424,12 @@ namespace mb {
             quit(500, err.what());
         }
 
-        const auto db_type = resolveDbType(program.present<std::string>("--db"));
+        std::string db_type;
+        try {
+            db_type = resolveDbType(program.present<std::string>("--db"));
+        } catch (const MbException &e) {
+            quit(e.code(), e.what());
+        }
         const auto conn_string = resolveDbUrl(program.present<std::string>("--db-url"));
         const auto _dataDir = program.present<std::string>("--data-dir").value_or("data");
         const auto _pubDir = program.present<std::string>("--public-dir").value_or("public");

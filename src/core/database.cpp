@@ -21,10 +21,6 @@
 #include <soci/postgresql/soci-postgresql.h>
 #endif
 
-#if MB_HAS_MYSQL
-#include <soci/mysql/soci-mysql.h>
-#endif
-
 namespace mb {
     MbDatabase::MbDatabase(const MantisBase &app) : m_connPool(nullptr), mbApp(app) {
     }
@@ -100,21 +96,6 @@ namespace mb {
 #else
                     mbApp.logger().warn("MbDatabase", "PostgreSQL Not Implemented",
                                       "Database Connection for `PostgreSQL` has not been implemented yet!");
-                    return false;
-#endif
-                } else if (db_type == "mysql") {
-#if MB_HAS_MYSQL
-                    soci::session &sql = m_connPool->at(i);
-                    sql.open(soci::mysql, m_connStr);
-                    sql.set_logger(new MbLoggerImpl());
-
-                    if (mbApp.isDevMode())
-                        sql.set_query_context_logging_mode(soci::log_context::always);
-                    else
-                        sql.set_query_context_logging_mode(soci::log_context::on_error);
-#else
-                    mbApp.logger().warn("MbDatabase", "MySQL Not Available",
-                                      "MySQL support was not enabled at build time. Rebuild with -DMB_DB_MYSQL=ON");
                     return false;
 #endif
                 } else {
@@ -402,15 +383,9 @@ namespace mb {
             }
 
             int count = 0;
-            if (db_type == "mysql") {
-                sql << "SELECT COUNT(*) FROM information_schema.columns "
-                       "WHERE table_schema = DATABASE() AND table_name = :table AND column_name = :column",
-                        soci::use(table), soci::use(column), soci::into(count);
-            } else {
-                sql << "SELECT COUNT(*) FROM information_schema.columns "
-                       "WHERE table_name = :table AND column_name = :column",
-                        soci::use(table), soci::use(column), soci::into(count);
-            }
+            sql << "SELECT COUNT(*) FROM information_schema.columns "
+                   "WHERE table_name = :table AND column_name = :column",
+                    soci::use(table), soci::use(column), soci::into(count);
             return count > 0;
         }
 
@@ -561,20 +536,6 @@ namespace mb {
                 const auto result = runSelectOne(*sql);
                 try {
                     *sql << "SET statement_timeout TO 0";
-                } catch (...) {
-                }
-                return result;
-#else
-                return runSelectOne(*sql);
-#endif
-            }
-
-            if (db_type == "mysql") {
-#if MB_HAS_MYSQL
-                *sql << "SET SESSION MAX_EXECUTION_TIME=" + std::to_string(timeout.count());
-                const auto result = runSelectOne(*sql);
-                try {
-                    *sql << "SET SESSION MAX_EXECUTION_TIME=0";
                 } catch (...) {
                 }
                 return result;

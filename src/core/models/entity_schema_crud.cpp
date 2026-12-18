@@ -34,17 +34,10 @@ namespace mb {
             }
 
             int count = 0;
-            if (db_type == "mysql") {
-                sql << "SELECT COUNT(*) FROM information_schema.columns "
-                       "WHERE table_schema = DATABASE() AND table_name = :table "
-                       "AND LOWER(column_name) = :column",
-                        soci::use(relation), soci::use(wanted), soci::into(count);
-            } else {
-                sql << "SELECT COUNT(*) FROM information_schema.columns "
-                       "WHERE table_schema = 'public' AND table_name = :table "
-                       "AND LOWER(column_name) = :column",
-                        soci::use(relation), soci::use(wanted), soci::into(count);
-            }
+            sql << "SELECT COUNT(*) FROM information_schema.columns "
+                   "WHERE table_schema = 'public' AND table_name = :table "
+                   "AND LOWER(column_name) = :column",
+                    soci::use(relation), soci::use(wanted), soci::into(count);
             return count > 0;
         }
 
@@ -634,25 +627,6 @@ namespace mb {
                                 }
                             }
                         }
-
-                        // ------------- MYSQL ----------------- //
-                        else if (db_type == "mysql") {
-                            // MySQL doesn't support RENAME CONSTRAINT directly
-                            // We need to drop and recreate constraints
-                            // For PRIMARY KEY, MySQL uses a special syntax
-                            if (old_field.isPrimaryKey()) {
-                                // MySQL PRIMARY KEY doesn't have a name we can rename
-                                // The constraint is automatically updated when column is renamed
-                                // But we should note this for consistency
-                            }
-
-                            // For UNIQUE and FOREIGN KEY, we need to drop and recreate
-                            // This will be handled by the constraint change detection logic below
-                            // which will see the field name change and update accordingly
-                            app.logger().warn("MbEntitySchema", "Field Renamed", fmt::format(
-                                                  "Field renamed from `{}` to `{}` in MySQL. UNIQUE and FOREIGN KEY constraints "
-                                                  "will be recreated with new names.", old_name, new_name));
-                        }
                     }
 
                     // Check if `required` flag was updated
@@ -677,21 +651,6 @@ namespace mb {
                                 *sql << "ALTER TABLE :table ALTER COLUMN :column DROP NOT NULL;",
                                         soci::use(entity_name), soci::use(field_name);
                             }
-                        }
-
-                        // ------------- MYSQL -----------------
-                        else if (db_type == "mysql") {
-                            auto table = old_entity.name();
-                            auto column = new_field.name();
-                            auto d_type = sql->get_backend()->create_column_type(new_field.toSociType(), 0, 0);
-
-                            if (new_field.required()) {
-                                *sql << "ALTER TABLE :table MODIFY :column :datatype NOT NULL;",
-                                        soci::use(table), soci::use(column), soci::use(d_type);
-                            } else {
-                                *sql << "ALTER TABLE :table MODIFY :column :datatype NULL;",
-                                        soci::use(table), soci::use(column), soci::use(column);
-                            }
                         } else {
                             throw MbException(500, "Database type not supported.");
                         }
@@ -715,19 +674,8 @@ namespace mb {
                                 *sql << "ALTER TABLE :table DROP CONSTRAINT pk_:table1_:column;",
                                         soci::use(table), soci::use(table), soci::use(column);
                             }
-                        }
-
-                        // ------------- MYSQL ----------------- //
-                        else {
-                            auto table = old_entity.name();
-                            auto column = new_field.name();
-                            if (new_field.isPrimaryKey()) {
-                                *sql << "ALTER TABLE :table ADD PRIMARY KEY (:column);",
-                                        soci::use(table), soci::use(column);
-                            } else {
-                                *sql << "ALTER TABLE :table DROP PRIMARY KEY;",
-                                        soci::use(table);
-                            }
+                        } else {
+                            throw MbException(500, "Database type not supported.");
                         }
                     }
 
@@ -747,19 +695,8 @@ namespace mb {
                                 *sql << "ALTER TABLE :table DROP CONSTRAINT uniq_:column;",
                                         soci::use(table), soci::use(column);
                             }
-                        }
-
-                        // ------------- MYSQL ----------------- //
-                        else {
-                            auto table = old_entity.name();
-                            auto column = new_field.name();
-                            if (new_field.isUnique()) {
-                                *sql << "ALTER TABLE :table ADD CONSTRAINT uniq_:column UNIQUE (:column);",
-                                        soci::use(table), soci::use(column), soci::use(column);
-                            } else {
-                                *sql << "ALTER TABLE :table DROP INDEX uniq_:column;",
-                                        soci::use(table), soci::use(column);
-                            }
+                        } else {
+                            throw MbException(500, "Database type not supported.");
                         }
                     }
 
@@ -784,25 +721,8 @@ namespace mb {
                                 *sql << "ALTER TABLE :table ALTER COLUMN :column SET DEFAULT :default;",
                                         soci::use(table), soci::use(column), soci::use(def_val);
                             }
-                        }
-
-                        // ------------- MYSQL ----------------- //
-                        if (db_type == "mysql") {
-                            // If value is empty, reset default value
-                            if (new_field.constraint("default_value").is_null()) {
-                                auto table = old_entity.name();
-                                auto column = new_field.name();
-                                *sql << "ALTER TABLE :table ALTER :column DROP DEFAULT;",
-                                        soci::use(table), soci::use(column);
-                            } else {
-                                auto table = old_entity.name();
-                                auto column = new_field.name();
-                                auto def_val = toDefaultSqlValue(
-                                    new_field.type(),
-                                    new_field.constraint("default_value"));
-                                *sql << "ALTER TABLE :table ALTER :column SET DEFAULT :default;",
-                                        soci::use(table), soci::use(column), soci::use(def_val);
-                            }
+                        } else {
+                            throw MbException(500, "Database type not supported.");
                         }
                     }
 
@@ -865,43 +785,8 @@ namespace mb {
 
                                 *sql << fkQuery.str();
                             }
-                        }
-
-                        // ------------- MYSQL ----------------- //
-                        else if (db_type == "mysql") {
-                            // Drop existing constraint if it exists
-                            if (old_field.isForeignKey()) {
-                                try {
-                                    std::string dropQuery = std::format("ALTER TABLE {} DROP FOREIGN KEY {};",
-                                                                        table, constraintName);
-                                    *sql << dropQuery;
-                                } catch (...) {
-                                    // Constraint might not exist, ignore
-                                }
-                            }
-
-                            // Add new constraint if foreign key is set
-                            if (new_field.isForeignKey()) {
-                                std::string refTable = new_field.foreignKeyTable();
-                                std::string refColumn = new_field.foreignKeyColumn();
-                                std::string onUpdate = new_field.foreignKeyOnUpdate();
-                                std::string onDelete = new_field.foreignKeyOnDelete();
-
-                                std::ostringstream fkQuery;
-                                fkQuery << "ALTER TABLE " << table << " ADD CONSTRAINT " << constraintName
-                                        << " FOREIGN KEY (" << column << ") REFERENCES " << refTable
-                                        << "(" << refColumn << ")";
-
-                                if (onUpdate != "NO ACTION" && !onUpdate.empty()) {
-                                    fkQuery << " ON UPDATE " << onUpdate;
-                                }
-                                if (onDelete != "NO ACTION" && !onDelete.empty()) {
-                                    fkQuery << " ON DELETE " << onDelete;
-                                }
-                                fkQuery << ";";
-
-                                *sql << fkQuery.str();
-                            }
+                        } else {
+                            throw MbException(500, "Database type not supported.");
                         }
                     }
                 }
@@ -954,24 +839,8 @@ namespace mb {
                             fkQuery << ";";
 
                             *sql << fkQuery.str();
-                        }
-
-                        // ------------- MYSQL ----------------- //
-                        else if (db_type == "mysql") {
-                            std::ostringstream fkQuery;
-                            fkQuery << "ALTER TABLE " << table << " ADD CONSTRAINT " << constraintName
-                                    << " FOREIGN KEY (" << column << ") REFERENCES " << refTable
-                                    << "(" << refColumn << ")";
-
-                            if (onUpdate != "NO ACTION" && !onUpdate.empty()) {
-                                fkQuery << " ON UPDATE " << onUpdate;
-                            }
-                            if (onDelete != "NO ACTION" && !onDelete.empty()) {
-                                fkQuery << " ON DELETE " << onDelete;
-                            }
-                            fkQuery << ";";
-
-                            *sql << fkQuery.str();
+                        } else {
+                            throw MbException(500, "Database type not supported.");
                         }
                     }
                 }
@@ -1026,20 +895,6 @@ namespace mb {
                             }
                         }
                     }
-                }
-
-                // ------------- MYSQL ----------------- //
-                else if (db_type == "mysql") {
-                    // MySQL doesn't support RENAME CONSTRAINT directly
-                    // Foreign key constraints will need to be dropped and recreated
-                    // However, MySQL automatically updates REFERENCES clauses when referenced table is renamed
-                    // The constraint names in this table (fk_<table>_<column>) will be outdated
-                    // but MySQL will still work. For consistency, we could drop and recreate them,
-                    // but that's complex and might fail if there are data integrity issues.
-                    app.logger().warn("MbEntitySchema", "Table Renamed",
-                                      fmt::format(
-                                          "Table renamed from `{}` to `{}` in MySQL. Foreign key constraint names (`fk_{}_{}`) will be outdated but will still function. Consider recreating constraints for consistency.",
-                                          old_table_name, new_table_name, old_table_name, "{column}"));
                 }
 
                 // Note: Foreign keys in OTHER tables that reference this renamed table
@@ -1169,15 +1024,13 @@ namespace mb {
     bool MbEntitySchema::tableExists(const MantisBase &app, const std::string &table_name) {
         try {
             const auto db_type = app.dbType();
-            if (!(db_type == "sqlite3" || db_type == "postgresql" || db_type == "mysql")) {
+            if (!(db_type == "sqlite3" || db_type == "postgresql")) {
                 throw std::runtime_error("The database `" + db_type + "` is not supported yet!");
             }
 
             const std::string query = db_type == "sqlite3"
                                           ? "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = :name);"
-                                          : db_type == "postgresql"
-                                                ? "SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = :name);"
-                                                : "SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = :name);";
+                                          : "SELECT EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = :name);";
 
             bool exists = false;
             const auto &sql = app.db().session();

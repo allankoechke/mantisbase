@@ -70,7 +70,7 @@ app = mantisbase.App(
     port=8080,
     host="127.0.0.1",
     data_dir="./data",
-    db_type="sqlite3",          # or "postgresql" or "mysql"
+    db_type="sqlite3",          # or "postgresql"
     db_url="",
     public_dir="./public",
     scripts_dir="./scripts",
@@ -105,7 +105,7 @@ Keyword names are snake_case. Any other keyword is ignored, including the camelC
 | `host`, `port`, `pool_size` | Read/write. Changes after `start()` do not rebind the listener or the pool. |
 | `public_dir`, `data_dir`, `scripts_dir`, `templates_dir`, `migrations_dir` | Read/write paths. |
 | `skip_admin_setup` | Read/write. |
-| `db_type`, `dev_mode`, `secret_key`, `version` | Read-only. `db_type` is `sqlite3`, `postgresql`, or `mysql`. |
+| `db_type`, `dev_mode`, `secret_key`, `version` | Read-only. `db_type` is `sqlite3` or `postgresql`. |
 | `scripting_disabled` | Read-only CLI flag. The constructor never sets it, so it stays false. Export `MB_SCRIPTING_DISABLED=1` before `start()` to skip JavaScript loading. That variable does not change this property. |
 | `uptime_seconds` | Seconds since the app object was created. |
 
