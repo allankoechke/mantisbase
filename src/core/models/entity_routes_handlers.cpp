@@ -161,10 +161,7 @@ namespace mb {
 
                 req.writeFiles(entity_name);
                 auto record = entity.create(authWriteBody(req, entity));
-
-                if (entity.type() == "auth" && record.contains("password")) {
-                    record.erase("password");
-                }
+                entity.omitHiddenFields(record);
                 maybeSendVerification(req, entity, record);
 
                 res.sendJSON(201, {
@@ -218,10 +215,7 @@ namespace mb {
 
                 req.writeFiles(entity_name);
                 auto record = entity.update(entity_id, authWriteBody(req, entity, existing));
-
-                if (entity.type() == "auth" && record.contains("password")) {
-                    record.erase("password");
-                }
+                entity.omitHiddenFields(record);
                 if (existing.contains("email") && record.contains("email") &&
                     existing["email"] != record["email"])
                     maybeSendVerification(req, entity, record);

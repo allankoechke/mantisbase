@@ -146,6 +146,25 @@ namespace mb {
         MbEntitySchemaField &setIsUnique(bool unique);
 
         /**
+         * @brief Check if the field is omitted from API and realtime responses.
+         *
+         * A field named `password` is always hidden.
+         */
+        [[nodiscard]] bool hidden() const;
+
+        /** Set the hidden flag (fluent). `password` stays hidden. */
+        MbEntitySchemaField &setHidden(bool hidden);
+
+        /**
+         * @brief Check if clients may write the field on create and update.
+         * @return false only when `writable` is explicitly false
+         */
+        [[nodiscard]] bool writable() const;
+
+        /** Set the writable flag (fluent). */
+        MbEntitySchemaField &setWritable(bool writable);
+
+        /**
          * @brief Check if field is a foreign key.
          * @return true if foreign key
          */
@@ -273,6 +292,7 @@ namespace mb {
         std::string m_id, m_name, m_type;
         MbIntPrecision m_intPrecision = MbIntPrecision::I32;
         bool m_required = false, m_primaryKey = false, m_isSystem = false, m_isUnique = false;
+        bool m_hidden = false, m_writable = true;
         nlohmann::json m_constraints{}, m_foreignKey{};
     };
 } // mb

@@ -1,7 +1,7 @@
-#include <utility>
-#include <vector>
 #include <memory>
 #include <ranges>
+#include <utility>
+#include <vector>
 
 #include "../../include/mantisbase/core/sse.h"
 #include "../../include/mantisbase/core/ws.h"
@@ -16,6 +16,27 @@ namespace mb {
     static constexpr size_t kMaxTopicsPerSession = 50;
 
     namespace {
+
+        void redactChangeEvent(const MantisBase &app, json &event) {
+            if (!event.is_object())
+                return;
+
+            const auto entity_name = event.value("entity", std::string{});
+            const bool known = !entity_name.empty() && app.hasEntity(entity_name);
+
+            auto strip = [&](const char *key) {
+                if (!event.contains(key) || !event[key].is_object())
+                    return;
+                if (known) {
+                    auto entity = app.entity(entity_name);
+                    entity.omitHiddenFields(event[key]);
+                } else {
+                    event[key].erase("password");
+                }
+            };
+            strip("new_data");
+            strip("old_data");
+        }
 
         std::vector<std::string> topicsJsonToStrings(const json &topics) {
             std::vector<std::string> result;
@@ -211,6 +232,8 @@ namespace mb {
 
     void MbSSEMgr::broadcastChange(const json &change_event) {
         try {
+            json event = change_event;
+            redactChangeEvent(mbApp(), event);
             {
                 std::lock_guard lock(m_sessions_mutex);
                 std::vector<std::string> deadSessions;
@@ -220,8 +243,8 @@ namespace mb {
                         deadSessions.push_back(clientId);
                         continue;
                     }
-                    if (session->isInterestedIn(change_event)) {
-                        json formatted = session->formatEvent(change_event);
+                    if (session->isInterestedIn(event)) {
+                        json formatted = session->formatEvent(event);
                         if (!session->sendEvent("change", formatted)) {
                             deadSessions.push_back(clientId);
                         }
@@ -237,7 +260,7 @@ namespace mb {
             }
 
             if (m_wsMgr) {
-                m_wsMgr->broadcastChange(change_event);
+                m_wsMgr->broadcastChange(event);
             }
         } catch (const std::exception &e) {
             logger().info("SSE Manager", "Broadcasting message failed!", e.what());

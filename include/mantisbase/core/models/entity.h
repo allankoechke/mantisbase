@@ -223,7 +223,7 @@ namespace mb {
         /**
          * @brief Read a single record by ID.
          * @param id Record identifier
-         * @param opts Optional parameters (currently unused)
+         * @param opts `keep_passwords` (bool) includes `password`. Other hidden fields stay omitted.
          * @return Optional record JSON if found, nullopt otherwise
          */
         [[nodiscard]] std::optional<Record> read(const std::string &id, const json &opts = json::object()) const;
@@ -277,6 +277,27 @@ namespace mb {
          * @return Optional field JSON if found
          */
         [[nodiscard]] std::optional<json> findField(const std::string &field_name) const;
+
+        /**
+         * @brief Whether a field is left out of API and realtime payloads.
+         *
+         * True when `hidden` is true, and always true for a field named `password`.
+         */
+        [[nodiscard]] static bool fieldIsHidden(const nlohmann::json &field);
+
+        /**
+         * @brief Whether a caller who passes the add or update rule may write the field.
+         *
+         * Hidden fields stay writable unless `writable` is false.
+         */
+        [[nodiscard]] static bool fieldIsWritable(const nlohmann::json &field);
+
+        /**
+         * @brief Remove hidden fields from a record before it is returned or broadcast.
+         * @param record Row JSON. Unchanged when it is not an object.
+         * @param keep_password When true, leave `password` in place. Other hidden fields are still removed.
+         */
+        void omitHiddenFields(nlohmann::json &record, bool keep_password = false) const;
 
         /**
          * @brief Query records by searching across multiple columns.

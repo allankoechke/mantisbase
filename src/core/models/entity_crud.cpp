@@ -137,10 +137,25 @@ namespace mb {
             }
             return false;
         }
+
+        void rejectNonWritableFields(const MbEntity &entity, const json &data) {
+            for (const auto &[key, _]: data.items()) {
+                if (key == "id" || key == "created" || key == "updated")
+                    continue;
+                const auto field = entity.findField(key);
+                if (!field.has_value())
+                    continue;
+                if (!MbEntity::fieldIsWritable(*field)) {
+                    throw MbException(400, std::format("Field `{}` is not writable.", key));
+                }
+            }
+        }
     }
 
     Record MbEntity::create(const json &record, const json &opts) const {
         (void)opts;
+
+        rejectNonWritableFields(*this, record);
 
         // Clone record and force system fields; build SQL once outside the retry loop.
         json new_record = record;
@@ -187,7 +202,7 @@ namespace mb {
                 mbApp().rt().notifyChange();
 
                 auto added_row = sociRow2Json(mbApp().dbType(), r, fields());
-                if (type() == "auth") added_row.erase("password");
+                omitHiddenFields(added_row);
 #ifdef MB_SCRIPTING_ENABLED
                 mbApp().notifyScriptRecordCreated(name(), added_row.value("id", std::string{}));
 #endif
@@ -246,9 +261,9 @@ namespace mb {
         EntityListPage page;
         for (const auto &row: rs) {
             auto row_json = sociRow2Json(mbApp().dbType(), row, fields());
-            if (type() == "auth") {
-                row_json.erase("password");
-            }
+            // Drop hidden columns after the row is built so a fields projection
+            // cannot add them back into the response.
+            omitHiddenFields(row_json);
             page.items.push_back(std::move(row_json));
         }
 
@@ -277,19 +292,16 @@ namespace mb {
         // Parse returned record to JSON
         auto record = sociRow2Json(mbApp().dbType(), r, fields());
 
-        if (opts.contains("keep_passwords") &&
-            opts["keep_passwords"].is_boolean() &&
-            opts["keep_passwords"].get<bool>())
-            return record; // Skip redacting passwords
-
-        // Remove user password from the response
-        if (type() == "auth") record.erase("password");
-
-        // Return the record
+        const bool keep_password = opts.contains("keep_passwords") &&
+                                   opts["keep_passwords"].is_boolean() &&
+                                   opts["keep_passwords"].get<bool>();
+        omitHiddenFields(record, keep_password);
         return record;
     }
 
     Record MbEntity::update(const std::string &id, const json &data, const json &opts) const {
+        rejectNonWritableFields(*this, data);
+
         // MbDatabase session & transaction instance
         auto sql = mbApp().db().session();
         soci::transaction tr(*sql);
@@ -427,9 +439,7 @@ namespace mb {
             mbApp().files().removeFiles(name(), files_to_delete);
 
             Record new_record = sociRow2Json(mbApp().dbType(), r, fields());
-
-            // Redact passwords
-            if (type() == "auth") new_record.erase("password");
+            omitHiddenFields(new_record);
 #ifdef MB_SCRIPTING_ENABLED
             mbApp().notifyScriptRecordUpdated(name(), new_record.value("id", std::string{}));
 #endif

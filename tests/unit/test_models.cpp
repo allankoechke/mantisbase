@@ -123,6 +123,30 @@ TEST_F(ModelsAppTest, EntitySchemaFieldOperations) {
     EXPECT_TRUE(schema.hasField("email"));
 }
 
+TEST_F(ModelsAppTest, OmitHiddenFieldsKeepsPasswordOnlyWhenAsked) {
+    mb::json schema = {
+        {"name", "people"},
+        {"type", "base"},
+        {"fields", mb::json::array({
+            {{"name", "email"}, {"type", "string"}},
+            {{"name", "password"}, {"type", "string"}},
+            {{"name", "secret"}, {"type", "string"}, {"hidden", true}}
+        })}
+    };
+    mb::MbEntity entity(mantis(), schema);
+
+    mb::json row = {{"email", "a@b.c"}, {"password", "hash"}, {"secret", "s"}};
+    entity.omitHiddenFields(row);
+    EXPECT_EQ(row["email"], "a@b.c");
+    EXPECT_FALSE(row.contains("password"));
+    EXPECT_FALSE(row.contains("secret"));
+
+    mb::json kept = {{"email", "a@b.c"}, {"password", "hash"}, {"secret", "s"}};
+    entity.omitHiddenFields(kept, true);
+    EXPECT_EQ(kept["password"], "hash");
+    EXPECT_FALSE(kept.contains("secret"));
+}
+
 TEST_F(ModelsAppTest, EntitySchemaJSONConversion) {
     mb::MbEntitySchema schema{mantis(), "test", "base"};
     schema.addField(mb::MbEntitySchemaField("name", "string").setRequired(true));

@@ -493,7 +493,7 @@ namespace mb {
             rejectLoginCode(mApp, entity_name);
 
         auto user = std::move(user_opt.value());
-        user.erase("password");
+        entity.omitHiddenFields(user);
         rejectUnverifiedLogin(entity_name, user);
         const auto token = createToken({{"id", user_id}, {"entity", entity_name}});
         return {

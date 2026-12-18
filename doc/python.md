@@ -270,7 +270,7 @@ List options:
 - `pagination.after` — id of the last row from the previous page
 - `filter` — `{field: value}` equality filters, as a dict or a JSON string
 
-Auth entities omit `password` from `list`, `list_page`, and `read`. `read(id, {"keep_passwords": True})` returns that field.
+`list`, `list_page`, `read`, `create`, and `update` omit `password` and any field marked `hidden: true`. `read(id, {"keep_passwords": True})` returns `password` and still omits other hidden fields. A field with `writable: false` is rejected on create and update.
 
 ```python
 page = app.entity("notes").list_page({

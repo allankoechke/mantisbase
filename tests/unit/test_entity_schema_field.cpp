@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include "mantisbase/core/models/entity.h"
 #include "mantisbase/core/models/entity_schema.h"
 #include "mantisbase/core/models/entity_schema_field.h"
 
@@ -140,6 +141,46 @@ TEST(MbEntitySchemaField, DefaultAuthFields) {
     EXPECT_TRUE(hasEmail);
     EXPECT_TRUE(hasPassword);
     EXPECT_TRUE(hasVerified);
+}
+
+TEST(MbEntitySchemaField, HiddenAndWritableFlags) {
+    mb::MbEntitySchemaField title("title", "string");
+    EXPECT_FALSE(title.hidden());
+    EXPECT_TRUE(title.writable());
+
+    title.updateWith({
+        {"hidden", true},
+        {"writable", false}
+    });
+    EXPECT_TRUE(title.hidden());
+    EXPECT_FALSE(title.writable());
+
+    const auto json = title.toJSON();
+    EXPECT_TRUE(json["hidden"].get<bool>());
+    EXPECT_FALSE(json["writable"].get<bool>());
+
+    mb::MbEntitySchemaField roundtrip(json);
+    EXPECT_TRUE(roundtrip.hidden());
+    EXPECT_FALSE(roundtrip.writable());
+
+    EXPECT_THROW(title.updateWith({{"hidden", "yes"}}), mb::MbException);
+    EXPECT_THROW(mb::MbEntitySchemaField("note", "string").updateWith({{"writable", 1}}), mb::MbException);
+}
+
+TEST(MbEntitySchemaField, PasswordStaysHidden) {
+    mb::MbEntitySchemaField field("password", "string");
+    EXPECT_TRUE(field.hidden());
+    EXPECT_TRUE(field.writable());
+
+    field.setHidden(false);
+    EXPECT_TRUE(field.hidden());
+    EXPECT_TRUE(field.toJSON()["hidden"].get<bool>());
+
+    EXPECT_TRUE(mb::MbEntity::fieldIsHidden({{"name", "password"}, {"type", "string"}}));
+    EXPECT_TRUE(mb::MbEntity::fieldIsHidden({{"name", "api_token"}, {"hidden", true}}));
+    EXPECT_FALSE(mb::MbEntity::fieldIsHidden({{"name", "title"}, {"type", "string"}}));
+    EXPECT_TRUE(mb::MbEntity::fieldIsWritable({{"name", "api_token"}, {"hidden", true}}));
+    EXPECT_FALSE(mb::MbEntity::fieldIsWritable({{"name", "legacy"}, {"writable", false}}));
 }
 
 TEST(MbEntitySchemaField, ValidFieldTypes) {

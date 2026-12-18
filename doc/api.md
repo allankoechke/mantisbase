@@ -66,7 +66,7 @@ MantisBase automatically exposes CRUD endpoints for each entity (table or view):
 | PATCH  | `/api/v1/entities/<entity>/:id`       | Update partial fields |
 | DELETE | `/api/v1/entities/<entity>/:id`       | Delete a record       |
 
-MbAuth-type entity responses never include the `password` field in list, get, or realtime change payloads.
+List, get, create, and update responses omit `password` and any field marked `"hidden": true`. Realtime change payloads omit those fields too. `password` stays hidden even when the flag is left off. Hidden fields are omitted for every caller, including admins. A `fields` projection cannot add them back.
 
 ### Example Requests
 
@@ -354,6 +354,22 @@ Field names follow the same rules as entity names:
 - **Not empty**
 
 Invalid field names are rejected with a **400** error when creating or updating schemas.
+
+### Hidden and read-only fields
+
+| Property | Type | Default | Meaning |
+|----------|------|---------|---------|
+| `hidden` | bool | `false` | Store the value, but leave it out of list, get, create, and update responses, and out of realtime payloads. |
+| `writable` | bool | `true` | When `false`, create and update reject the field with **400**. |
+
+A hidden field stays writable for a caller who passes the `add` or `update` rule. Set `"writable": false` when the value must not be sent by clients.
+
+A field named `password` is always hidden. Setting `"hidden": false` on it has no effect.
+
+```json
+{"name": "api_token", "type": "string", "hidden": true}
+{"name": "legacy_code", "type": "string", "writable": false}
+```
 
 ### View Query Validation
 

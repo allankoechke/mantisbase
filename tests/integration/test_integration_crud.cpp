@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
+#include <soci/soci.h>
 #include "../common/test_fixture.h"
 #include "../common/test_helpers.h"
 #include "../common/test_config.h"
@@ -17,6 +18,7 @@ protected:
     void TearDown() override {
         TestHelpers::cleanupTestEntity(*client, "test_products", adminToken);
         TestHelpers::cleanupTestEntity(*client, "test_users", adminToken);
+        TestHelpers::cleanupTestEntity(*client, "hidden_notes", adminToken);
         MbServerFixture::TearDown();
     }
 
@@ -385,4 +387,122 @@ TEST_F(IntegrationCRUDTest, ListFilterByField) {
     auto body = nlohmann::json::parse(res->body);
     EXPECT_EQ(body["data"]["items_count"].get<int>(), 1);
     EXPECT_EQ(body["data"]["items"][0]["name"].get<std::string>(), "Alpha");
+}
+
+TEST_F(IntegrationCRUDTest, HiddenFieldIsStoredButOmittedFromResponses) {
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+    const nlohmann::json schema = {
+        {"name", "hidden_notes"},
+        {"type", "base"},
+        {"rules", TestHelpers::publicAccessRules()},
+        {"fields", nlohmann::json::array({
+            {{"name", "title"}, {"type", "string"}, {"required", true}},
+            {{"name", "secret"}, {"type", "string"}, {"hidden", true}},
+            {{"name", "legacy_code"}, {"type", "string"}, {"writable", false}}
+        })}
+    };
+
+    auto schemaRes = client->Post("/api/v1/schemas", headers, schema.dump(), "application/json");
+    ASSERT_TRUE(schemaRes != nullptr);
+    ASSERT_EQ(schemaRes->status, 201) << schemaRes->body;
+
+    auto schemaGet = client->Get("/api/v1/schemas/hidden_notes", headers);
+    ASSERT_TRUE(schemaGet != nullptr);
+    ASSERT_EQ(schemaGet->status, 200) << schemaGet->body;
+    const auto stored_schema = nlohmann::json::parse(schemaGet->body)["data"]["schema"];
+    bool saw_secret = false;
+    bool saw_legacy = false;
+    for (const auto &field : stored_schema["fields"]) {
+        if (field.value("name", "") == "secret") {
+            saw_secret = true;
+            EXPECT_TRUE(field["hidden"].get<bool>());
+            EXPECT_TRUE(field["writable"].get<bool>());
+        }
+        if (field.value("name", "") == "legacy_code") {
+            saw_legacy = true;
+            EXPECT_FALSE(field["writable"].get<bool>());
+        }
+    }
+    EXPECT_TRUE(saw_secret);
+    EXPECT_TRUE(saw_legacy);
+
+    const nlohmann::json record = {{"title", "note"}, {"secret", "topsecret"}};
+    auto created = client->Post("/api/v1/entities/hidden_notes", headers, record.dump(), "application/json");
+    ASSERT_TRUE(created != nullptr);
+    ASSERT_EQ(created->status, 201) << created->body;
+    const auto created_body = nlohmann::json::parse(created->body);
+    EXPECT_EQ(created_body["data"]["title"], "note");
+    EXPECT_FALSE(created_body["data"].contains("secret"));
+    const auto id = created_body["data"]["id"].get<std::string>();
+
+    {
+        const auto sql = mantis().db().session();
+        std::string stored;
+        *sql << "SELECT secret FROM hidden_notes WHERE id = :id", soci::use(id), soci::into(stored);
+        EXPECT_EQ(stored, "topsecret");
+
+        std::string logged;
+        *sql << "SELECT new_data FROM mb_change_log WHERE entity = 'hidden_notes' AND row_id = :id "
+                "ORDER BY id DESC LIMIT 1",
+                soci::use(id), soci::into(logged);
+        EXPECT_EQ(logged.find("topsecret"), std::string::npos);
+        EXPECT_NE(logged.find("note"), std::string::npos);
+    }
+
+    auto got = client->Get("/api/v1/entities/hidden_notes/" + id, headers);
+    ASSERT_TRUE(got != nullptr);
+    ASSERT_EQ(got->status, 200) << got->body;
+    EXPECT_FALSE(nlohmann::json::parse(got->body)["data"].contains("secret"));
+
+    auto listed = client->Get("/api/v1/entities/hidden_notes?fields=secret", headers);
+    ASSERT_TRUE(listed != nullptr);
+    ASSERT_EQ(listed->status, 200) << listed->body;
+    const auto items = nlohmann::json::parse(listed->body)["data"]["items"];
+    ASSERT_FALSE(items.empty());
+    EXPECT_FALSE(items[0].contains("secret"));
+    EXPECT_EQ(items[0]["title"], "note");
+
+    auto patched = client->Patch("/api/v1/entities/hidden_notes/" + id, headers,
+                                 nlohmann::json({{"secret", "changed"}}).dump(), "application/json");
+    ASSERT_TRUE(patched != nullptr);
+    ASSERT_EQ(patched->status, 200) << patched->body;
+    EXPECT_FALSE(nlohmann::json::parse(patched->body)["data"].contains("secret"));
+    {
+        const auto sql = mantis().db().session();
+        std::string stored;
+        *sql << "SELECT secret FROM hidden_notes WHERE id = :id", soci::use(id), soci::into(stored);
+        EXPECT_EQ(stored, "changed");
+    }
+
+    auto rejected = client->Patch("/api/v1/entities/hidden_notes/" + id, headers,
+                                  nlohmann::json({{"legacy_code", "nope"}}).dump(), "application/json");
+    ASSERT_TRUE(rejected != nullptr);
+    EXPECT_EQ(rejected->status, 400) << rejected->body;
+    EXPECT_NE(rejected->body.find("not writable"), std::string::npos);
+}
+
+TEST_F(IntegrationCRUDTest, AuthPasswordStaysOutOfCreateAndList) {
+    const auto token = createUserAndGetToken();
+    ASSERT_FALSE(token.empty());
+
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+    const nlohmann::json user = {
+        {"name", "Second User"},
+        {"email", "second@test.com"},
+        {"password", TestConfig::getTestPassword()}
+    };
+    auto created = client->Post("/api/v1/entities/test_users", headers, user.dump(), "application/json");
+    ASSERT_TRUE(created != nullptr);
+    ASSERT_EQ(created->status, 201) << created->body;
+    EXPECT_FALSE(nlohmann::json::parse(created->body)["data"].contains("password"));
+    EXPECT_EQ(nlohmann::json::parse(created->body)["data"]["email"], "second@test.com");
+
+    auto listed = client->Get("/api/v1/entities/test_users", headers);
+    ASSERT_TRUE(listed != nullptr);
+    ASSERT_EQ(listed->status, 200) << listed->body;
+    const auto items = nlohmann::json::parse(listed->body)["data"]["items"];
+    ASSERT_GE(items.size(), 2);
+    for (const auto &item : items) {
+        EXPECT_FALSE(item.contains("password"));
+    }
 }

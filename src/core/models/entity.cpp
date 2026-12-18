@@ -188,4 +188,40 @@ namespace mb {
 
         return std::nullopt;
     }
+
+    bool MbEntity::fieldIsHidden(const nlohmann::json &field) {
+        std::string name;
+        if (field.contains("name") && field["name"].is_string())
+            name = field["name"].get<std::string>();
+        if (name == "password")
+            return true;
+        return field.contains("hidden") && field["hidden"].is_boolean() && field["hidden"].get<bool>();
+    }
+
+    bool MbEntity::fieldIsWritable(const nlohmann::json &field) {
+        if (!field.contains("writable") || field["writable"].is_null())
+            return true;
+        return field["writable"].is_boolean() && field["writable"].get<bool>();
+    }
+
+    void MbEntity::omitHiddenFields(nlohmann::json &record, const bool keep_password) const {
+        if (!record.is_object())
+            return;
+
+        std::vector<std::string> drop;
+        for (const auto &field: fields()) {
+            if (!fieldIsHidden(field))
+                continue;
+            if (!field.contains("name") || !field["name"].is_string())
+                continue;
+            const auto name = field["name"].get<std::string>();
+            if (keep_password && name == "password")
+                continue;
+            drop.push_back(name);
+        }
+        for (const auto &name: drop)
+            record.erase(name);
+        if (!keep_password)
+            record.erase("password");
+    }
 } // mantis

@@ -1263,8 +1263,8 @@ paths:
         for auth upgrade). Topics replace the current set. `{ "type": "auth", "token": "..." }` upgrades
         auth only. Acknowledgement includes granted `topics` and `denied` failures.
 
-        Change events use the same payload shape as SSE `change` events (password fields are
-        stripped from auth-entity payloads).
+        Change events use the same payload shape as SSE `change` events. `password` and
+        fields marked `hidden` are omitted from the payload.
 
         Connect-only sessions close after 60s; idle subscribed sessions after 10 minutes; expired auth closes with error.
 

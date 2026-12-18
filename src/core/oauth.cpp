@@ -250,7 +250,7 @@ namespace mb {
 
         auto user_opt = account_entity.read(user_id);
         json user = user_opt.has_value() ? user_opt.value() : json::object();
-        user.erase("password");
+        account_entity.omitHiddenFields(user);
         mbApp().auth().rejectUnverifiedLogin(entity_name, user);
 
         // Create session token

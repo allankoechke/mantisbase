@@ -232,7 +232,8 @@ void mb::MbRealtimeDB::createNotifyFunction(const MantisBase& app, soci::session
                 old_json json;
                 new_json json;
             BEGIN
-                -- Build row JSON and strip sensitive fields (password)
+                -- Build row JSON and strip password. Other hidden fields are
+                -- removed before the change is broadcast to clients.
                 IF (TG_OP = 'DELETE') THEN
                     old_json = row_to_json(OLD);
                     old_json = (SELECT json_object_agg(key, value) FROM json_each(old_json) WHERE key != 'password');
@@ -284,7 +285,7 @@ std::string mb::MbRealtimeDB::buildTriggerObject(const MbEntity &entity, const s
     bool first = true;
     for (const auto &field: entity.fields()) {
         auto field_name = field["name"].get<std::string>();
-        if (field_name == "password")
+        if (MbEntity::fieldIsHidden(field))
             continue;
 
         auto name = sqlIdentifier(field_name);

@@ -137,6 +137,40 @@ TEST_F(ValidatorsTest, ViewTypeSQLCheckRejectsUnsafeQueries) {
     EXPECT_TRUE(mb::MbValidators::viewTypeSQLCheck(with_insert).has_value());
 }
 
+TEST_F(ValidatorsTest, ValidateRequestBodyRejectsNonWritableField) {
+    mb::json schema = {
+        {"name", "items"},
+        {"type", "base"},
+        {"fields", mb::json::array({
+            {{"name", "title"}, {"type", "string"},
+             {"constraints", {
+                 {"default_value", nullptr},
+                 {"min_value", nullptr},
+                 {"max_value", nullptr},
+                 {"validator", nullptr}
+             }}},
+            {{"name", "legacy_code"}, {"type", "string"}, {"writable", false},
+             {"constraints", {
+                 {"default_value", nullptr},
+                 {"min_value", nullptr},
+                 {"max_value", nullptr},
+                 {"validator", nullptr}
+             }}}
+        })}
+    };
+    mb::MbEntity entity(mantis(), schema);
+
+    auto created = mb::MbValidators::validateRequestBody(entity, {{"title", "ok"}, {"legacy_code", "nope"}});
+    ASSERT_TRUE(created.has_value());
+    EXPECT_NE(created->find("not writable"), std::string::npos);
+
+    auto updated = mb::MbValidators::validateUpdateRequestBody(entity, {{"legacy_code", "nope"}});
+    ASSERT_TRUE(updated.has_value());
+    EXPECT_NE(updated->find("legacy_code"), std::string::npos);
+
+    EXPECT_FALSE(mb::MbValidators::validateRequestBody(entity, {{"title", "ok"}}).has_value());
+}
+
 TEST_F(ValidatorsTest, ValidateRequestBodyRequiredField) {
     mb::json schema = {
         {"name", "items"},

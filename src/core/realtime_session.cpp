@@ -55,7 +55,7 @@ namespace mb {
                 const auto user_entity = app.entity(entity_name);
                 if (auto user = user_entity.read(user_id); user.has_value()) {
                     auto u = user.value();
-                    u.erase("password");
+                    user_entity.omitHiddenFields(u);
                     auth["user"] = u;
                 }
             } catch (...) {

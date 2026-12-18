@@ -38,6 +38,14 @@ description: >-
 
 `string`, `int`, `double`, `bool`, `date`, `json`, `file`, `files`, `relation`
 
+## Hidden fields
+
+`"hidden": true` stores the value and omits it from list, get, create, update, and realtime payloads. `password` is always hidden. Hidden fields stay writable unless `"writable": false`, which rejects create and update with **400**.
+
+```json
+{"name": "api_token", "type": "string", "hidden": true}
+```
+
 ## MbValidators (constraints)
 
 ```json

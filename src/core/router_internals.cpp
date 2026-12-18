@@ -319,7 +319,7 @@ namespace mb {
 
                 auto token = req.mbApp().auth().createToken({{"id", user["id"]}, {"entity", entity.name()}});
 
-                user.erase("password");
+                entity.omitHiddenFields(user);
                 res.setAuthTokenCookie(token, req.mbApp().auth().sessionTimeoutSeconds(entity.name()));
                 res.sendJSON(200, {
                                  {"status", 200},
@@ -799,7 +799,7 @@ namespace mb {
 
                 auto token = req.mbApp().auth().createToken({{"id", user["id"]}, {"entity", entity.name()}});
 
-                user.erase("password");
+                entity.omitHiddenFields(user);
                 res.setAuthTokenCookie(token, req.mbApp().auth().sessionTimeoutSeconds(entity.name()));
                 res.sendJSON(200, {
                                  {"status", 200},
@@ -859,7 +859,7 @@ namespace mb {
                 const auto entity = req.mbApp().entity(entity_name);
                 auto user_opt = entity.read(user_id);
                 json user = user_opt.has_value() ? user_opt.value() : json::object();
-                user.erase("password");
+                entity.omitHiddenFields(user);
 
                 const auto new_token = result["token"].get<std::string>();
                 res.setAuthTokenCookie(new_token, req.mbApp().auth().sessionTimeoutSeconds(entity_name));

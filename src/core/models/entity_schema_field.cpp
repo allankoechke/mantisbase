@@ -27,6 +27,7 @@ namespace mb {
         if (!isValidFieldName(m_name))
             throw MbException(400, "Invalid field name: expected 1-64 alphanumeric or underscore characters.");
         if (m_name == "password") {
+            m_hidden = true;
             m_constraints["validator"] = "@password";
             m_constraints["min_value"] = 8;
         } else if (field_name == "email") {
@@ -109,6 +110,20 @@ namespace mb {
             setIsUnique(field_schema["unique"].get<bool>());
         }
 
+        if (field_schema.contains("hidden")) {
+            if (!field_schema["hidden"].is_boolean())
+                throw MbException(400, "Expected a bool for field property `hidden`.");
+
+            setHidden(field_schema["hidden"].get<bool>());
+        }
+
+        if (field_schema.contains("writable")) {
+            if (!field_schema["writable"].is_boolean())
+                throw MbException(400, "Expected a bool for field property `writable`.");
+
+            setWritable(field_schema["writable"].get<bool>());
+        }
+
         // Constraints Object
         if (field_schema.contains("constraints")) {
             if (!(field_schema["constraints"].is_object() || field_schema["constraints"].is_null()))
@@ -169,6 +184,8 @@ namespace mb {
             throw MbException(400, "Invalid field name: expected 1-64 alphanumeric or underscore characters.");
 
         m_name = trimmed;
+        if (m_name == "password")
+            m_hidden = true;
         return *this;
     }
 
@@ -234,6 +251,24 @@ namespace mb {
 
     MbEntitySchemaField &MbEntitySchemaField::setIsUnique(const bool unique) {
         m_isUnique = unique;
+        return *this;
+    }
+
+    bool MbEntitySchemaField::hidden() const {
+        return m_hidden || m_name == "password";
+    }
+
+    MbEntitySchemaField &MbEntitySchemaField::setHidden(const bool hidden) {
+        m_hidden = hidden || m_name == "password";
+        return *this;
+    }
+
+    bool MbEntitySchemaField::writable() const {
+        return m_writable;
+    }
+
+    MbEntitySchemaField &MbEntitySchemaField::setWritable(const bool writable) {
+        m_writable = writable;
         return *this;
     }
 
@@ -357,6 +392,8 @@ namespace mb {
             {"primary_key", m_primaryKey},
             {"system", m_isSystem},
             {"unique", m_isUnique},
+            {"hidden", hidden()},
+            {"writable", m_writable},
             {"constraints", m_constraints}
         };
 

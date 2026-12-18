@@ -407,10 +407,13 @@ namespace mb {
         {
             // Create default base object
             for (const auto &field: entity.fields()) {
+                const auto name = field["name"].get<std::string>();
                 // Skip system generated fields
-                if (const auto &name = field["name"].get<std::string>();
-                    name == "id" || name == "created" || name == "updated")
+                if (name == "id" || name == "created" || name == "updated")
                     continue;
+
+                if (body.contains(name) && !MbEntity::fieldIsWritable(field))
+                    return std::format("Field `{}` is not writable.", name);
 
                 // REQUIRED CONSTRAINT CHECK
                 if (const auto err = requiredConstraintCheck(field, body); err.has_value()) return err;
@@ -458,6 +461,9 @@ namespace mb {
                 if (const auto &name = field["name"].get<std::string>();
                     name == "id" || name == "created" || name == "updated")
                     continue;
+
+                if (!MbEntity::fieldIsWritable(field))
+                    return std::format("Field `{}` is not writable.", key);
 
                 // REQUIRED CONSTRAINT CHECK
                 if (const auto err = requiredConstraintCheck(field, body); err.has_value()) return err;
