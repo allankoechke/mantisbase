@@ -5,5 +5,6 @@ var classmb_1_1MbRtDbWorker =
     [ "addCallback", "classmb_1_1MbRtDbWorker.html#a23c4c4c7dc02d68f26be6160a1314288", null ],
     [ "isDbRunning", "classmb_1_1MbRtDbWorker.html#a786949331f25f51134a47af876e2af37", null ],
     [ "notify", "classmb_1_1MbRtDbWorker.html#a92533fb3675b231b91e00afc04976080", null ],
+    [ "restartWorker", "classmb_1_1MbRtDbWorker.html#acba8bbfc4823dbad5cb777176b04ccef", null ],
     [ "stopWorker", "classmb_1_1MbRtDbWorker.html#af3210ff435a0241f1448aaea47a942a5", null ]
 ];

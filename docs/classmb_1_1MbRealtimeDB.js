@@ -7,6 +7,7 @@ var classmb_1_1MbRealtimeDB =
     [ "dropDbHooks", "classmb_1_1MbRealtimeDB.html#a358fac49495e83b8559f58e04b195780", null ],
     [ "init", "classmb_1_1MbRealtimeDB.html#a13a81f7e661ba8929c6da044eacc27f0", null ],
     [ "notifyChange", "classmb_1_1MbRealtimeDB.html#aff1b376749fab75227463581303bc1f7", null ],
+    [ "restartWorker", "classmb_1_1MbRealtimeDB.html#af796724424ad94adb767291028f44690", null ],
     [ "runWorker", "classmb_1_1MbRealtimeDB.html#ac924ac64e7f3bae42eec0be4174a7e9b", null ],
     [ "stopWorker", "classmb_1_1MbRealtimeDB.html#aea248fce664596dc1c5ff8a006c5f649", null ]
 ];

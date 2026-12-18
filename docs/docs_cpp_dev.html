@@ -110,7 +110,7 @@ What you get</h2>
 <tr class="markdownTableRowEven">
 <td class="markdownTableBodyNone"><span class="tt">mantisbase_&lt;tag&gt;-windows-cpp-dev.zip</span>  </td><td class="markdownTableBodyNone"><span class="tt">libmantisbase.dll</span> (+ import lib) for x86-64 (<span class="tt">libs/x86</span>) and ARM64 (<span class="tt">libs/arm</span>) + Windows headers  </td></tr>
 <tr class="markdownTableRowOdd">
-<td class="markdownTableBodyNone"><span class="tt">mantisbase_&lt;tag&gt;-darwin-cpp-dev.zip</span>  </td><td class="markdownTableBodyNone"><span class="tt">libmantisbase.dylib</span> for Intel (<span class="tt">libs/x86</span>) and Apple Silicon (<span class="tt">libs/arm</span>) + macOS headers  </td></tr>
+<td class="markdownTableBodyNone"><span class="tt">mantisbase_&lt;tag&gt;-darwin-cpp-dev.zip</span>  </td><td class="markdownTableBodyNone"><span class="tt">libmantisbase.dylib</span> for Apple Silicon (<span class="tt">libs/arm</span>) + macOS headers (Intel Macs: build from source)  </td></tr>
 </table>
 <p>Download from <a href="https://github.com/allankoechke/mantisbase/releases">GitHub Releases</a> and unzip, e.g. into <span class="tt">mantisbase-linux-cpp-dev/</span>. Every package contains:</p>
 <div class="fragment"><div class="line">README.md        quick start</div>
@@ -178,7 +178,7 @@ Troubleshooting</h2>
 <tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><span class="tt">MantisBase dev package does not support '&lt;system&gt;'</span>  </td><td class="markdownTableBodyNone">You unzipped the wrong OS package — download the <span class="tt">-linux-cpp-dev</span>, <span class="tt">-windows-cpp-dev</span> or <span class="tt">-darwin-cpp-dev</span> zip matching your machine.  </td></tr>
 <tr class="markdownTableRowEven">
-<td class="markdownTableBodyNone"><span class="tt">MantisBase shared library not found: '.../libs/&lt;arch&gt;/...'</span>  </td><td class="markdownTableBodyNone">No binary for your CPU in this package (e.g. 32-bit). Check <span class="tt">libs/</span> for shipped architectures, or <a class="el" href="installation_8md.html">build from source</a>.  </td></tr>
+<td class="markdownTableBodyNone"><span class="tt">MantisBase shared library not found: '.../libs/&lt;arch&gt;/...'</span>  </td><td class="markdownTableBodyNone">No binary for your CPU in this package (e.g. Intel Mac or 32-bit). Check <span class="tt">libs/</span> for shipped architectures, or <a class="el" href="installation_8md.html">build from source</a>.  </td></tr>
 <tr class="markdownTableRowOdd">
 <td class="markdownTableBodyNone"><span class="tt">MantisBase requires libpq / libuuid</span> (Linux/macOS)  </td><td class="markdownTableBodyNone">Install <span class="tt">libpq-dev</span> and <span class="tt">uuid-dev</span> on Linux, <span class="tt">libpq</span> and <span class="tt">ossp-uuid</span> (Homebrew) on macOS (see Prerequisites).  </td></tr>
 <tr class="markdownTableRowEven">

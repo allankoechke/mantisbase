@@ -1,5 +1,9 @@
 var NAVTREEINDEX6 =
 {
+"structmb_1_1MbFormDataItem.html#a5670ebb89f76633ede9ea53df3b45126":[13,0,1,18,1],
+"structmb_1_1MbFormDataItem.html#a5670ebb89f76633ede9ea53df3b45126":[14,0,1,16,1],
+"structmb_1_1MbFormDataItem.html#a8c8166e8b31c01b021bf4d9e45300ebf":[13,0,1,18,3],
+"structmb_1_1MbFormDataItem.html#a8c8166e8b31c01b021bf4d9e45300ebf":[14,0,1,16,3],
 "structmb_1_1MbFormDataItem.html#affb83fae33ec66b80fcc482a66604516":[13,0,1,18,2],
 "structmb_1_1MbFormDataItem.html#affb83fae33ec66b80fcc482a66604516":[14,0,1,16,2],
 "structmb_1_1MbRateLimitEntry.html":[13,0,1,13],

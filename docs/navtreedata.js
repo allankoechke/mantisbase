@@ -90,10 +90,10 @@ var NAVTREEINDEX =
 "access__rules_8cpp.html",
 "classmb_1_1MbDatabase.html#a4c3ff8225ac3362495852dc6fc87973c",
 "classmb_1_1MbException.html",
-"classmb_1_1MbRequest.html#ad35111b4a2697ac500ececf5c2e7a3f3",
-"dir_04b1166daf6a52719574a9b034997170.html",
-"namespacemb.html#a80e7b76a5023b74babc342a83d288284",
-"structmb_1_1MbFormDataItem.html#affb83fae33ec66b80fcc482a66604516"
+"classmb_1_1MbRequest.html#ace600bf9ba7f85b7e72b0720f28eab64",
+"database_8h.html",
+"namespacemb.html#a7bc4f3569e0aa2a3a57186f4723e35d6",
+"structmb_1_1MbFormDataItem.html#a5670ebb89f76633ede9ea53df3b45126"
 ];
 
 var SYNCONMSG = 'click to disable panel synchronization';

@@ -127,6 +127,7 @@ Public Member Functions</h2></td></tr>
 <tr class="memitem:a358fac49495e83b8559f58e04b195780" id="r_a358fac49495e83b8559f58e04b195780"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#a358fac49495e83b8559f58e04b195780">dropDbHooks</a> (const std::string &amp;entity_name) const</td></tr>
 <tr class="memitem:ac924ac64e7f3bae42eec0be4174a7e9b" id="r_ac924ac64e7f3bae42eec0be4174a7e9b"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#ac924ac64e7f3bae42eec0be4174a7e9b">runWorker</a> (const <a class="el" href="namespacemb.html#ac765d5b31453ffc6a5cf4f415eaa3a72">RtCallback</a> &amp;callback)</td></tr>
 <tr class="memitem:aea248fce664596dc1c5ff8a006c5f649" id="r_aea248fce664596dc1c5ff8a006c5f649"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aea248fce664596dc1c5ff8a006c5f649">stopWorker</a> () const</td></tr>
+<tr class="memitem:af796724424ad94adb767291028f44690" id="r_af796724424ad94adb767291028f44690"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#af796724424ad94adb767291028f44690">restartWorker</a> () const</td></tr>
 <tr class="memitem:aff1b376749fab75227463581303bc1f7" id="r_aff1b376749fab75227463581303bc1f7"><td class="memItemLeft" align="right" valign="top">void&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="#aff1b376749fab75227463581303bc1f7">notifyChange</a> () const</td></tr>
 <tr class="inherit_header pub_methods_classmb_1_1MbAppMixin"><td colspan="2" onclick="javascript:dynsection.toggleInherit('pub_methods_classmb_1_1MbAppMixin')"><span class="dynarrow"><span class="arrowhead closed"></span></span>Public Member Functions inherited from <a class="el" href="classmb_1_1MbAppMixin.html">mb::MbAppMixin</a></td></tr>
 <tr class="memitem:a437ec05a37ffeb633618c75d225dba87 inherit pub_methods_classmb_1_1MbAppMixin" id="r_a437ec05a37ffeb633618c75d225dba87"><td class="memItemLeft" align="right" valign="top">&#160;</td><td class="memItemRight" valign="bottom"><a class="el" href="classmb_1_1MbAppMixin.html#a437ec05a37ffeb633618c75d225dba87">MbAppMixin</a> (const <a class="el" href="classmb_1_1MantisBase.html">MantisBase</a> &amp;app)</td></tr>
@@ -360,6 +361,24 @@ Static Public Member Functions</h2></td></tr>
       </table>
 </div><div class="memdoc">
 <p>Wake the worker to drain change events immediately (push, not poll). Called by the write path after a mutation commits. No-op if the worker is not running. Thread-safe. </p>
+
+</div>
+</div>
+<a id="af796724424ad94adb767291028f44690" name="af796724424ad94adb767291028f44690"></a>
+<h2 class="memtitle"><span class="permalink"><a href="#af796724424ad94adb767291028f44690">&#9670;&#160;</a></span>restartWorker()</h2>
+
+<div class="memitem">
+<div class="memproto">
+      <table class="memname">
+        <tr>
+          <td class="memname">void mb::MbRealtimeDB::restartWorker </td>
+          <td>(</td>
+          <td class="paramname"><span class="paramname"><em></em></span></td><td>)</td>
+          <td> const</td>
+        </tr>
+      </table>
+</div><div class="memdoc">
+<p>Re-open the poller connection and start the worker thread again. No-op if the worker was never created. Used by tests that briefly release SQLite file handles (e.g. Windows rename of mantis.db). </p>
 
 </div>
 </div>

@@ -96,7 +96,7 @@ $(function(){initNavTree('docs_python.html','',''); });
 <div class="contents">
 <div class="textblock"><p>Python bindings embed the MantisBase server in a process and expose the same services the C++ API does: routing, SQL, entity CRUD, schemas, auth, files, settings, logs, realtime, and mail.</p>
 <div class="fragment"><div class="line">pip install mantisbase</div>
-</div><!-- fragment --><p>Published wheels cover CPython 3.10–3.14 on Linux (x86-64 and aarch64), Windows x86-64, and macOS (arm64 and x86-64). Windows ARM64 wheels start at 3.11. Each wheel vendors <span class="tt">libmantisbase</span>, so <span class="tt">pip install</span> is enough to import it. Python 3.9 can build the extension from source and has no published wheel.</p>
+</div><!-- fragment --><p>Published wheels cover CPython 3.10–3.14 on Linux (x86-64 and aarch64), Windows x86-64, and macOS Apple Silicon (arm64). Windows ARM64 wheels start at 3.11. Each wheel vendors <span class="tt">libmantisbase</span>, so <span class="tt">pip install</span> is enough to import it. Python 3.9 and Intel Macs can build the extension from source and have no published wheel.</p>
 <p>The published copy of this page is <a href="https://allankoechke.github.io/mantisbase/docs_python.html">docs_python.html</a>.</p>
 <p><span class="tt">start()</span> refuses to serve in production when <span class="tt">MB_JWT_SECRET</span> is empty: the process exits. For local use pass <span class="tt">dev=True</span>. For anything else pass <span class="tt">secret_key</span> (or export <span class="tt">MB_JWT_SECRET</span> before creating the app).</p>
 <div class="fragment"><div class="line"><span class="keyword">import</span> mantisbase</div>

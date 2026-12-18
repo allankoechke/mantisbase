@@ -45,12 +45,13 @@ var searchData=
   ['resolverealtimeauth_42',['resolveRealtimeAuth',['../namespacemb.html#af8dd5995ffd0f4ef35c9fd85eabd7cfb',1,'mb']]],
   ['resolverealtimetoken_43',['resolveRealtimeToken',['../namespacemb.html#ae3d330dc89f3e4aa4ca7205b02feecaf',1,'mb']]],
   ['resolveschema_44',['resolveSchema',['../namespacemb.html#a833617036db5590fbff4428bf1d9f8b7',1,'mb']]],
-  ['revoke_45',['revoke',['../classmb_1_1MbApiKeyMgr.html#ae5614066d72b125571a1d515f6a71d2c',1,'mb::MbApiKeyMgr']]],
-  ['revokeadmin_46',['revokeAdmin',['../classmb_1_1MbApiKeyMgr.html#a2fadcd439705cc0f0401d08ef0e4845e',1,'mb::MbApiKeyMgr']]],
-  ['revokebyid_47',['revokeById',['../classmb_1_1MbApiKeyMgr.html#a34c10d78d5ac93bdf8ccd6d78fb993b4',1,'mb::MbApiKeyMgr']]],
-  ['router_48',['router',['../classmb_1_1MantisBase.html#a03d29b48be918d5257955342edbd433c',1,'mb::MantisBase']]],
-  ['rt_49',['rt',['../classmb_1_1MantisBase.html#a3787f93a258531e63b166ebda6141a00',1,'mb::MantisBase']]],
-  ['rules_50',['rules',['../classmb_1_1MbEntity.html#a99901a93f7034a91d3c37d6468899aba',1,'mb::MbEntity']]],
-  ['run_51',['run',['../classmb_1_1MantisBase.html#a5ecacc1acdffc4ad1150b4e36f60ce77',1,'mb::MantisBase']]],
-  ['runworker_52',['runWorker',['../classmb_1_1MbRealtimeDB.html#ac924ac64e7f3bae42eec0be4174a7e9b',1,'mb::MbRealtimeDB']]]
+  ['restartworker_45',['restartWorker',['../classmb_1_1MbRealtimeDB.html#af796724424ad94adb767291028f44690',1,'mb::MbRealtimeDB::restartWorker()'],['../classmb_1_1MbRtDbWorker.html#acba8bbfc4823dbad5cb777176b04ccef',1,'mb::MbRtDbWorker::restartWorker()']]],
+  ['revoke_46',['revoke',['../classmb_1_1MbApiKeyMgr.html#ae5614066d72b125571a1d515f6a71d2c',1,'mb::MbApiKeyMgr']]],
+  ['revokeadmin_47',['revokeAdmin',['../classmb_1_1MbApiKeyMgr.html#a2fadcd439705cc0f0401d08ef0e4845e',1,'mb::MbApiKeyMgr']]],
+  ['revokebyid_48',['revokeById',['../classmb_1_1MbApiKeyMgr.html#a34c10d78d5ac93bdf8ccd6d78fb993b4',1,'mb::MbApiKeyMgr']]],
+  ['router_49',['router',['../classmb_1_1MantisBase.html#a03d29b48be918d5257955342edbd433c',1,'mb::MantisBase']]],
+  ['rt_50',['rt',['../classmb_1_1MantisBase.html#a3787f93a258531e63b166ebda6141a00',1,'mb::MantisBase']]],
+  ['rules_51',['rules',['../classmb_1_1MbEntity.html#a99901a93f7034a91d3c37d6468899aba',1,'mb::MbEntity']]],
+  ['run_52',['run',['../classmb_1_1MantisBase.html#a5ecacc1acdffc4ad1150b4e36f60ce77',1,'mb::MantisBase']]],
+  ['runworker_53',['runWorker',['../classmb_1_1MbRealtimeDB.html#ac924ac64e7f3bae42eec0be4174a7e9b',1,'mb::MbRealtimeDB']]]
 ];
