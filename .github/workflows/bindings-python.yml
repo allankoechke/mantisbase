@@ -63,13 +63,13 @@ jobs:
     runs-on: ${{ matrix.runner }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           # Standalone bindings build: engine comes from artifacts below,
           # nanobind from pip — no submodules needed.
           fetch-depth: 1
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python-version }}
 
@@ -136,7 +136,7 @@ jobs:
         shell: bash
 
       - name: Download engine artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           pattern: mantisbase_${{ github.ref_name }}_${{ matrix.engine_platform }}-*
           path: engine-dl/
@@ -301,7 +301,7 @@ jobs:
           exit "$status"
 
       - name: Upload wheel artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: wheels-${{ matrix.engine_platform }}-py${{ matrix.python-version }}
           path: repaired/*.whl
@@ -309,11 +309,11 @@ jobs:
   build-sdist:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           submodules: recursive
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
 
@@ -328,7 +328,7 @@ jobs:
         run: python -m build --sdist bindings/python --outdir sdist/
 
       - name: Upload sdist artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: sdist
           path: sdist/*.tar.gz
@@ -345,14 +345,14 @@ jobs:
       url: https://pypi.org/p/mantisbase
     steps:
       - name: Download all wheel artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           path: dist/
           pattern: wheels-*
           merge-multiple: true
 
       - name: Download sdist artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: sdist
           path: dist/
