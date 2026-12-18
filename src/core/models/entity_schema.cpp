@@ -551,17 +551,23 @@ namespace mb {
     }
 
     std::string MbEntitySchema::toDDL() const {
-        const auto sql = mbApp().db().session();
-        const auto db_type = sql->get_backend()->get_backend_name();
-
-        std::ostringstream ddl;
-
         if (m_type == "view") {
+            std::ostringstream ddl;
             ddl << "CREATE VIEW IF NOT EXISTS " << m_name << " AS " << m_viewSqlQuery;
             return ddl.str();
         }
 
-        ddl << "CREATE TABLE IF NOT EXISTS " << m_name << " (";
+        return toCreateTableDDL(m_name, true);
+    }
+
+    std::string MbEntitySchema::toCreateTableDDL(const std::string &table_name, const bool if_not_exists) const {
+        const auto sql = mbApp().db().session();
+        std::ostringstream ddl;
+
+        ddl << "CREATE TABLE ";
+        if (if_not_exists)
+            ddl << "IF NOT EXISTS ";
+        ddl << table_name << " (";
 
         for (size_t i = 0; i < m_fields.size(); ++i) {
             if (i > 0) ddl << ", ";

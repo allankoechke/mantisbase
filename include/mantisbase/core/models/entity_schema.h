@@ -268,6 +268,14 @@ namespace mb {
          */
         [[nodiscard]] std::string toDDL() const;
 
+        /**
+         * @brief `CREATE TABLE` for @p table_name using this schema's columns and constraints.
+         *
+         * Constraint names follow this schema's entity name, which can differ from
+         * @p table_name while a replacement table is built under a temporary name.
+         */
+        [[nodiscard]] std::string toCreateTableDDL(const std::string &table_name, bool if_not_exists) const;
+
         /** @return `CREATE INDEX` statements for declared secondary indexes. */
         [[nodiscard]] std::vector<std::string> indexDDL() const;
 

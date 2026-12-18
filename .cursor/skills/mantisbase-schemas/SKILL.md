@@ -79,6 +79,8 @@ See [`examples/03-ecommerce/schemas/`](../../examples/03-ecommerce/schemas/).
 
 Migration JSON = same schema format. Rollback (`--down`) not implemented.
 
+On SQLite, `required`, `unique`, `primary_key`, foreign key, and default changes rebuild the table. A rebuild that would drop data returns **400** and names the column.
+
 ## Examples
 
 - Blog: [`examples/01-blog/schemas/posts.json`](../../examples/01-blog/schemas/posts.json)
