@@ -288,6 +288,36 @@ TEST_F(ModelsAppTest, SchemaWithIndexes) {
     EXPECT_TRUE(schema.indexes().empty());
 }
 
+TEST_F(ModelsAppTest, ValidateRejectsUnsafeIndexNames) {
+    mb::MbEntitySchema schema{mantis(), "indexed_notes", "base"};
+    mb::IndexDefinition injected;
+    injected.name = "idx;drop";
+    injected.columns = {"id"};
+    schema.addIndex(injected);
+
+    const auto err = schema.validate();
+    ASSERT_TRUE(err.has_value());
+    EXPECT_NE(err->find("idx;drop"), std::string::npos);
+
+    schema.removeIndex("idx;drop");
+    mb::IndexDefinition spaced;
+    spaced.name = "idx name";
+    spaced.columns = {"id"};
+    schema.addIndex(spaced);
+    const auto spaced_err = schema.validate();
+    ASSERT_TRUE(spaced_err.has_value());
+    EXPECT_NE(spaced_err->find("idx name"), std::string::npos);
+
+    schema.removeIndex("idx name");
+    mb::IndexDefinition bad_column;
+    bad_column.name = "idx_ok";
+    bad_column.columns = {"code;drop"};
+    schema.addIndex(bad_column);
+    const auto column_err = schema.validate();
+    ASSERT_TRUE(column_err.has_value());
+    EXPECT_NE(column_err->find("code;drop"), std::string::npos);
+}
+
 TEST_F(ModelsAppTest, ViewEntityType) {
     nlohmann::json viewSchema = {
         {"name", "active_users"},

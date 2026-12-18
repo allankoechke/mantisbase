@@ -407,6 +407,8 @@ curl -X PATCH http://localhost:7070/api/v1/schemas/posts \
 - **Update**: Include a field with an existing `id`
 - **Delete**: Include a field with an existing `id` and `"op": "delete"` or `"op": "remove"`
 
+Index `name` and `columns` must be 1–64 letters, digits, or underscores. Any other character returns **400** and the index is not created.
+
 On SQLite, changes to `required`, `unique`, `primary_key`, foreign keys, or column defaults rebuild the table inside one transaction and recreate realtime triggers. The request returns **400** when that rebuild would drop data: a `required` column that already contains nulls, a `unique` or primary-key column whose values are not unique, or a type change that cannot hold the existing values. The error names the column.
 
 > ⚠️ **Admin Only**: All schema endpoints require admin authentication. Regular users cannot access these endpoints.

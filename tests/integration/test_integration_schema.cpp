@@ -36,6 +36,9 @@ protected:
         TestHelpers::cleanupTestEntity(*client, "rebuild_req", adminToken);
         TestHelpers::cleanupTestEntity(*client, "rebuild_null", adminToken);
         TestHelpers::cleanupTestEntity(*client, "rebuild_narrow", adminToken);
+        TestHelpers::cleanupTestEntity(*client, "idx_bad_semi", adminToken);
+        TestHelpers::cleanupTestEntity(*client, "idx_bad_space", adminToken);
+        TestHelpers::cleanupTestEntity(*client, "idx_ok_items", adminToken);
         MbServerFixture::TearDown();
     }
 
@@ -637,6 +640,78 @@ TEST_F(IntegrationSchemaTest, SqliteRebuildRejectsNarrowingType) {
     ASSERT_TRUE(updated != nullptr);
     EXPECT_EQ(updated->status, 400) << updated->body;
     EXPECT_NE(updated->body.find("code"), std::string::npos) << updated->body;
+}
+
+TEST_F(IntegrationSchemaTest, InvalidIndexNameIsRejectedBeforeCreate) {
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+
+    const auto post_index = [&](const std::string &entity, const std::string &index_name) {
+        const nlohmann::json schema = {
+            {"name", entity},
+            {"type", "base"},
+            {"rules", TestHelpers::publicAccessRules()},
+            {"fields", nlohmann::json::array({
+                {{"name", "code"}, {"type", "string"}}
+            })},
+            {"indexes", nlohmann::json::array({
+                {{"name", index_name}, {"columns", nlohmann::json::array({"code"})}}
+            })}
+        };
+        return client->Post("/api/v1/schemas", headers, schema.dump(), "application/json");
+    };
+
+    auto semi = post_index("idx_bad_semi", "idx;drop");
+    ASSERT_TRUE(semi != nullptr);
+    EXPECT_EQ(semi->status, 400) << semi->body;
+    EXPECT_NE(semi->body.find("idx;drop"), std::string::npos) << semi->body;
+
+    auto spaced = post_index("idx_bad_space", "idx name");
+    ASSERT_TRUE(spaced != nullptr);
+    EXPECT_EQ(spaced->status, 400) << spaced->body;
+    EXPECT_NE(spaced->body.find("idx name"), std::string::npos) << spaced->body;
+
+    if (mantis().dbType() == "sqlite3") {
+        const auto sql = mantis().db().session();
+        int indexes = 0;
+        *sql << "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name IN ('idx;drop', 'idx name')",
+                soci::into(indexes);
+        EXPECT_EQ(indexes, 0);
+    }
+}
+
+TEST_F(IntegrationSchemaTest, ValidIndexIsCreatedAndListed) {
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+    const nlohmann::json schema = {
+        {"name", "idx_ok_items"},
+        {"type", "base"},
+        {"rules", TestHelpers::publicAccessRules()},
+        {"fields", nlohmann::json::array({
+            {{"name", "code"}, {"type", "string"}}
+        })},
+        {"indexes", nlohmann::json::array({
+            {{"name", "idx_ok_code"}, {"columns", nlohmann::json::array({"code"})}}
+        })}
+    };
+
+    auto created = client->Post("/api/v1/schemas", headers, schema.dump(), "application/json");
+    ASSERT_TRUE(created != nullptr);
+    ASSERT_EQ(created->status, 201) << created->body;
+
+    auto current = client->Get("/api/v1/schemas/idx_ok_items", headers);
+    ASSERT_TRUE(current != nullptr);
+    ASSERT_EQ(current->status, 200) << current->body;
+    const auto body = nlohmann::json::parse(current->body);
+    ASSERT_TRUE(body["data"]["schema"].contains("indexes"));
+    ASSERT_EQ(body["data"]["schema"]["indexes"].size(), 1);
+    EXPECT_EQ(body["data"]["schema"]["indexes"][0]["name"], "idx_ok_code");
+
+    if (mantis().dbType() == "sqlite3") {
+        const auto sql = mantis().db().session();
+        int indexes = 0;
+        *sql << "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'idx_ok_code'",
+                soci::into(indexes);
+        EXPECT_EQ(indexes, 1);
+    }
 }
 
 class IntegrationMigrateTest : public MbServerFixture {

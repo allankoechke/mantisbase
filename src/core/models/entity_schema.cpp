@@ -1,5 +1,6 @@
 #include "../../../include/mantisbase/core/models/entity_schema.h"
 #include "../../../include/mantisbase/core/models/validators.h"
+#include "../../../include/mantisbase/utils/utils.h"
 #include "mantisbase/core/exceptions.h"
 
 #include <algorithm>
@@ -617,14 +618,16 @@ namespace mb {
 
     std::vector<std::string> MbEntitySchema::indexDDL() const {
         std::vector<std::string> stmts;
+        const auto table_name = sqlIdentifier(m_name);
         for (const auto &idx : m_indexes) {
+            const auto index_name = sqlIdentifier(idx.name);
             std::ostringstream ddl;
             ddl << "CREATE ";
             if (idx.unique) ddl << "UNIQUE ";
-            ddl << "INDEX IF NOT EXISTS " << idx.name << " ON " << m_name << "(";
+            ddl << "INDEX IF NOT EXISTS " << index_name << " ON " << table_name << "(";
             for (size_t i = 0; i < idx.columns.size(); ++i) {
                 if (i > 0) ddl << ", ";
-                ddl << idx.columns[i];
+                ddl << sqlIdentifier(idx.columns[i]);
             }
             ddl << ")";
             stmts.push_back(ddl.str());
@@ -842,6 +845,18 @@ namespace mb {
                         return "Entity schema does not have field: `" + field_name + "` required for `" + table_schema.
                                type() + "` types.";
                 }
+            }
+        }
+
+        for (const auto &idx: table_schema.indexes()) {
+            try {
+                sqlIdentifier(idx.name);
+                if (idx.columns.empty())
+                    return std::format("Index `{}` must name at least one column.", idx.name);
+                for (const auto &column: idx.columns)
+                    sqlIdentifier(column);
+            } catch (const MbException &e) {
+                return e.what();
             }
         }
 

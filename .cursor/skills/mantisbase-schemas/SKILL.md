@@ -81,6 +81,8 @@ Migration JSON = same schema format. Rollback (`--down`) not implemented.
 
 On SQLite, `required`, `unique`, `primary_key`, foreign key, and default changes rebuild the table. A rebuild that would drop data returns **400** and names the column.
 
+Index names and columns must be 1–64 letters, digits, or underscores. Anything else returns **400** and creates no index.
+
 ## Examples
 
 - Blog: [`examples/01-blog/schemas/posts.json`](../../examples/01-blog/schemas/posts.json)
