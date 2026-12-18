@@ -18,21 +18,21 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           # package-dev.cmake copies 3rd-party headers straight from the source tree.
           submodules: recursive
           fetch-depth: 1
 
       - name: Download library artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           pattern: mantisbase_${{ github.ref_name }}_*-lib
           path: ./dev-staging/
           merge-multiple: true
 
       - name: Download headers artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           pattern: mantisbase_${{ github.ref_name }}_*-headers
           path: ./dev-headers/
@@ -59,7 +59,7 @@ jobs:
           (cd ${{ github.workspace }}/dev-package/darwin && zip -r ../../mantisbase_${{ github.ref_name }}-darwin-cpp-dev.zip README.md VERSION mantisbase.d.ts include/ libs/ cmake/)
 
       - name: Upload dev zip artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           # NOTE: the artifact name must keep the `.zip` suffix — the release
           # job downloads by artifact-name pattern `mantisbase_<tag>*.zip`,
@@ -78,11 +78,11 @@ jobs:
       channel: ${{ steps.meta.outputs.channel }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           pattern: mantisbase_${{ github.ref_name }}*.zip
           path: ./artifacts
