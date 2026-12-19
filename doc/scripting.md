@@ -18,7 +18,7 @@ Copy `mantisbase.d.ts` (repo root) next to your scripts for autocompletion and i
 cp mantisbase.d.ts ./scripts/
 ```
 
-It covers the whole JS surface: `app` (router, db, settings, auth, API keys, OAuth, mailer, files, logs, realtime), `middlewares`, `utils`, `console`, request/response objects, and the `onServerStart` / `onRecordCreated` / `onRecordUpdated` lifecycle hooks.
+It covers the whole JS surface: `app` (router, db, settings, auth, API keys, OAuth, mailer, files, logs, realtime, http), `middlewares`, `utils`, `console`, request/response objects, and the `onServerStart` / `onRecordCreated` / `onRecordUpdated` lifecycle hooks.
 
 ### Build and runtime switches
 
@@ -30,7 +30,7 @@ It covers the whole JS surface: `app` (router, db, settings, auth, API keys, OAu
 
 ### Thread safety
 
-All JavaScript execution uses a **single Duktape context** guarded by a mutex. Custom route handlers and middleware run under this lock on Drogon worker threads. Keep handlers fast; delegate heavy or blocking work to C++ APIs or async patterns outside the script lock.
+All JavaScript execution uses a **single Duktape context** guarded by a mutex. JavaScript routes run on a worker thread, not the server event loop, so a script can call back into this server with `app.http()`. Keep handlers fast. A script route must not request another script route, because the script lock is held until the call returns.
 
 ## Application
 Mantis exposes a global object `app` that provides access to the following properties. Despite them being both `READ` and `WRITE`, note that some of these properties are evaluated only once when initializing, as such, update to the values will not have any impact.
@@ -56,6 +56,7 @@ Additionally, some methods are exposed on the `app` object:
 - `app.logs()`: Structured logging (`info`, `warn`, `error`, `critical`, `debug`, `trace`). `error` and `critical` both record a critical log. `info`, `warn`, and `critical` are queued into the log database. `debug` and `trace` stay on the console unless `databaseDebugLogs` is true.
 - `app.rt()`: Realtime change notifications (`notifyChange`, `addDbHooks`, `dropDbHooks`).
 - `app.loadScript(path)`: Load an additional script relative to `scriptsDir`.
+- `app.http()`: Outbound HTTP, file upload and download, WebSocket, and Server-Sent Events. See [HTTP client](#http-client).
 
 ### Settings
 
@@ -393,3 +394,60 @@ Mantis exposes an object `utils` which has the following utility functions.
 ### Realtime
 
 `app.rt().notifyChange()` wakes the worker. `addDbHooks(entity)` and `dropDbHooks(entity)` install or remove the database triggers for one entity. Fan-out of a single event uses `app.router().broadcastChange(eventJson)`.
+
+### HTTP client
+
+`app.http()` is a blocking client with a `fetch`-shaped response. It does not expose the server's HTTP library. Calls run on a separate network thread, so a script can request this same server. A script route holds the script lock until the call returns, so it must not request another route that also runs JavaScript.
+
+`fetch(url, options)` and the `get`, `post`, `put`, `patch`, and `delete` helpers (`del` is the same as `delete`) return:
+
+| Field | Meaning |
+|---|---|
+| `ok` | `true` when `status` is 2xx and `error` is empty |
+| `status` | HTTP status, or `0` when the request did not complete |
+| `statusText` | Short reason, such as `OK` |
+| `url` | Final URL after redirects |
+| `headers` | Response headers, names in lowercase |
+| `body` | Response text. Binary bodies are base64 and `encoding` is `"base64"` |
+| `bytes` | Body size in bytes |
+| `error` | Empty on success, otherwise a transport or URL error |
+
+`options` is an object:
+
+- `method`: used by `fetch`. The helpers set this themselves.
+- `headers`: object of strings.
+- `query`: object appended to the query string.
+- `json`: encoded as JSON and sent as `application/json`.
+- `form`: object encoded as `application/x-www-form-urlencoded`.
+- `body`: raw string.
+- `timeout`: milliseconds. The default is 30 seconds. `0` waits without a limit.
+- `redirects`: how many redirects to follow, from 0 to 10. The default is 5. `301`, `302`, and `303` continue as `GET`. `307` and `308` keep the method and body.
+- `insecure`: `true` skips TLS certificate checks.
+
+```js
+const http = app.http();
+const health = http.get("http://127.0.0.1:" + app.port + "/api/v1/health");
+const created = http.post("https://example.com/api/v1/entities/notes", {
+    headers: { Authorization: "Bearer " + token },
+    json: { title: "Hello" },
+    timeout: 5000
+});
+const note = JSON.parse(created.body);
+```
+
+`download(url, path, options)` writes the response body to `path` and returns the same object plus `path`, without copying the body into the script. `upload(url, path, options)` sends `path` as `multipart/form-data`. `field` defaults to `"file"`. `filename` and `contentType` override the file part. `fields` is an object of extra form fields. `sent` is the number of file bytes read.
+
+`webSocket(url, options)` accepts `ws`, `wss`, `http`, or `https`. `http` is opened as `ws`, and `https` as `wss`. `connected()` is `true` after the handshake. `send(text)` and `sendJson(value)` write a text frame. `receive(timeoutMs)` returns `{ type, data }` or `null` on timeout. `type` is `text`, `binary`, `ping`, `pong`, or `close`. Binary frames set `encoding` to `"base64"`. `close()` ends the socket. `error()` is empty after a successful handshake.
+
+`eventSource(url, options)` reads a Server-Sent Events stream. `next(timeoutMs)` returns `{ event, data, id }` or `null` on timeout. `event` defaults to `"message"`. `close()` ends the stream. `error()` is set when the connection fails.
+
+```js
+const ws = http.webSocket("ws://127.0.0.1:" + app.port + "/api/v1/realtime/ws");
+const welcome = ws.receive(5000);
+ws.sendJson({ type: "subscribe", topics: ["notes"] });
+ws.close();
+
+const stream = http.eventSource("http://127.0.0.1:" + app.port + "/api/v1/realtime");
+const connected = stream.next(5000);
+stream.close();
+```

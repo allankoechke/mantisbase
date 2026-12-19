@@ -8,7 +8,11 @@
 #include "../../include/mantisbase/core/metrics.h"
 
 #include <drogon/drogon.h>
+#include <trantor/net/EventLoop.h>
+
+#include <exception>
 #include <regex>
+#include <thread>
 
 namespace mb {
     std::string MbRouter::convertPathToDrogon(const std::string &httplib_path) {
@@ -120,6 +124,10 @@ namespace mb {
         return drogon::Get;
     }
 
+    void MbRouter::markRunOffLoop(const std::string &method, const std::string &path) {
+        m_routeRegistry.markRunOffLoop(method, path);
+    }
+
     void MbRouter::registerDrogonHandler(const std::string &method, const std::string &path) const {
         const auto drogon_path = convertPathToDrogon(path);
         const auto drogon_method = toDrogonMethod(method);
@@ -131,6 +139,7 @@ namespace mb {
                 ](
             const drogon::HttpRequestPtr &req,
             std::function<void(const drogon::HttpResponsePtr &)> &&callback) {
+            auto serve = [this, _method, _path, req]() -> drogon::HttpResponsePtr {
             struct InflightGuard {
                 InflightGuard() { metricsAddInflight(1); }
                 ~InflightGuard() { metricsAddInflight(-1); }
@@ -194,12 +203,42 @@ namespace mb {
                 response["error"] = std::format("{} {} Route Not Found", _method, _path);
                 response["data"] = json::object();
                 ma_res.sendJSON(404, response);
-                callback(ma_res.drogonResponse());
-                return;
+                return ma_res.drogonResponse();
             }
 
             executeMiddlewareChain(ma_req, ma_res, route);
-            callback(ma_res.drogonResponse());
+            return ma_res.drogonResponse();
+            };
+
+            const auto *registered = m_routeRegistry.find(_method, _path);
+            if (registered != nullptr && registered->runOffLoop) {
+                auto *io_loop = trantor::EventLoop::getEventLoopOfCurrentThread();
+                std::thread([serve, callback = std::move(callback), io_loop]() mutable {
+                    drogon::HttpResponsePtr response;
+                    try {
+                        response = serve();
+                    } catch (const std::exception &ex) {
+                        response = drogon::HttpResponse::newHttpResponse();
+                        response->setStatusCode(drogon::k500InternalServerError);
+                        response->setContentTypeCode(drogon::CT_TEXT_PLAIN);
+                        response->setBody(ex.what());
+                    }
+                    if (!response) {
+                        response = drogon::HttpResponse::newHttpResponse();
+                        response->setStatusCode(drogon::k500InternalServerError);
+                    }
+                    if (io_loop != nullptr) {
+                        io_loop->queueInLoop([callback = std::move(callback), response]() {
+                            callback(response);
+                        });
+                        return;
+                    }
+                    callback(response);
+                }).detach();
+                return;
+            }
+
+            callback(serve());
         };
 
         drogon::app().registerHandler(drogon_path, std::move(handler), {drogon_method});

@@ -108,6 +108,9 @@ namespace mb {
 
         const std::vector<MbMiddlewareFn> &preRoutingMiddlewares() const { return m_preRoutingMiddlewares; }
 
+        /** JavaScript routes run off the event loop so a script can request this server. */
+        void markRunOffLoop(const std::string &method, const std::string &path);
+
 #ifdef MB_SCRIPTING_ENABLED
         /** Register a custom route from JavaScript (`app.router().addRoute(...)`). */
         duk_ret_t bindRoute(duk_context *ctx);

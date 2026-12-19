@@ -84,6 +84,8 @@ interface MantisBaseApp {
     rt(): MbRealtime;
     /** Outbound SMTP mailer. */
     mailer(): MbMailer;
+    /** Outbound HTTP, files, WebSocket, and Server-Sent Events. */
+    http(): MbHttp;
     /** Load an additional script relative to `scriptsDir`. */
     loadScript(path: string): void;
 }
@@ -459,6 +461,151 @@ interface MbUtils {
     safeContentType(extension: string): string;
     /** `true` for `true`, `1`, `on`, and `yes`. */
     strToBool(value: string): boolean;
+}
+
+/** Options for `MbHttp.fetch` and the method helpers. */
+interface MbHttpOptions {
+    /** Used by `fetch`. The method helpers set this themselves. */
+    method?: string;
+    /** Request headers. */
+    headers?: Record<string, string>;
+    /** Query parameters appended to the URL. */
+    query?: Record<string, string | number | boolean>;
+    /** JSON body. Sets `Content-Type: application/json` unless `headers` already has one. */
+    json?: any;
+    /** Form body encoded as `application/x-www-form-urlencoded`. */
+    form?: Record<string, string | number | boolean>;
+    /** Raw request body. */
+    body?: string;
+    /** Milliseconds to wait. Default `30000`. `0` waits without a limit. */
+    timeout?: number;
+    /** Redirects to follow, from 0 to 10. Default `5`. */
+    redirects?: number;
+    /** Skip TLS certificate checks when `true`. */
+    insecure?: boolean;
+}
+
+/** Completed HTTP call returned by `app.http()`. */
+interface MbHttpResponse {
+    /** `true` when `status` is 2xx and `error` is empty. */
+    ok: boolean;
+    /** HTTP status, or `0` when the request did not complete. */
+    status: number;
+    /** Short reason such as `OK`. */
+    statusText: string;
+    /** Final URL after redirects. */
+    url: string;
+    /** Response headers with lowercase names. */
+    headers: Record<string, string>;
+    /** Response text, or base64 when `encoding` is `"base64"`. Omitted by `download`. */
+    body?: string;
+    /** Set to `"base64"` when `body` is not UTF-8 text. */
+    encoding?: string;
+    /** Body size in bytes. */
+    bytes: number;
+    /** Empty on success. */
+    error: string;
+    /** File written by `download`. */
+    path?: string;
+    /** File bytes read by `upload`. */
+    sent?: number;
+}
+
+/** Options for `MbHttp.upload`. */
+interface MbHttpUploadOptions extends MbHttpOptions {
+    /** Multipart field name. Default `"file"`. */
+    field?: string;
+    /** File name sent to the server. Defaults to the path's file name. */
+    filename?: string;
+    /** Content type of the file part. Default `application/octet-stream`. */
+    contentType?: string;
+    /** Extra multipart fields. */
+    fields?: Record<string, string | number | boolean>;
+}
+
+/** One frame from `MbWebSocket.receive`. */
+interface MbWebSocketMessage {
+    /** `text`, `binary`, `ping`, `pong`, or `close`. */
+    type: string;
+    /** Frame payload. Base64 when `encoding` is `"base64"`. */
+    data: string;
+    /** Set to `"base64"` for binary frames. */
+    encoding?: string;
+}
+
+/** WebSocket returned by `MbHttp.webSocket`. */
+interface MbWebSocket {
+    /** `true` after the handshake and before `close`. */
+    connected(): boolean;
+    /** Empty after a successful handshake. */
+    error(): string;
+    /** Send a text frame. Returns `false` when the socket is not open. */
+    send(data: string): boolean;
+    /** Send a JSON text frame. */
+    sendJson(value: any): boolean;
+    /** Next frame, or `null` on timeout. `timeoutMs` defaults to `30000`. */
+    receive(timeoutMs?: number): MbWebSocketMessage | null;
+    /** Close the socket. */
+    close(): void;
+}
+
+/** One Server-Sent Event from `MbEventSource.next`. */
+interface MbSseEvent {
+    /** Event name. `"message"` when the server omits one. */
+    event?: string;
+    /** Event data, without the trailing blank line. */
+    data?: string;
+    /** Last event id. */
+    id?: string;
+    /** `true` when the stream has ended. */
+    closed?: boolean;
+    /** Set when the stream failed. */
+    error?: string;
+}
+
+/** Server-Sent Events stream returned by `MbHttp.eventSource`. */
+interface MbEventSource {
+    /** Empty while the stream is usable. */
+    error(): string;
+    /** Next event, or `null` on timeout. `timeoutMs` defaults to `30000`. */
+    next(timeoutMs?: number): MbSseEvent | null;
+    /** Close the stream. */
+    close(): void;
+}
+
+/**
+ * Outbound client returned by `app.http()`.
+ * Calls block the script. A script route must not request another script route.
+ */
+interface MbHttp {
+    /** Send a request. `options.method` defaults to `GET`. */
+    fetch(url: string, options?: MbHttpOptions): MbHttpResponse;
+    /** `fetch` with method `GET`. */
+    get(url: string, options?: MbHttpOptions): MbHttpResponse;
+    /** `fetch` with method `POST`. */
+    post(url: string, options?: MbHttpOptions): MbHttpResponse;
+    /** `fetch` with method `PUT`. */
+    put(url: string, options?: MbHttpOptions): MbHttpResponse;
+    /** `fetch` with method `PATCH`. */
+    patch(url: string, options?: MbHttpOptions): MbHttpResponse;
+    /** `fetch` with method `DELETE`. */
+    delete(url: string, options?: MbHttpOptions): MbHttpResponse;
+    /** Same as `delete`, for call sites that avoid the `delete` keyword. */
+    del(url: string, options?: MbHttpOptions): MbHttpResponse;
+    /** Write the response body to `path`. */
+    download(url: string, path: string, options?: MbHttpOptions): MbHttpResponse;
+    /** Send `path` as multipart form data. */
+    upload(url: string, path: string, options?: MbHttpUploadOptions): MbHttpResponse;
+    /**
+     * Open a WebSocket. `http` is treated as `ws`, and `https` as `wss`.
+     * `options.timeout` is the handshake timeout in milliseconds.
+     */
+    webSocket(url: string, options?: MbHttpOptions): MbWebSocket;
+    /**
+     * Open a Server-Sent Events stream.
+     * `options.timeout` is the time to wait for response headers, in milliseconds.
+     */
+    eventSource(url: string, options?: MbHttpOptions): MbEventSource;
 }
 
 /** Console output (goes to the server stdout). */

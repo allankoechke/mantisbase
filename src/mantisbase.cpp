@@ -7,6 +7,7 @@
 
 #ifdef MB_SCRIPTING_ENABLED
 #include "../include/mantisbase/scripting/scripting_engine.h"
+#include "../include/mantisbase/scripting/http_client.h"
 #endif
 
 #include <cmrc/cmrc.hpp>
@@ -47,6 +48,7 @@ namespace mb {
         // Run any shutdown scripting actions before we exit
         if (m_scripting) m_scripting->fireOnServerShutdown();
         m_scripting.reset();
+        m_http.reset();
 #endif
 
         close(); // Confirm all units were closed/cleared before we exit
@@ -768,6 +770,12 @@ namespace mb {
 
     MbMailer *MantisBase::duk_mailer() const {
         return m_mailer.get();
+    }
+
+    MbHttp *MantisBase::duk_http() const {
+        if (!m_http)
+            m_http = std::make_unique<MbHttp>();
+        return m_http.get();
     }
 
     void MantisBase::loadScriptJs(const std::string &relativePath) const {

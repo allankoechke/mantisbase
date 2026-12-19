@@ -293,3 +293,61 @@ app.router().get("/api/v1/test/scripting/env-open", function (req, res) {
 app.router().get("/api/v1/test/scripting/rate-limit", function (req, res) {
     res.json(200, { reached: true });
 }, middlewares.rateLimit(1, 60, false));
+
+app.router().get("/api/v1/test/scripting/http", function (req, res) {
+    var base = "http://127.0.0.1:" + app.port;
+    try {
+        var http = app.http();
+        var fetched = http.get(base + "/api/v1/health");
+        // /api/v1/health accepts GET only. POST and upload still complete; 405 means the body was delivered.
+        var posted = http.post(base + "/api/v1/health", {
+            json: { ping: true },
+            headers: { "X-Script-Client": "mantis" }
+        });
+        var dir = app.dataDir;
+        if (dir.charAt(dir.length - 1) !== "/")
+            dir += "/";
+        var path = dir + "script-http-health.txt";
+        var saved = http.download(base + "/api/v1/health", path);
+        var uploaded = http.upload(base + "/api/v1/health", path, {
+            field: "file",
+            filename: "health.txt",
+            contentType: "text/plain"
+        });
+        var bad = http.get("not-a-url");
+        var removed = http.del(base + "/api/v1/health");
+
+        var ws = http.webSocket("ws://127.0.0.1:" + app.port + "/api/v1/realtime/ws", { timeout: 5000 });
+        var msg = ws.error() ? null : ws.receive(5000);
+        ws.close();
+        var welcome = msg && msg.type === "text" ? JSON.parse(msg.data) : null;
+
+        var es = http.eventSource(base + "/api/v1/realtime", { timeout: 5000 });
+        var ev = es.error() ? null : es.next(5000);
+        var streamError = es.error();
+        es.close();
+        var connected = ev && ev.event === "connected" ? JSON.parse(ev.data) : null;
+
+        res.json(200, {
+            fetched: fetched.ok === true && fetched.status === 200 && fetched.body.indexOf("OK") >= 0 && fetched.error === "",
+            posted: posted.error === "" && posted.status === 405,
+            saved: saved.ok === true && saved.bytes > 0 && saved.path === path,
+            uploaded: uploaded.error === "" && uploaded.status === 405 && uploaded.sent > 0,
+            badUrl: bad.ok === false && bad.error.length > 0,
+            deleted: removed.error === "" && removed.status > 0,
+            socket: welcome !== null && welcome.type === "connected" && welcome.client_id.indexOf("rt_ws_") === 0,
+            stream: connected !== null && connected.client_id.indexOf("rt_sse_") === 0,
+            errors: [
+                fetched.error ? "fetch:" + fetched.error : "",
+                posted.error ? "post:" + posted.error : "",
+                saved.error ? "download:" + saved.error : "",
+                uploaded.error ? "upload:" + uploaded.error + " status=" + uploaded.status : "",
+                ws.error() ? "ws:" + ws.error() : "",
+                streamError ? "sse:" + streamError : "",
+                ev && ev.event !== "connected" ? "sse-event:" + ev.event : ""
+            ].join(" ")
+        });
+    } catch (err) {
+        res.json(500, { error: "" + err, fetched: false });
+    }
+});

@@ -63,6 +63,7 @@ namespace mb {
     }
 
     void MbScriptingEngine::registerBindings() const {
+        registerHttpBindings(m_ctx);
         registerAppBindings(m_ctx, &m_app);
         registerRequestBindings(m_ctx);
         registerResponseBindings(m_ctx);

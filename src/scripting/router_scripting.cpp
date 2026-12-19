@@ -102,6 +102,7 @@ namespace mb {
                 return DUK_RET_TYPE_ERROR;
             }
 
+            router->markRunOffLoop(method, path);
             router->mbApp().logger().debug("Scripting", fmt::format("Registered JS route {} {}", method, path));
             return 0;
         }

@@ -28,6 +28,7 @@ namespace mb {
     void registerFilesBindings(duk_context *ctx);
     void registerLogsBindings(duk_context *ctx);
     void registerRealtimeBindings(duk_context *ctx);
+    void registerHttpBindings(duk_context *ctx);
 }
 
 #endif // MB_SCRIPTING_ENABLED

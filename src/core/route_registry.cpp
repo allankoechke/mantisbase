@@ -16,6 +16,12 @@ namespace mb {
         routes[{method, path}] = {.middlewares = middlewares, .handler = handler};
     }
 
+    void MbRouteRegistry::markRunOffLoop(const std::string &method, const std::string &path) {
+        const auto it = routes.find({method, path});
+        if (it != routes.end())
+            it->second.runOffLoop = true;
+    }
+
     const MbRouteHandler *MbRouteRegistry::find(const std::string &method, const std::string &path) const {
         const auto it = routes.find({method, path});
         return it != routes.end() ? &it->second : nullptr;

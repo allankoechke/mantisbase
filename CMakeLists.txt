@@ -155,6 +155,8 @@ if(MB_SCRIPTING_ENABLED)
         src/scripting/bindings/files_bindings.cpp
         src/scripting/bindings/logs_bindings.cpp
         src/scripting/bindings/realtime_bindings.cpp
+        src/scripting/bindings/http_bindings.cpp
+        src/scripting/http_client.cpp
     )
 endif()
 
