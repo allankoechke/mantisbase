@@ -2,13 +2,14 @@
   import { onMount } from 'svelte'
   import DashboardLayout from './lib/DashboardLayout.svelte'
   import EntityList from './lib/EntityList.svelte'
+  import EntitySettings from './lib/EntitySettings.svelte'
   import RecordTable from './lib/RecordTable.svelte'
   import LoginPage from './pages/LoginPage.svelte'
   import SetupPage from './pages/SetupPage.svelte'
   import { authState, logout, refreshSession } from './lib/auth.svelte'
   import { getHealth } from './lib/api'
   import { applyTheme, readStoredTheme, type ThemeName } from './lib/theme'
-  import { matchRoute, navigate, startRouter, subscribeRoute, type RouteMatch } from './lib/router'
+  import { hrefFor, matchRoute, navigate, startRouter, subscribeRoute, type RouteMatch } from './lib/router'
 
   let theme = $state<ThemeName>(readStoredTheme())
   let healthLabel = $state('Checking API…')
@@ -78,7 +79,7 @@
 {:else}
   <DashboardLayout {theme} onToggleTheme={toggleTheme} onLogout={handleLogout}>
     {#snippet sidebar()}
-      <EntityList selected={route.name === 'entity' ? route.params.name : ''} />
+      <EntityList selected={route.name === 'entity' || route.name === 'entity-settings' ? route.params.name : ''} />
     {/snippet}
 
     {#snippet header()}
@@ -86,6 +87,8 @@
         <h1>
           {#if route.name === 'entity'}
             Entity '{route.params.name}' data
+          {:else if route.name === 'entity-settings'}
+            Entity '{route.params.name}' settings
           {:else if route.name === 'logs'}
             Logs
           {:else if route.name === 'admins'}
@@ -99,12 +102,15 @@
         <p>{healthLabel}</p>
       </div>
       {#if route.name === 'entity'}
+        <a class="ghost" href={hrefFor(`/entities/${encodeURIComponent(route.params.name)}/settings`)}>Entity settings</a>
         <button class="primary" type="button" onclick={() => (createTick += 1)}>New Record</button>
       {/if}
     {/snippet}
 
     {#if route.name === 'entity'}
       <RecordTable entity={route.params.name} {createTick} />
+    {:else if route.name === 'entity-settings'}
+      <EntitySettings entity={route.params.name} />
     {:else}
       <div class="empty-table">
         <p>No entity selected.</p>
