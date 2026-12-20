@@ -28,11 +28,25 @@
   let editing = $state<Record<string, unknown> | null>(null)
   let pendingDelete = $state<string[] | null>(null)
   let selected = $state<string[]>([])
-  const readOnly = $derived(schema?.type === 'view')
+  const readOnly = $derived(!schema || schema.type === 'view')
 
-  const allColumns = $derived(schema?.fields?.filter((field) => !field.hidden) ?? [])
+  const inferredFields = $derived.by((): SchemaField[] => {
+    const names = new Set<string>()
+    for (const row of page?.items ?? []) {
+      for (const key of Object.keys(row)) names.add(key)
+    }
+    return [...names].map((name) => ({ id: name, name, type: 'string' }))
+  })
+  const allColumns = $derived.by(() => {
+    const fromSchema = schema?.fields?.filter((field) => !field.hidden) ?? []
+    return fromSchema.length > 0 ? fromSchema : inferredFields
+  })
   const columns = $derived(allColumns.filter((field) => !hiddenColumns.includes(field.name)))
-  const filterable = $derived(schema?.fields?.filter(canFilterField) ?? [])
+  const filterable = $derived(
+    (schema?.fields?.filter(canFilterField) ?? []).length > 0
+      ? (schema?.fields?.filter(canFilterField) ?? [])
+      : inferredFields,
+  )
   const selectedFilterField = $derived(filterable.find((field) => field.name === filterField) ?? null)
 
   function columnStorageKey(name: string): string {
@@ -79,8 +93,8 @@
   async function loadSchema() {
     const record = await apiGet<{ schema: EntitySchema }>(`/api/v1/schemas/${encodeURIComponent(entity)}`)
     schema = record.schema
-    if (!filterField && record.schema.fields) {
-      const first = record.schema.fields.find(canFilterField)
+    if (!filterField) {
+      const first = record.schema.fields?.find(canFilterField)
       filterField = first?.name ?? ''
     }
   }
@@ -95,6 +109,9 @@
       page = await apiGet<ListPage<Record<string, unknown>>>(
         `/api/v1/entities/${encodeURIComponent(entity)}?${params}`,
       )
+      if (!filterField && page.items[0]) {
+        filterField = Object.keys(page.items[0])[0] ?? ''
+      }
       after = nextAfter
     } catch (err) {
       error = err instanceof ApiError ? err.message : 'Could not load records.'
@@ -253,6 +270,9 @@
 </script>
 
 <div class="records">
+  {#if readOnly}
+    <p class="muted">View entities are read-only. Records come from the saved SQL query.</p>
+  {/if}
   <div class="toolbar">
     <button class="ghost" type="button" onclick={() => (filtersOpen = !filtersOpen)}>
       Filters{appliedFilter ? ' · on' : ''}

@@ -7,14 +7,16 @@
   import LoginPage from './pages/LoginPage.svelte'
   import SetupPage from './pages/SetupPage.svelte'
   import { authState, logout, refreshSession } from './lib/auth.svelte'
-  import { getHealth } from './lib/api'
+  import { apiGet, getHealth } from './lib/api'
   import { applyTheme, readStoredTheme, type ThemeName } from './lib/theme'
   import { hrefFor, matchRoute, navigate, startRouter, subscribeRoute, type RouteMatch } from './lib/router'
+  import type { EntitySchema, SchemaRecord } from './lib/types'
 
   let theme = $state<ThemeName>(readStoredTheme())
   let healthLabel = $state('Checking API…')
   let route = $state<RouteMatch>(matchRoute())
   let createTick = $state(0)
+  let entityType = $state<EntitySchema['type'] | ''>('')
 
   $effect(() => {
     applyTheme(theme)
@@ -57,6 +59,25 @@
 
     if (authState.authenticated && (route.name === 'login' || route.name === 'unknown')) {
       navigate('/entities', true)
+    }
+  })
+
+  $effect(() => {
+    const name = route.name === 'entity' || route.name === 'entity-settings' ? route.params.name : ''
+    if (!name || !authState.authenticated) {
+      entityType = ''
+      return
+    }
+    let cancelled = false
+    void apiGet<SchemaRecord>(`/api/v1/schemas/${encodeURIComponent(name)}`)
+      .then((record) => {
+        if (!cancelled) entityType = record.schema.type
+      })
+      .catch(() => {
+        if (!cancelled) entityType = ''
+      })
+    return () => {
+      cancelled = true
     }
   })
 
@@ -103,7 +124,9 @@
       </div>
       {#if route.name === 'entity'}
         <a class="ghost" href={hrefFor(`/entities/${encodeURIComponent(route.params.name)}/settings`)}>Entity settings</a>
-        <button class="primary" type="button" onclick={() => (createTick += 1)}>New Record</button>
+        {#if entityType && entityType !== 'view'}
+          <button class="primary" type="button" onclick={() => (createTick += 1)}>New Record</button>
+        {/if}
       {/if}
     {/snippet}
 
