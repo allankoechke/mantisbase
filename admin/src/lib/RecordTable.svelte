@@ -28,7 +28,8 @@
   let editing = $state<Record<string, unknown> | null>(null)
   let pendingDelete = $state<string[] | null>(null)
   let selected = $state<string[]>([])
-  const readOnly = $derived(!schema || schema.type === 'view')
+  const readOnly = $derived(schema?.type === 'view')
+  const mutationsReady = $derived(Boolean(schema) && schema?.type !== 'view')
 
   const inferredFields = $derived.by((): SchemaField[] => {
     const names = new Set<string>()
@@ -56,11 +57,11 @@
   function readHiddenColumns(name: string): string[] {
     try {
       const raw = sessionStorage.getItem(columnStorageKey(name))
-      if (!raw) return []
+      if (!raw) return ['created', 'updated']
       const parsed = JSON.parse(raw) as unknown
-      return Array.isArray(parsed) ? parsed.filter((item) => typeof item === 'string') : []
+      return Array.isArray(parsed) ? parsed.filter((item) => typeof item === 'string') : ['created', 'updated']
     } catch {
-      return []
+      return ['created', 'updated']
     }
   }
 
@@ -280,8 +281,8 @@
     <button class="ghost" type="button" onclick={() => (columnsOpen = !columnsOpen)}>
       Columns
     </button>
-    {#if !readOnly}
-      <button class="primary" type="button" onclick={() => (createOpen = true)}>New Record</button>
+    {#if mutationsReady}
+      <button class="primary" type="button" onclick={() => (createOpen = true)}>+ New Record</button>
       <button class="danger" type="button" disabled={selected.length === 0} onclick={() => (pendingDelete = selected)}>
         Delete selected
       </button>
@@ -355,13 +356,13 @@
       <table>
         <thead>
           <tr>
-            {#if !readOnly}
+            {#if mutationsReady}
               <th></th>
             {/if}
             {#each columns as column (column.id)}
               <th>{column.name}</th>
             {/each}
-            {#if !readOnly}
+            {#if mutationsReady}
               <th>Actions</th>
             {/if}
           </tr>
@@ -369,12 +370,12 @@
         <tbody>
           {#if !page || page.items.length === 0}
             <tr>
-              <td colspan={Math.max(columns.length + (readOnly ? 0 : 2), 1)}>No records.</td>
+              <td colspan={Math.max(columns.length + (mutationsReady ? 2 : 0), 1)}>No records.</td>
             </tr>
           {:else}
             {#each page.items as row (String(row.id))}
               <tr>
-                {#if !readOnly}
+                {#if mutationsReady}
                   <td>
                     <input
                       type="checkbox"
@@ -402,10 +403,10 @@
                     {/if}
                   </td>
                 {/each}
-                {#if !readOnly}
+                {#if mutationsReady}
                   <td class="row-actions">
-                    <button class="ghost" type="button" onclick={() => openEdit(row)}>Edit</button>
-                    <button class="danger" type="button" onclick={() => (pendingDelete = [String(row.id)])}>Delete</button>
+                    <button class="primary" type="button" onclick={() => openEdit(row)}>Edit</button>
+                    <button class="ghost icon-btn" type="button" title="Delete" onclick={() => (pendingDelete = [String(row.id)])}>Delete</button>
                   </td>
                 {/if}
               </tr>
@@ -417,7 +418,8 @@
     <div class="pager">
       <button class="ghost" type="button" onclick={prevPage} disabled={cursorStack.length === 0}>Previous</button>
       <span class="muted">
-        {page?.items_count ?? 0} rows
+        Page {cursorStack.length + 1}
+        · {page?.items_count ?? 0} rows
         {#if page?.has_more}· more available{/if}
       </span>
       <button class="ghost" type="button" onclick={nextPage} disabled={!page?.has_more}>Next</button>

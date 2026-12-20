@@ -6,6 +6,12 @@
   import RecordTable from './lib/RecordTable.svelte'
   import LoginPage from './pages/LoginPage.svelte'
   import SetupPage from './pages/SetupPage.svelte'
+  import LogsPage from './pages/LogsPage.svelte'
+  import SettingsPage from './pages/SettingsPage.svelte'
+  import AdminsPage from './pages/AdminsPage.svelte'
+  import ApiKeysPage from './pages/ApiKeysPage.svelte'
+  import OAuthPage from './pages/OAuthPage.svelte'
+  import BackupsPage from './pages/BackupsPage.svelte'
   import { authState, logout, refreshSession } from './lib/auth.svelte'
   import { apiGet, getHealth } from './lib/api'
   import { applyTheme, readStoredTheme, type ThemeName } from './lib/theme'
@@ -17,6 +23,16 @@
   let route = $state<RouteMatch>(matchRoute())
   let createTick = $state(0)
   let entityType = $state<EntitySchema['type'] | ''>('')
+
+  const systemTitles: Record<string, string> = {
+    logs: 'Logs',
+    admins: 'Admins',
+    settings: 'Settings',
+    'api-keys': 'API keys',
+    oauth: 'OAuth',
+    backups: 'Backups & updates',
+    entities: 'Entities',
+  }
 
   $effect(() => {
     applyTheme(theme)
@@ -98,26 +114,35 @@
 {:else if route.name === 'login' || !authState.authenticated}
   <LoginPage />
 {:else}
-  <DashboardLayout {theme} onToggleTheme={toggleTheme} onLogout={handleLogout}>
+  <DashboardLayout {theme} routeName={route.name} onToggleTheme={toggleTheme} onLogout={handleLogout}>
     {#snippet sidebar()}
       <EntityList selected={route.name === 'entity' || route.name === 'entity-settings' ? route.params.name : ''} />
     {/snippet}
 
     {#snippet header()}
       <div class="title-block">
+        <nav class="crumbs" aria-label="Breadcrumb">
+          <a href={hrefFor('/entities')}>Dashboard</a>
+          <span>›</span>
+          {#if route.name === 'entity' || route.name === 'entity-settings'}
+            <a href={hrefFor('/entities')}>Entities</a>
+            <span>›</span>
+            <a href={hrefFor(`/entities/${encodeURIComponent(route.params.name)}`)}>{route.params.name}</a>
+            {#if route.name === 'entity-settings'}
+              <span>›</span>
+              <span>Settings</span>
+            {/if}
+          {:else}
+            <span>{systemTitles[route.name] ?? 'Entities'}</span>
+          {/if}
+        </nav>
         <h1>
           {#if route.name === 'entity'}
-            Entity '{route.params.name}' data
+            {route.params.name}
           {:else if route.name === 'entity-settings'}
-            Entity '{route.params.name}' settings
-          {:else if route.name === 'logs'}
-            Logs
-          {:else if route.name === 'admins'}
-            Admins
-          {:else if route.name === 'settings'}
-            Settings
+            {route.params.name} settings
           {:else}
-            Select an entity
+            {systemTitles[route.name] ?? 'Select an entity'}
           {/if}
         </h1>
         <p>{healthLabel}</p>
@@ -125,7 +150,7 @@
       {#if route.name === 'entity'}
         <a class="ghost" href={hrefFor(`/entities/${encodeURIComponent(route.params.name)}/settings`)}>Entity settings</a>
         {#if entityType && entityType !== 'view'}
-          <button class="primary" type="button" onclick={() => (createTick += 1)}>New Record</button>
+          <button class="primary" type="button" onclick={() => (createTick += 1)}>+ New Record</button>
         {/if}
       {/if}
     {/snippet}
@@ -134,9 +159,21 @@
       <RecordTable entity={route.params.name} {createTick} />
     {:else if route.name === 'entity-settings'}
       <EntitySettings entity={route.params.name} />
+    {:else if route.name === 'logs'}
+      <LogsPage />
+    {:else if route.name === 'settings'}
+      <SettingsPage />
+    {:else if route.name === 'admins'}
+      <AdminsPage />
+    {:else if route.name === 'api-keys'}
+      <ApiKeysPage />
+    {:else if route.name === 'oauth'}
+      <OAuthPage />
+    {:else if route.name === 'backups'}
+      <BackupsPage />
     {:else}
       <div class="empty-table">
-        <p>No entity selected.</p>
+        <p>Select an entity from the list, or create a new one.</p>
       </div>
     {/if}
   </DashboardLayout>
@@ -146,9 +183,21 @@
   .title-block {
     display: flex;
     flex-direction: column;
-    gap: 0.15rem;
+    gap: 0.12rem;
     flex: 1;
     min-width: 0;
+  }
+
+  .crumbs {
+    display: flex;
+    gap: 0.35rem;
+    color: var(--mb-muted);
+    font-size: 0.78rem;
+  }
+
+  .crumbs a {
+    color: inherit;
+    text-decoration: none;
   }
 
   h1,
@@ -157,28 +206,13 @@
   }
 
   h1 {
-    font-size: 1.15rem;
+    font-size: 1.35rem;
   }
 
   .title-block p,
   .empty-table p {
     color: var(--mb-muted);
     font-size: 0.9rem;
-  }
-
-  .primary {
-    border-radius: 8px;
-    padding: 0.4rem 0.75rem;
-    border: 1px solid var(--mb-border);
-    background: var(--mb-bg);
-    color: var(--mb-fg);
-  }
-
-  .primary {
-    background: var(--mb-accent);
-    border-color: var(--mb-accent);
-    color: var(--mb-accent-fg);
-    font-weight: 600;
   }
 
   .empty-table {
@@ -202,7 +236,8 @@
       font-size: 1rem;
     }
 
-    .title-block p {
+    .title-block p,
+    .crumbs {
       display: none;
     }
   }

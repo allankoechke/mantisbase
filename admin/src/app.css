@@ -218,6 +218,13 @@ textarea {
   background: color-mix(in srgb, var(--mb-bg) 70%, var(--mb-bg-elevated));
 }
 
+.table-card th:last-child,
+.table-card td.row-actions {
+  position: sticky;
+  right: 0;
+  background: var(--mb-bg-elevated);
+}
+
 .pager {
   display: flex;
   align-items: center;
@@ -237,5 +244,44 @@ textarea {
   text-transform: uppercase;
   color: var(--mb-accent);
   background: color-mix(in srgb, var(--mb-accent) 14%, transparent);
+}
+
+.sys-page {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.pad {
+  padding: 1rem;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.grow {
+  flex: 1;
+  min-width: 180px;
+}
+
+.wrap {
+  white-space: normal;
+}
+
+.row-actions {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.secret {
+  display: block;
+  word-break: break-all;
+  font-family: var(--mb-mono);
+}
+
+h3 {
+  margin: 0;
 }
 

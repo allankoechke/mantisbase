@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { apiGet, apiPatch, ApiError } from './api'
-  import { hrefFor } from './router'
+  import { apiDelete, apiGet, apiPatch, ApiError } from './api'
+  import { hrefFor, navigate } from './router'
   import { bumpSchemas } from './schemas.svelte'
   import {
     FIELD_TYPES,
@@ -35,6 +35,8 @@
   let fkOnDelete = $state('RESTRICT')
   let rules = $state<Record<string, AccessRule>>({})
   let auth = $state<AuthFlags>({})
+  let editingField = $state<SchemaField | null>(null)
+  let pendingDelete = $state(false)
 
   const fields = $derived(schema?.fields ?? [])
   const constraintChange = $derived(required || unique || Boolean(fkEntity))
@@ -68,6 +70,38 @@
     })
   })
 
+  function startEdit(field: SchemaField) {
+    editingField = field
+    name = field.name
+    type = field.type
+    required = Boolean(field.required)
+    unique = Boolean(field.unique)
+    hidden = Boolean(field.hidden)
+    writable = field.writable !== false
+    multiple = Boolean(field.multiple)
+    precision = field.precision || 'i32'
+    validator = field.constraints?.validator ?? ''
+    fkEntity = field.foreign_key?.entity ?? ''
+    fkField = field.foreign_key?.field || 'id'
+    fkOnDelete = field.foreign_key?.on_delete || 'RESTRICT'
+  }
+
+  function resetFieldForm() {
+    editingField = null
+    name = ''
+    type = 'string'
+    required = false
+    unique = false
+    hidden = false
+    writable = true
+    multiple = false
+    precision = 'i32'
+    validator = ''
+    fkEntity = ''
+    fkField = 'id'
+    fkOnDelete = 'RESTRICT'
+  }
+
   async function addField(event: Event) {
     event.preventDefault()
     if (!schema) return
@@ -83,6 +117,7 @@
         hidden,
         writable,
       }
+      if (editingField) field.id = editingField.id
       if (type === 'int') field.precision = precision
       if (type === 'file') field.multiple = multiple
       if (validator) field.constraints = { validator }
@@ -94,12 +129,27 @@
       })
       schema = updated.schema
       bumpSchemas()
-      notice = `Added field ${name}.`
-      name = ''
+      notice = editingField ? `Updated field ${name}.` : `Added field ${name}.`
+      resetFieldForm()
     } catch (err) {
-      error = err instanceof ApiError ? err.message : 'Could not add field.'
+      error = err instanceof ApiError ? err.message : editingField ? 'Could not update field.' : 'Could not add field.'
     } finally {
       saving = false
+    }
+  }
+
+  async function deleteSchema() {
+    saving = true
+    error = ''
+    try {
+      await apiDelete(`/api/v1/schemas/${encodeURIComponent(entity)}`)
+      bumpSchemas()
+      navigate('/entities')
+    } catch (err) {
+      error = err instanceof ApiError ? err.message : 'Could not delete schema.'
+    } finally {
+      saving = false
+      pendingDelete = false
     }
   }
 
@@ -184,6 +234,7 @@
 <section class="settings">
   <div class="toolbar">
     <a class="ghost" href={hrefFor(`/entities/${encodeURIComponent(entity)}`)}>Back to records</a>
+    <button class="danger" type="button" onclick={() => (pendingDelete = true)}>Delete schema</button>
   </div>
 
   {#if error}
@@ -220,8 +271,9 @@
                   .filter(Boolean)
                   .join(', ') || '—'}
               </td>
-              <td>
+              <td class="row-actions">
                 {#if !field.system}
+                  <button class="primary" type="button" disabled={saving} onclick={() => startEdit(field)}>Edit</button>
                   <button class="danger" type="button" disabled={saving} onclick={() => removeField(field)}>Delete</button>
                 {/if}
               </td>
@@ -233,7 +285,7 @@
 
     {#if schema.type !== 'view'}
       <form class="card form-grid pad" onsubmit={addField}>
-        <h3>Add field</h3>
+        <h3>{editingField ? `Edit field ${editingField.name}` : 'Add field'}</h3>
         <label class="stack-label">Name <input bind:value={name} required /></label>
         <label class="stack-label">
           Type
@@ -292,7 +344,14 @@
         {#if constraintChange}
           <p class="muted">On SQLite, required/unique/FK changes rebuild the table and return 400 if existing rows cannot satisfy the change.</p>
         {/if}
-        <button class="primary" type="submit" disabled={saving}>{saving ? 'Saving…' : 'Add field'}</button>
+        <div class="dialog-actions">
+          {#if editingField}
+            <button class="ghost" type="button" onclick={resetFieldForm}>Cancel</button>
+          {/if}
+          <button class="primary" type="submit" disabled={saving}>
+            {saving ? 'Saving…' : editingField ? 'Save field' : 'Add field'}
+          </button>
+        </div>
       </form>
     {:else}
       <div class="card pad">
@@ -336,6 +395,19 @@
     <div class="card pad">
       <h3>API</h3>
       <pre>{apiDocs(schema)}</pre>
+    </div>
+  {/if}
+
+  {#if pendingDelete}
+    <div class="dialog-backdrop">
+      <div class="dialog">
+        <h2>Delete schema {entity}?</h2>
+        <p class="muted">This drops the table or view and cannot be undone.</p>
+        <div class="dialog-actions">
+          <button class="ghost" type="button" onclick={() => (pendingDelete = false)}>Cancel</button>
+          <button class="danger" type="button" disabled={saving} onclick={deleteSchema}>Delete</button>
+        </div>
+      </div>
     </div>
   {/if}
 </section>

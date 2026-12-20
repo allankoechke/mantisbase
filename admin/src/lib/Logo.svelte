@@ -12,7 +12,7 @@
   .logo {
     display: inline-block;
     background: var(--mb-gold);
-    mask: url("/mantisbase.svg") center / contain no-repeat;
-    -webkit-mask: url("/mantisbase.svg") center / contain no-repeat;
+    mask: url("/mb/mantisbase.svg") center / contain no-repeat;
+    -webkit-mask: url("/mb/mantisbase.svg") center / contain no-repeat;
   }
 </style>
