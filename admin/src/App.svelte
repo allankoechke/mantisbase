@@ -1,11 +1,25 @@
 <script lang="ts">
   import DashboardLayout from './lib/DashboardLayout.svelte'
+  import { getHealth } from './lib/api'
   import { applyTheme, readStoredTheme, type ThemeName } from './lib/theme'
 
   let theme = $state<ThemeName>(readStoredTheme())
+  let healthLabel = $state('Checking API…')
 
   $effect(() => {
     applyTheme(theme)
+  })
+
+  $effect(() => {
+    const controller = new AbortController()
+    getHealth(controller.signal)
+      .then((health) => {
+        healthLabel = health.status === 'OK' ? 'API ready' : `API ${health.status}`
+      })
+      .catch(() => {
+        healthLabel = 'API unreachable'
+      })
+    return () => controller.abort()
   })
 
   function toggleTheme() {
@@ -28,7 +42,7 @@
   {#snippet header()}
     <div class="title-block">
       <h1>Select an entity</h1>
-      <p>Record table, filters, and actions will appear here.</p>
+      <p>{healthLabel}</p>
     </div>
     <button class="primary" type="button" disabled>New Record</button>
   {/snippet}
