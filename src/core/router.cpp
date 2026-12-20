@@ -458,10 +458,15 @@ namespace mb {
                     path = std::format("/public{}", path);
                 }
 
-                if (!fs.exists(path)) {
-                    req.mbApp().logger().trace("Path Missing", fmt::format("{} path does not exists", path));
-
-                    // fallback to index.html for React routes
+                const auto looksLikeFile = path.find('.') != std::string::npos;
+                if (!fs.is_file(path)) {
+                    req.mbApp().logger().trace("Path Missing", fmt::format("{} path does not exist", path));
+                    if (looksLikeFile) {
+                        res.setStatus(404);
+                        res.setContent("Not found", 9, "text/plain; charset=utf-8");
+                        return;
+                    }
+                    // SPA fallback for extensionless dashboard routes such as /mb/setup.
                     path = "/public/index.html";
                 }
 
@@ -471,11 +476,8 @@ namespace mb {
                     res.setContent(file.begin(), file.size(), mime);
                     res.setStatus(200);
                 } catch (const std::exception &e) {
-                    const auto file = fs.open("/public/404.html");
-                    const auto mime = MbRouter::getMimeType("404.html");
-
-                    res.setContent(file.begin(), file.size(), mime);
                     res.setStatus(404);
+                    res.setContent("Not found", 9, "text/plain; charset=utf-8");
                     req.mbApp().logger().critical("Admin Response Error",
                                                   fmt::format("Error processing /admin response: {}", e.what()));
                 }
@@ -654,9 +656,14 @@ namespace mb {
         if (path.ends_with(".js")) return "application/javascript";
         if (path.ends_with(".css")) return "text/css";
         if (path.ends_with(".html")) return "text/html";
-        if (path.ends_with(".json")) return "application/json";
+        if (path.ends_with(".json") || path.ends_with(".map")) return "application/json";
         if (path.ends_with(".png")) return "image/png";
         if (path.ends_with(".svg")) return "image/svg+xml";
+        if (path.ends_with(".ico")) return "image/x-icon";
+        if (path.ends_with(".webp")) return "image/webp";
+        if (path.ends_with(".woff")) return "font/woff";
+        if (path.ends_with(".woff2")) return "font/woff2";
+        if (path.ends_with(".txt")) return "text/plain; charset=utf-8";
         return "application/octet-stream";
     }
 
