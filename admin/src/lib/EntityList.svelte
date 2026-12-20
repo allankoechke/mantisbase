@@ -1,0 +1,168 @@
+<script lang="ts">
+  import { apiGet, ApiError } from './api'
+  import { navigate } from './router'
+  import type { SchemaRecord } from './types'
+
+  let {
+    selected = '',
+  }: {
+    selected?: string
+  } = $props()
+
+  let schemas = $state<SchemaRecord[]>([])
+  let query = $state('')
+  let error = $state('')
+  let loading = $state(true)
+
+  const filtered = $derived(
+    schemas.filter((item) => item.schema.name.toLowerCase().includes(query.trim().toLowerCase())),
+  )
+
+  async function load() {
+    loading = true
+    error = ''
+    try {
+      schemas = await apiGet<SchemaRecord[]>('/api/v1/schemas')
+    } catch (err) {
+      error = err instanceof ApiError ? err.message : 'Could not load entities.'
+    } finally {
+      loading = false
+    }
+  }
+
+  $effect(() => {
+    void load()
+  })
+</script>
+
+<div class="pane">
+  <div class="pane-head">
+    <h2>Entities</h2>
+    <button class="ghost" type="button" disabled title="Schema creation comes next">+ New</button>
+  </div>
+  <input class="search" type="search" placeholder="Search entities..." bind:value={query} />
+
+  {#if loading}
+    <p class="hint">Loading entities…</p>
+  {:else if error}
+    <p class="error">{error}</p>
+  {:else if filtered.length === 0}
+    <p class="hint">{schemas.length === 0 ? 'No entities yet.' : 'No matching entities.'}</p>
+  {:else}
+    <ul>
+      {#each filtered as item (item.id)}
+        <li>
+          <button
+            type="button"
+            class={['entity', selected === item.schema.name && 'selected']}
+            onclick={() => navigate(`/entities/${encodeURIComponent(item.schema.name)}`)}
+          >
+            <span class="name">{item.schema.name}</span>
+            <span class="meta">
+              <span class="badge">{item.schema.type}</span>
+              <span>{item.schema.fields?.length ?? 0} fields</span>
+            </span>
+          </button>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+</div>
+
+<style>
+  .pane {
+    padding: 1rem;
+    display: grid;
+    gap: 0.75rem;
+    align-content: start;
+  }
+
+  .pane-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  h2,
+  p {
+    margin: 0;
+  }
+
+  h2 {
+    font-size: 1rem;
+  }
+
+  .search {
+    width: 100%;
+    border: 1px solid var(--mb-border);
+    background: var(--mb-bg);
+    color: var(--mb-fg);
+    border-radius: 8px;
+    padding: 0.5rem 0.7rem;
+  }
+
+  .ghost {
+    border-radius: 8px;
+    padding: 0.4rem 0.75rem;
+    border: 1px solid var(--mb-border);
+    background: var(--mb-bg);
+    color: var(--mb-fg);
+  }
+
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.35rem;
+  }
+
+  .entity {
+    width: 100%;
+    text-align: left;
+    border: 1px solid transparent;
+    background: transparent;
+    color: inherit;
+    border-radius: 8px;
+    padding: 0.55rem 0.65rem;
+    cursor: pointer;
+    display: grid;
+    gap: 0.2rem;
+  }
+
+  .entity:hover,
+  .entity.selected {
+    background: color-mix(in srgb, var(--mb-accent) 14%, transparent);
+    border-color: color-mix(in srgb, var(--mb-accent) 45%, var(--mb-border));
+  }
+
+  .name {
+    font-weight: 600;
+  }
+
+  .meta {
+    display: flex;
+    gap: 0.45rem;
+    color: var(--mb-muted);
+    font-size: 0.8rem;
+  }
+
+  .badge {
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--mb-accent);
+  }
+
+  .hint,
+  .error {
+    font-size: 0.9rem;
+  }
+
+  .hint {
+    color: var(--mb-muted);
+  }
+
+  .error {
+    color: var(--mb-danger);
+  }
+</style>
