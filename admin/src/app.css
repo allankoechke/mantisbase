@@ -1,27 +1,109 @@
 :root {
-  font-family: system-ui, "Segoe UI", sans-serif;
+  --mb-navy: #070b14;
+  --mb-navy-soft: #10182a;
+  --mb-gold: #d4a017;
+  --mb-gold-strong: #b8860b;
+  --mb-cream: #f6f1e4;
+  --mb-ink: #121826;
+
+  --mb-bg: var(--mb-cream);
+  --mb-bg-elevated: #fffdf8;
+  --mb-fg: var(--mb-ink);
+  --mb-muted: #5c6475;
+  --mb-border: #e2d8c4;
+  --mb-accent: var(--mb-gold-strong);
+  --mb-accent-fg: #1a1404;
+  --mb-danger: #b42318;
+  --mb-ok: #1f7a4d;
+  --mb-shadow: 0 10px 30px rgba(7, 11, 20, 0.08);
+  --mb-radius: 10px;
+  --mb-font: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --mb-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  font-family: var(--mb-font);
   line-height: 1.5;
-  color: #111;
-  background: #fff;
+  color: var(--mb-fg);
+  background: var(--mb-bg);
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --mb-bg: var(--mb-navy);
+  --mb-bg-elevated: var(--mb-navy-soft);
+  --mb-fg: #f4efe3;
+  --mb-muted: #b7b1a3;
+  --mb-border: #243049;
+  --mb-accent: var(--mb-gold);
+  --mb-accent-fg: #1a1404;
+  --mb-danger: #f97066;
+  --mb-ok: #3dd68c;
+  --mb-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  min-height: 100%;
 }
 
 body {
-  margin: 0;
+  background: var(--mb-bg);
+  color: var(--mb-fg);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
 }
 
 .shell {
   min-height: 100vh;
   display: grid;
   place-content: center;
-  text-align: center;
+  justify-items: center;
+  gap: 1rem;
   padding: 2rem;
+  text-align: center;
 }
 
-h1 {
-  margin: 0 0 0.5rem;
-  font-size: 1.75rem;
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
 }
 
-p {
+.brand h1 {
   margin: 0;
+  font-size: 1.75rem;
+  letter-spacing: -0.03em;
+}
+
+.brand span {
+  color: var(--mb-accent);
+}
+
+.shell p {
+  margin: 0;
+  color: var(--mb-muted);
+}
+
+.theme-toggle {
+  border: 1px solid var(--mb-border);
+  background: var(--mb-bg-elevated);
+  color: var(--mb-fg);
+  border-radius: 999px;
+  padding: 0.45rem 0.9rem;
+  cursor: pointer;
+}
+
+.theme-toggle:hover {
+  border-color: var(--mb-accent);
 }
