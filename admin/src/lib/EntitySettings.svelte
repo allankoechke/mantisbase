@@ -5,6 +5,9 @@
   import {
     FIELD_TYPES,
     INT_PRECISIONS,
+    type AccessRule,
+    type AuthFlags,
+    type EntityRules,
     type EntitySchema,
     type SchemaField,
     type SchemaRecord,
@@ -30,9 +33,12 @@
   let fkEntity = $state('')
   let fkField = $state('id')
   let fkOnDelete = $state('RESTRICT')
+  let rules = $state<Record<string, AccessRule>>({})
+  let auth = $state<AuthFlags>({})
 
   const fields = $derived(schema?.fields ?? [])
   const constraintChange = $derived(required || unique || Boolean(fkEntity))
+  const ruleNames = ['list', 'get', 'add', 'update', 'delete'] as const
 
   async function load() {
     error = ''
@@ -42,6 +48,17 @@
     ])
     schema = record.schema
     schemas = list
+    const nextRules: Record<string, AccessRule> = {}
+    for (const ruleName of ruleNames) {
+      const current = record.schema.rules?.[ruleName] ?? { mode: '', expr: '' }
+      nextRules[ruleName] = {
+        mode: current.mode ?? '',
+        expr: current.expr ?? '',
+        entity: current.entity ?? '',
+      }
+    }
+    rules = nextRules
+    auth = { ...(record.schema.auth ?? {}) }
   }
 
   $effect(() => {
@@ -101,6 +118,66 @@
     } finally {
       saving = false
     }
+  }
+
+  async function saveRules(event: Event) {
+    event.preventDefault()
+    saving = true
+    error = ''
+    notice = ''
+    try {
+      const payload: EntityRules = {}
+      for (const ruleName of ruleNames) {
+        payload[ruleName] = {
+          mode: rules[ruleName]?.mode ?? '',
+          expr: rules[ruleName]?.expr ?? '',
+          entity: rules[ruleName]?.entity ?? '',
+        }
+      }
+      const updated = await apiPatch<SchemaRecord>(`/api/v1/schemas/${encodeURIComponent(entity)}`, {
+        rules: payload,
+      })
+      schema = updated.schema
+      notice = 'Saved access rules.'
+    } catch (err) {
+      error = err instanceof ApiError ? err.message : 'Could not save rules.'
+    } finally {
+      saving = false
+    }
+  }
+
+  async function saveAuth(event: Event) {
+    event.preventDefault()
+    saving = true
+    error = ''
+    notice = ''
+    try {
+      const updated = await apiPatch<SchemaRecord>(`/api/v1/schemas/${encodeURIComponent(entity)}`, { auth })
+      schema = updated.schema
+      notice = 'Saved auth methods.'
+    } catch (err) {
+      error = err instanceof ApiError ? err.message : 'Could not save auth methods.'
+    } finally {
+      saving = false
+    }
+  }
+
+  function apiDocs(current: EntitySchema): string {
+    const sample: Record<string, unknown> = {}
+    for (const field of current.fields ?? []) {
+      if (field.system || field.writable === false) continue
+      sample[field.name] = field.type === 'bool' ? true : field.type === 'int' ? 1 : field.type === 'json' ? {} : 'value'
+    }
+    return [
+      `GET /api/v1/entities/${current.name}?limit=50`,
+      `GET /api/v1/entities/${current.name}/:id`,
+      current.type === 'view' ? '# view entities are read-only' : `POST /api/v1/entities/${current.name}`,
+      current.type === 'view' ? '' : JSON.stringify(sample, null, 2),
+      current.type === 'view' ? '' : `PATCH /api/v1/entities/${current.name}/:id`,
+      current.type === 'view' ? '' : `DELETE /api/v1/entities/${current.name}/:id`,
+    ]
+      .filter(Boolean)
+      .join('\n')
   }
 </script>
 
@@ -217,7 +294,49 @@
         {/if}
         <button class="primary" type="submit" disabled={saving}>{saving ? 'Saving…' : 'Add field'}</button>
       </form>
+    {:else}
+      <div class="card pad">
+        <h3>View query</h3>
+        <pre>{schema.view_query}</pre>
+        <p class="muted">View entities are read-only.</p>
+      </div>
     {/if}
+
+    <form class="card form-grid pad" onsubmit={saveRules}>
+      <h3>Access rules</h3>
+      <p class="muted">Custom expressions see the request (`auth`, `req.body`), not a stored row.</p>
+      {#each ruleNames as ruleName (ruleName)}
+        <div class="rule-row">
+          <strong>{ruleName}</strong>
+          <select bind:value={rules[ruleName].mode}>
+            <option value="">admin only</option>
+            <option value="public">public</option>
+            <option value="auth">auth</option>
+            <option value="custom">custom</option>
+          </select>
+          <input placeholder="auth entity filter" bind:value={rules[ruleName].entity} />
+          <input placeholder="custom expression" bind:value={rules[ruleName].expr} />
+        </div>
+      {/each}
+      <button class="primary" type="submit" disabled={saving}>Save rules</button>
+    </form>
+
+    {#if schema.type === 'auth'}
+      <form class="card form-grid pad" onsubmit={saveAuth}>
+        <h3>Auth methods</h3>
+        <label class="check"><input type="checkbox" bind:checked={auth.password} /> password</label>
+        <label class="check"><input type="checkbox" bind:checked={auth.otp} /> OTP email codes</label>
+        <label class="check"><input type="checkbox" bind:checked={auth.oauth} /> OAuth</label>
+        <label class="check"><input type="checkbox" bind:checked={auth.requireEmailVerification} /> require verified email</label>
+        <p class="muted">OTP needs SMTP in Settings. Admins can edit `email_verified` on user records.</p>
+        <button class="primary" type="submit" disabled={saving}>Save auth methods</button>
+      </form>
+    {/if}
+
+    <div class="card pad">
+      <h3>API</h3>
+      <pre>{apiDocs(schema)}</pre>
+    </div>
   {/if}
 </section>
 
@@ -244,5 +363,25 @@
   a.ghost {
     text-decoration: none;
     display: inline-flex;
+  }
+
+  .rule-row {
+    display: grid;
+    grid-template-columns: 80px 140px 1fr 1fr;
+    gap: 0.45rem;
+    align-items: center;
+  }
+
+  pre {
+    margin: 0;
+    white-space: pre-wrap;
+    font-family: var(--mb-mono);
+    font-size: 0.85rem;
+  }
+
+  @media (max-width: 860px) {
+    .rule-row {
+      grid-template-columns: 1fr;
+    }
   }
 </style>
