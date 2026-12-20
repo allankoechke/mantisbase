@@ -1,6 +1,6 @@
 # File uploads
 
-MbEntity with `file` field — upload via multipart/form-data.
+MbEntity with `file` fields — upload via multipart/form-data. `attachment` stores one file; `gallery` uses `"multiple": true`.
 
 ## Apply schema
 

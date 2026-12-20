@@ -8,11 +8,16 @@
 
 #ifdef MB_SCRIPTING_ENABLED
 
+#include <string>
+
 struct duk_hthread;
 typedef struct duk_hthread duk_context;
 
 namespace mb {
     class MantisBase;
+    class MbHttp;
+    class MbScriptWorkers;
+    class MbMigrationSchemas;
 
     void registerAppBindings(duk_context *ctx, MantisBase *app);
     void registerConsoleBindings(duk_context *ctx);
@@ -28,6 +33,10 @@ namespace mb {
     void registerFilesBindings(duk_context *ctx);
     void registerLogsBindings(duk_context *ctx);
     void registerRealtimeBindings(duk_context *ctx);
+    void registerHttpBindings(duk_context *ctx, MbHttp *http);
+    void registerRequireBindings(duk_context *ctx, const std::string &scriptsDir);
+    void registerWorkerBindings(duk_context *ctx, MbScriptWorkers *workers);
+    void registerMigrationBindings(duk_context *ctx, MbMigrationSchemas *schemas);
 }
 
 #endif // MB_SCRIPTING_ENABLED

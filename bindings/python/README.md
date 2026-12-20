@@ -6,7 +6,7 @@ Python bindings for [MantisBase](https://github.com/allankoechke/mantisbase), a 
 pip install mantisbase
 ```
 
-Wheels are published for CPython 3.10–3.14 on Linux (x86-64 and aarch64), Windows x86-64, and macOS (arm64 and x86-64). Windows ARM64 wheels start at 3.11. The repaired wheel vendors the engine library. Python 3.9 can build from source and has no wheel.
+Wheels are published for CPython 3.10–3.14 on Linux (x86-64 and aarch64), Windows x86-64, and macOS Apple Silicon (arm64). Windows ARM64 wheels start at 3.11. The repaired wheel vendors the engine library. Python 3.9 and Intel Macs can build from source and have no wheel.
 
 Pre-release tags are published with a PEP 440 marker: `v0.4.9-alpha.1` is `0.4.9a1`, `v0.4.9-beta.1` is `0.4.9b1`, and `v0.4.9-rc.1` is `0.4.9rc1`. Install one with `pip install mantisbase==0.4.9b1`. `pip install mantisbase` still selects the newest stable release.
 

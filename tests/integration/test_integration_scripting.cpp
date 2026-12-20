@@ -1,6 +1,10 @@
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+
 #include "../common/test_fixture.h"
 #include "../common/test_http_client.h"
 
@@ -201,6 +205,55 @@ TEST_F(IntegrationScriptingTest, EnvGateAllowsWhenVariableIsUnset) {
     ASSERT_TRUE(res);
     ASSERT_EQ(res->status, 200) << res->body;
     EXPECT_TRUE(parseBody(*res).value("reached", false));
+}
+
+TEST_F(IntegrationScriptingTest, HttpClientFetchesFilesAndStreams) {
+    const auto res = client->Get("/api/v1/test/scripting/http");
+    ASSERT_TRUE(res);
+    ASSERT_EQ(res->status, 200) << res->body;
+
+    const auto body = parseBody(*res);
+    for (const auto &key : {"fetched", "posted", "saved", "uploaded", "badUrl", "deleted", "socket", "stream"}) {
+        EXPECT_TRUE(body.value(key, false)) << key << " " << res->body;
+    }
+
+    const auto saved = std::filesystem::path(mantis().dataDir()) / "script-http-health.txt";
+    std::ifstream input(saved);
+    std::string text((std::istreambuf_iterator<char>(input)), std::istreambuf_iterator<char>());
+    EXPECT_NE(text.find("OK"), std::string::npos) << text;
+}
+
+TEST_F(IntegrationScriptingTest, RequireLoadsScriptsAndNodeModules) {
+    const auto res = client->Get("/api/v1/test/scripting/require");
+    ASSERT_TRUE(res);
+    ASSERT_EQ(res->status, 200) << res->body;
+
+    const auto body = parseBody(*res);
+    for (const auto &key : {"called", "klass", "greet", "cached", "missing"}) {
+        EXPECT_TRUE(body.value(key, false)) << key << " " << res->body;
+    }
+}
+
+TEST_F(IntegrationScriptingTest, WorkerRunsScriptAndReportsErrors) {
+    const auto res = client->Get("/api/v1/test/scripting/worker");
+    ASSERT_TRUE(res);
+    ASSERT_EQ(res->status, 200) << res->body;
+
+    const auto body = parseBody(*res);
+    for (const auto &key : {"joined", "failed", "missing", "outside", "stopping", "path"}) {
+        EXPECT_TRUE(body.value(key, false)) << key << " " << res->body;
+    }
+}
+
+TEST_F(IntegrationScriptingTest, WorkerLoopIsStoppedOnShutdown) {
+    const auto started = client->Get("/api/v1/test/scripting/worker-loop");
+    ASSERT_TRUE(started);
+    ASSERT_EQ(started->status, 200) << started->body;
+    EXPECT_TRUE(parseBody(*started).value("started", false));
+
+    const auto ping = client->Get("/api/v1/test/scripting/ping");
+    ASSERT_TRUE(ping);
+    ASSERT_EQ(ping->status, 200);
 }
 
 TEST_F(IntegrationScriptingTest, RateLimitBindingLetsDisabledHarnessThrough) {

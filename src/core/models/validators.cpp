@@ -95,7 +95,8 @@ namespace mb {
             if (!body.contains(field_name))
                 return std::format("Request body is missing `{}` data.", field_name);
 
-            if (field_type == "string" && body.value(field_name, "").size() < static_cast<size_t>(min_value)) {
+            if ((field_type == "string" || field_type == "password" || field_type == "secret") &&
+                body.value(field_name, "").size() < static_cast<size_t>(min_value)) {
                 return
                         std::format("Minimum Constraint Failed: Char length for `{}` should be >= {}",
                                     field_name, static_cast<int>(min_value));
@@ -147,7 +148,8 @@ namespace mb {
             if (!body.contains(field_name))
                 return std::format("Request body is missing `{}` data.", field_name);
 
-            if (field_type == "string" && body.value(field_name, "").size() > static_cast<size_t>(max_value)) {
+            if ((field_type == "string" || field_type == "password" || field_type == "secret") &&
+                body.value(field_name, "").size() > static_cast<size_t>(max_value)) {
                 return
                         std::format("Minimum Constraint Failed: Char length for `{}` should be >= {}",
                                     field_name, static_cast<int>(max_value));
@@ -217,12 +219,16 @@ namespace mb {
 
             // Check if we have a regex or typed validator from our store
             const auto opt = MbValidators::findPreset(pattern);
-            if (opt.has_value() && field_type == "string") {
+            if (opt.has_value() && (field_type == "string" || field_type == "password")) {
+                if (!body.contains(field_name) || !body[field_name].is_string())
+                    return std::nullopt;
+                auto f = body.at(field_name).get<std::string>();
+                if (f == "********")
+                    return std::nullopt;
                 // Since we have a regex string, lets validate it and return if it fails ...
                 const auto &reg = opt.value()["regex"].get<std::string>();
                 const auto &err = opt.value()["error"].get<std::string>();
 
-                auto f = body.at(field_name).get<std::string>();
                 if (const std::regex r_pattern(reg); !std::regex_match(f, r_pattern)) {
                     return err;
                 }
@@ -407,10 +413,13 @@ namespace mb {
         {
             // Create default base object
             for (const auto &field: entity.fields()) {
+                const auto name = field["name"].get<std::string>();
                 // Skip system generated fields
-                if (const auto &name = field["name"].get<std::string>();
-                    name == "id" || name == "created" || name == "updated")
+                if (name == "id" || name == "created" || name == "updated")
                     continue;
+
+                if (body.contains(name) && !MbEntity::fieldIsWritable(field))
+                    return std::format("Field `{}` is not writable.", name);
 
                 // REQUIRED CONSTRAINT CHECK
                 if (const auto err = requiredConstraintCheck(field, body); err.has_value()) return err;
@@ -458,6 +467,9 @@ namespace mb {
                 if (const auto &name = field["name"].get<std::string>();
                     name == "id" || name == "created" || name == "updated")
                     continue;
+
+                if (!MbEntity::fieldIsWritable(field))
+                    return std::format("Field `{}` is not writable.", key);
 
                 // REQUIRED CONSTRAINT CHECK
                 if (const auto err = requiredConstraintCheck(field, body); err.has_value()) return err;

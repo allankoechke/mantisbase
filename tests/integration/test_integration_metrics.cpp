@@ -35,6 +35,16 @@ private:
     std::string previous_;
 };
 
+long long sampleLine(const std::string &body, const std::string &sample) {
+    const auto pos = body.find(sample);
+    if (pos == std::string::npos)
+        return -1;
+    auto start = pos + sample.size();
+    if (start < body.size() && body[start] == ' ')
+        ++start;
+    return std::stoll(body.substr(start));
+}
+
 long long gaugeValue(const std::string &body, const std::string &name) {
     const std::string needle = "\n" + name + " ";
     const auto pos = body.find(needle);
@@ -168,4 +178,67 @@ TEST_F(IntegrationMetricsTest, LocalhostScrapeShowsSseConnections) {
     EXPECT_GT(after_count, before_count);
 
     sse.close();
+}
+
+TEST_F(IntegrationMetricsTest, HttpRequestsRecordStatusAndDuration) {
+    EnvGuard env("MB_METRICS");
+    env.set("1");
+
+    auto listed = client->Get("/api/v1/metrics");
+    ASSERT_TRUE(listed != nullptr);
+    ASSERT_EQ(listed->status, 200) << listed->body;
+    EXPECT_NE(listed->body.find("mantisbase_http_requests_total"), std::string::npos);
+    EXPECT_NE(listed->body.find("mantisbase_http_request_duration_seconds"), std::string::npos);
+    EXPECT_EQ(listed->body.find("route=\"/api/v1/metrics\""), std::string::npos);
+
+    const auto admin = TestHelpers::createTestAdminToken(*client, mantis());
+    ASSERT_FALSE(admin.empty());
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + admin}};
+    const nlohmann::json schema = {
+        {"name", "metrics_items"},
+        {"type", "base"},
+        {"rules", TestHelpers::publicAccessRules()},
+        {"fields", nlohmann::json::array({
+            {{"name", "title"}, {"type", "string"}, {"required", true}}
+        })}
+    };
+    auto created_schema = client->Post("/api/v1/schemas", headers, schema.dump(), "application/json");
+    ASSERT_TRUE(created_schema != nullptr);
+    ASSERT_EQ(created_schema->status, 201) << created_schema->body;
+
+    auto created = client->Post("/api/v1/entities/metrics_items", headers,
+                                nlohmann::json{{"title", "measured"}}.dump(), "application/json");
+    ASSERT_TRUE(created != nullptr);
+    ASSERT_EQ(created->status, 201) << created->body;
+    const auto id = nlohmann::json::parse(created->body)["data"]["id"].get<std::string>();
+
+    const std::string route = "/api/v1/entities/:entity_name/:id";
+    const std::string ok = "mantisbase_http_requests_total{method=\"GET\",status=\"200\",route=\"" + route + "\"}";
+    const std::string missing = "mantisbase_http_requests_total{method=\"GET\",status=\"404\",route=\"" + route + "\"}";
+    const std::string hist = "mantisbase_http_request_duration_seconds_count{method=\"GET\",route=\"" + route + "\"}";
+
+    auto before = client->Get("/api/v1/metrics");
+    ASSERT_TRUE(before != nullptr);
+    ASSERT_EQ(before->status, 200) << before->body;
+    const auto ok_before = sampleLine(before->body, ok);
+    const auto missing_before = sampleLine(before->body, missing);
+    const auto hist_before = sampleLine(before->body, hist);
+
+    auto read = client->Get("/api/v1/entities/metrics_items/" + id, headers);
+    ASSERT_TRUE(read != nullptr);
+    ASSERT_EQ(read->status, 200) << read->body;
+    auto absent = client->Get("/api/v1/entities/metrics_items/missing-row", headers);
+    ASSERT_TRUE(absent != nullptr);
+    ASSERT_EQ(absent->status, 404) << absent->body;
+
+    auto after = client->Get("/api/v1/metrics");
+    ASSERT_TRUE(after != nullptr);
+    ASSERT_EQ(after->status, 200) << after->body;
+    EXPECT_EQ(sampleLine(after->body, ok), (ok_before < 0 ? 0 : ok_before) + 1);
+    EXPECT_EQ(sampleLine(after->body, missing), (missing_before < 0 ? 0 : missing_before) + 1);
+    EXPECT_EQ(sampleLine(after->body, hist), (hist_before < 0 ? 0 : hist_before) + 2);
+    EXPECT_EQ(after->body.find(id), std::string::npos);
+    EXPECT_EQ(after->body.find("route=\"/api/v1/metrics\""), std::string::npos);
+
+    client->Delete("/api/v1/schemas/metrics_items", headers);
 }

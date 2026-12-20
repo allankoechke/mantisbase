@@ -1263,8 +1263,8 @@ paths:
         for auth upgrade). Topics replace the current set. `{ "type": "auth", "token": "..." }` upgrades
         auth only. Acknowledgement includes granted `topics` and `denied` failures.
 
-        Change events use the same payload shape as SSE `change` events (password fields are
-        stripped from auth-entity payloads).
+        Change events use the same payload shape as SSE `change` events. Password fields,
+        `secret` fields, and fields marked `hidden` are omitted from the payload.
 
         Connect-only sessions close after 60s; idle subscribed sessions after 10 minutes; expired auth closes with error.
 
@@ -1600,6 +1600,71 @@ paths:
                 $ref: "#/components/schemas/ApiEnvelope"
         "500":
           $ref: "#/components/responses/InternalError"
+
+  /sys/update:
+    get:
+      tags: [System]
+      summary: Check GitHub Releases for a newer MantisBase build
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: pre
+          in: query
+          schema:
+            type: string
+          description: Set to `1` or `true` to include pre-releases
+      responses:
+        "200":
+          description: Version comparison against the latest matching GitHub release
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "502":
+          description: GitHub Releases API request failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+    post:
+      tags: [System]
+      summary: Download the latest GitHub release and replace the running binary
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                pre:
+                  type: boolean
+                force:
+                  type: boolean
+      responses:
+        "200":
+          description: Check result. `applied` is true when the binary was replaced
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "502":
+          description: GitHub download or API request failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
 
   /sys/settings/config:
     get:
@@ -2366,7 +2431,13 @@ components:
           items:
             type: object
             additionalProperties: true
-            description: Field `name` must match `^[A-Za-z0-9_]{1,64}$`.
+            description: >
+              Field `name` must match `^[A-Za-z0-9_]{1,64}$`.
+              `type` is one of string, int, double, bool, date, json, file, password, secret.
+              A `file` field stores one filename unless `"multiple": true`, in which case it stores
+              a JSON array of filenames.
+              `password` is hashed and omitted from responses. `secret` is encrypted at rest and
+              returned as `********` unless an admin sets `decrypt_secrets=1`.
         rules:
           type: object
           additionalProperties:
@@ -2464,6 +2535,12 @@ components:
             (POST/PATCH/DELETE /api/v1/schemas/*) with HTTP 503.
             GET schema endpoints remain available. Does not affect mantisbase schema CLI.
           default: false
+        automigrate:
+          type: boolean
+          description: >-
+            When true, each schema create, update, or drop writes the next JS
+            migration. Defaults to on when the process is in debug/--dev mode.
+            GET returns the effective value after CLI flags and this setting.
         emailVerificationRequired:
           type: boolean
         sessionTimeout:
@@ -2504,6 +2581,8 @@ components:
         disableAdminRegistration:
           type: boolean
         disableSchemaMutations:
+          type: boolean
+        automigrate:
           type: boolean
         emailVerificationRequired:
           type: boolean

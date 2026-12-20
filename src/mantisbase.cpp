@@ -7,6 +7,7 @@
 
 #ifdef MB_SCRIPTING_ENABLED
 #include "../include/mantisbase/scripting/scripting_engine.h"
+#include "../include/mantisbase/scripting/migration_schemas.h"
 #endif
 
 #include <cmrc/cmrc.hpp>
@@ -68,7 +69,7 @@ namespace mb {
         parseArgs(); // Parse args & start units
 
 #ifdef MB_SCRIPTING_ENABLED
-        initJSEngine(); // Initialize JS engine
+        initJSEngine(); // No-op if parseArgs already started the engine
 #endif
     }
 
@@ -134,6 +135,12 @@ namespace mb {
 
         if (config.contains("dev")) {
             app->m_cmdArgs.emplace_back("--dev");
+        }
+
+        if (config.contains("automigrate")) {
+            app->m_cmdArgs.emplace_back(config.at("automigrate").get<bool>()
+                                            ? "--automigrate"
+                                            : "--no-automigrate");
         }
 
         if (config.contains("serve")) {
@@ -535,13 +542,30 @@ namespace mb {
         return m_isDevMode;
     }
 
+    bool MantisBase::automigrateEnabled() const {
+        if (m_automigrateOverride.has_value())
+            return m_automigrateOverride.value();
+
+        if (m_kvStore) {
+            const auto &cfg = m_kvStore->configs();
+            if (cfg.contains("automigrate") && cfg["automigrate"].is_boolean())
+                return cfg["automigrate"].get<bool>();
+        }
+
+        return m_isDevMode;
+    }
+
+    void MantisBase::setAutomigrateOverride(const std::optional<bool> enabled) {
+        m_automigrateOverride = enabled;
+    }
+
     void MantisBase::setDbType(const std::string &dbType) {
         if (dbType == "sqlite3" || dbType == "postgresql") {
             m_dbType = dbType;
             return;
         }
 
-        throw MbException(500, "Expected database type of either `sqlite3` or `postgresql` but got {}", dbType);
+        throw MbException(500, "Expected database type of either `sqlite3` or `postgresql` but got `" + dbType + "`.");
     }
 
     std::string MantisBase::jwtSecretKey() const {
@@ -712,6 +736,9 @@ namespace mb {
 
 #ifdef MB_SCRIPTING_ENABLED
     void MantisBase::initJSEngine() {
+        if (m_scripting)
+            return;
+        m_migrationSchemas = std::make_unique<MbMigrationSchemas>(*this);
         m_scripting = std::make_unique<MbScriptingEngine>(*this);
         m_scripting->init();
     }
@@ -768,6 +795,10 @@ namespace mb {
 
     MbMailer *MantisBase::duk_mailer() const {
         return m_mailer.get();
+    }
+
+    MbMigrationSchemas *MantisBase::duk_schemas() const {
+        return m_migrationSchemas.get();
     }
 
     void MantisBase::loadScriptJs(const std::string &relativePath) const {

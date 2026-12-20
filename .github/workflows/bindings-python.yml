@@ -40,7 +40,6 @@ jobs:
           - windows-x86_64
           - windows-aarch64
           - darwin-aarch64
-          - darwin-x86_64
         include:
           - engine_platform: linux-x86_64
             runner: ubuntu-latest
@@ -57,11 +56,6 @@ jobs:
           - engine_platform: darwin-aarch64
             runner: macos-latest
             repair: delocate
-          # NOTE: macos-15-intel is GitHub's last x86-64 macOS image and is on
-          # the deprecation path — if it disappears, drop this entry.
-          - engine_platform: darwin-x86_64
-            runner: macos-15-intel
-            repair: delocate
         exclude:
           # setup-python has no CPython 3.10 arm64 build for Windows.
           - python-version: '3.10'
@@ -69,13 +63,13 @@ jobs:
     runs-on: ${{ matrix.runner }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           # Standalone bindings build: engine comes from artifacts below,
           # nanobind from pip — no submodules needed.
           fetch-depth: 1
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python-version }}
 
@@ -142,7 +136,7 @@ jobs:
         shell: bash
 
       - name: Download engine artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           pattern: mantisbase_${{ github.ref_name }}_${{ matrix.engine_platform }}-*
           path: engine-dl/
@@ -267,14 +261,6 @@ jobs:
           export LD_LIBRARY_PATH="${ENGINE_PREFIX}/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           auditwheel repair wheelhouse/*.whl -w repaired/
 
-      - name: Install ossp-uuid (macOS Intel)
-        if: matrix.engine_platform == 'darwin-x86_64'
-        run: |
-          # The Intel engine dylib is linked to
-          # /usr/local/opt/ossp-uuid/lib/libuuid.16.dylib. That Homebrew
-          # prefix is not on the wheel image, so delocate cannot vendor it.
-          brew install ossp-uuid
-
       - name: Repair wheel (delocate)
         if: matrix.repair == 'delocate'
         shell: bash
@@ -315,7 +301,7 @@ jobs:
           exit "$status"
 
       - name: Upload wheel artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: wheels-${{ matrix.engine_platform }}-py${{ matrix.python-version }}
           path: repaired/*.whl
@@ -323,11 +309,11 @@ jobs:
   build-sdist:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           submodules: recursive
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
 
@@ -342,7 +328,7 @@ jobs:
         run: python -m build --sdist bindings/python --outdir sdist/
 
       - name: Upload sdist artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: sdist
           path: sdist/*.tar.gz
@@ -359,14 +345,14 @@ jobs:
       url: https://pypi.org/p/mantisbase
     steps:
       - name: Download all wheel artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           path: dist/
           pattern: wheels-*
           merge-multiple: true
 
       - name: Download sdist artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: sdist
           path: dist/

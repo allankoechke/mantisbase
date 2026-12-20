@@ -8,7 +8,7 @@ MantisBase has a comprehensive CLI built on `argparse` for server management, ad
 mantisbase [global options] <subcommand> [subcommand options]
 ```
 
-Only **one subcommand** may be used per invocation: `serve`, `admins`, `schema`, `migrate`, or `backup`.
+Only **one subcommand** may be used per invocation: `serve`, `admins`, `schema`, `migrate`, `backup`, or `update`.
 
 ---
 
@@ -24,10 +24,12 @@ These options can appear before the subcommand:
 | `--scripts-dir <path>` | `--scriptsDir` | JavaScript extensions directory | `./scripts` | — |
 | `--disable-scripting` | `--no-scripting` | Skip JavaScript VM init and script load at runtime | off | `MB_SCRIPTING_DISABLED=1` |
 | `--dev` | | Enable verbose development logging | off | `MB_LOG_LEVEL` |
-| `--db <type>` | | MbDatabase type (`sqlite3`, `postgresql`, `mysql`) | `sqlite3` | `MB_DATABASE_TYPE` |
+| `--automigrate` | | Write a JS migration after each schema change | on when `--dev` is set | `automigrate` setting |
+| `--no-automigrate` | | Do not write migrations after schema changes | off | `automigrate` setting |
+| `--db <type>` | | MbDatabase type (`sqlite3`, `postgresql`) | `sqlite3` | `MB_DATABASE_TYPE` |
 | `--db_url <url>` | | MbDatabase connection string | *(empty)* | `MB_DATABASE_URL` |
 
-When an environment variable is set, it overrides the matching CLI option. For logging, `MB_LOG_LEVEL` (`trace`, `debug`, `info`, `warn`, `critical`) overrides `--dev`.
+When an environment variable is set, it overrides the matching CLI option. For logging, `MB_LOG_LEVEL` (`trace`, `debug`, `info`, `warn`, `critical`) overrides `--dev`. `--dev` and a `debug`/`trace` `MB_LOG_LEVEL` also turn automigrate on unless `--no-automigrate` or the `automigrate` setting overrides it.
 
 ---
 
@@ -125,31 +127,61 @@ mantisbase schema --rm posts
 
 ## migrate
 
-Exactly **one** of `apply` or `schema` is required.
+Exactly **one** of `apply`, `schema`, or `diff` is required.
 
 ```bash
-mantisbase apply [options]
-mantisbase schema [options]
+mantisbase migrate apply [options]
+mantisbase migrate schema [options]
+mantisbase migrate diff [options]
 ```
 
 ### apply
 
-Apply or rollback migrations from the migrations directory. Exactly **one** of `--up` or `--down` is required.
+Apply or rollback JavaScript migrations from the migrations directory. Exactly **one** of `--up` or `--down` is required.
+
+Pending `*.js` files also apply automatically whenever the app starts, except during `migrate apply --down`. Each applied filename is logged.
 
 ```bash
 mantisbase migrate apply --up
-mantisbase migrate apply  --down
+mantisbase migrate apply --down
+mantisbase migrate apply --down --id 001_users
 ```
 
 | Option | Description |
 |--------|-------------|
-| `--up` | Apply sorted `*.json` migration files from `--migrations-dir` |
-| `--down` | Rollback migrations *(not yet implemented)* |
+| `--up` | Apply pending sorted `*.js` migration files from `--migrations-dir` |
+| `--down` | Roll back the last applied migration |
+| `--id <id>` | With `--down`, roll back this migration id (filename or stem). It must be the last applied migration. |
+
+Applied filenames are stored in the `mb_migrations` system table. Re-running `--up` skips files that already ran.
+
+Each file calls `migrate(up, down?)`. Use `app.schemas.create` / `update` / `drop` for entity tables and `app.db().query` for data SQL. If `down` is omitted, `--down` fails and does not change the database.
+
+```js
+migrate(function (app) {
+    app.schemas.create({
+        name: "posts",
+        type: "base",
+        fields: [{ name: "title", type: "string", required: true }],
+        rules: { list: { mode: "public" }, get: { mode: "public" }, add: { mode: "auth" }, update: { mode: "auth" }, delete: { mode: "auth" } }
+    });
+    app.db().query("UPDATE posts SET title = 'untitled' WHERE title = ''");
+}, function (app) {
+    app.schemas.drop("posts");
+});
+```
+
+JavaScript migrations require scripting. If Duktape is compiled out or disabled at runtime, `migrate` fails.
+
+`--down` of an id that was not applied is an error and does not drop tables. After `--down`, the next normal start reapplies the file unless it is removed.
+
+JSON remains the format for `POST /api/v1/schemas` and `migrate schema` dump/restore.
 
 **Example:**
 
 ```bash
 mantisbase --migrations-dir=./db/migrations migrate apply --up
+mantisbase --migrations-dir=./db/migrations migrate apply --down
 ```
 
 ### schema
@@ -174,6 +206,41 @@ mantisbase migrate apply  --from <file.json>
 ```bash
 mantisbase migrate schema --to 123.json
 mantisbase migrate schema --from /path/to/123.json
+```
+
+### diff
+
+Compare the live non-system schemas with the previous snapshot and write the next numbered `*.js` migration.
+
+```bash
+mantisbase migrate diff
+mantisbase migrate diff --name add_posts_body
+mantisbase migrate diff --from ./previous-schemas.json --allow-destructive
+```
+
+| Option | Description |
+|--------|-------------|
+| `--name <stem>` | Filename stem after the numeric prefix (default: `diff`) |
+| `--from <file>` | Previous schema JSON. Accepts a `migrate schema --to` dump or a raw schema array |
+| `--allow-destructive` | Write the file even when an entity or field was dropped |
+
+The previous snapshot defaults to `migrations/.mb_schema_snapshot.json`. The first run treats every current entity as a create. After a successful write, that snapshot is updated and the new filename is recorded in `mb_migrations`, because the source database already matches the generated schema.
+
+Copy the `.js` file to another deployment and run `migrate apply --up` there. Dropping an entity or a field fails unless `--allow-destructive` is set.
+
+When automigrate is on, each schema create, update, or drop writes that next file automatically. Automigrate defaults to on in debug/`--dev` mode and can also be set with `PATCH /api/v1/sys/settings/config` `{ "automigrate": true }`. Applying a JS migration does not write a second file. The generated file is recorded as applied on the source database.
+
+**Example:**
+
+```bash
+# On the source instance, after creating or editing schemas
+mantisbase migrate diff --name posts
+
+# Or keep writing those files as schemas change
+mantisbase --automigrate serve
+
+# On another instance that still has the old tables
+mantisbase migrate apply --up
 ```
 
 ---
@@ -218,6 +285,43 @@ Do not leave an old `mantis.db-wal` or `mantis.db-shm` next to the restored `man
 mkdir -p /tmp/mantis-restore
 unzip ./mantis-backup.zip -d /tmp/mantis-restore
 mantisbase --data-dir /tmp/mantis-restore serve
+```
+
+---
+
+## update
+
+Check GitHub Releases for a newer MantisBase build, download the zip for this OS and CPU, and replace the current binary.
+
+```bash
+mantisbase update --check
+mantisbase update
+mantisbase update --yes
+```
+
+| Option | Description |
+|--------|-------------|
+| `--check` | Report the current and latest versions without downloading |
+| `--pre` | Consider GitHub pre-releases as well as stable releases |
+| `--force` | Download and replace even when the running version is not older |
+| `--yes` | Apply without a confirmation prompt |
+| `--json` | Print the check (and apply result) as JSON. Apply still requires `--yes` |
+| `--target <path>` | Replace this file instead of the running executable |
+
+The command talks to `https://api.github.com/repos/allankoechke/mantisbase/releases`. Set `GITHUB_TOKEN` or `MB_GITHUB_TOKEN` if GitHub rate-limits the check. `MB_UPDATE_REPO` and `MB_UPDATE_GITHUB_API` override the repository and API base.
+
+`update` does not open the database, so it can run while `serve` is stopped or while another process holds the data directory. After a successful replace, restart the server to run the new version.
+
+A source build whose version is newer than the latest GitHub release reports that it is up to date. Use `--force` to install the latest published binary anyway.
+
+Docker images should pull a newer tag instead of replacing the binary inside the container. Apply fails when `/.dockerenv` is present or `MB_IN_DOCKER` is set.
+
+**Example:**
+
+```bash
+mantisbase update --check
+mantisbase update --yes
+mantisbase update --pre --check --json
 ```
 
 ---

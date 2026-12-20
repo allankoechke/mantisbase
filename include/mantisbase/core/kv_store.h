@@ -49,6 +49,7 @@ namespace mb
          * @return Config data as a JSON object
          */
         json& configs();
+        [[nodiscard]] const json& configs() const;
 
         /**
          * Read a top-level config key (scripting). Returns null json when missing.

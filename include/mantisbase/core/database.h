@@ -95,6 +95,16 @@ namespace mb {
         [[nodiscard]] std::shared_ptr<soci::session> session() const;
 
         /**
+         * Pin one pooled session and begin a transaction for a JS migration.
+         * While active, @ref session returns that same session so schema DDL
+         * and `db.query` share the migration transaction.
+         */
+        void beginMigrationTx();
+        void commitMigrationTx();
+        void rollbackMigrationTx();
+        [[nodiscard]] bool hasMigrationSession() const;
+
+        /**
          * @brief Get access to the underlying connection pool.
          * @return Reference to soci::connection_pool
          */
@@ -140,6 +150,18 @@ namespace mb {
          */
         void migrateAuthEmailVerified(soci::session &sql) const;
 
+        /**
+         * Rewrite stored auth schemas so a `password` field typed `string` becomes
+         * type `password`. Existing bcrypt hashes are left unchanged.
+         */
+        void migrateAuthPasswordType(soci::session &sql) const;
+
+        /**
+         * Rewrite stored schemas so a `files` field becomes `file` with `multiple: true`.
+         * Column storage stays text; existing JSON arrays of filenames are left unchanged.
+         */
+        void migrateFilesFieldType(soci::session &sql) const;
+
 #ifdef MB_SCRIPTING_ENABLED
         duk_ret_t runScriptQuery(duk_context *ctx, const std::shared_ptr<soci::session> &sql, int sql_arg) const;
 #endif
@@ -147,6 +169,7 @@ namespace mb {
         std::string m_connStr;
         std::unique_ptr<soci::connection_pool> m_connPool;
         const MantisBase &mbApp;
+        mutable std::shared_ptr<soci::session> m_migrationSession;
     };
 
     /**

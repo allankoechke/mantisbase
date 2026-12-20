@@ -49,6 +49,7 @@ All REST endpoints live under `/api/v1/` and are grouped by namespace:
 | `/api/v1/sys/api-keys/` | Admin API key management |
 | `/api/v1/sys/oauth/` | OAuth provider registry and entity enablement (admin) |
 | `/api/v1/sys/settings/` | Application settings |
+| `/api/v1/sys/update` | Check GitHub Releases and apply a newer binary (admin) |
 | `/api/v1/realtime` | Server-Sent Events for live database changes |
 | `WS /api/v1/realtime/ws` | WebSocket for live database changes |
 
@@ -66,7 +67,7 @@ MantisBase automatically exposes CRUD endpoints for each entity (table or view):
 | PATCH  | `/api/v1/entities/<entity>/:id`       | Update partial fields |
 | DELETE | `/api/v1/entities/<entity>/:id`       | Delete a record       |
 
-MbAuth-type entity responses never include the `password` field in list, get, or realtime change payloads.
+List, get, create, and update responses omit password fields and any field marked `"hidden": true`. `secret` fields are returned as `********`. Realtime change payloads omit password, secret, and hidden fields. Hidden fields are omitted for every caller, including admins. A `fields` projection cannot add them back. Admins can pass `decrypt_secrets=1` on GET to read decrypted secret values.
 
 ### Example Requests
 
@@ -355,6 +356,33 @@ Field names follow the same rules as entity names:
 
 Invalid field names are rejected with a **400** error when creating or updating schemas.
 
+### Hidden and read-only fields
+
+| Property | Type | Default | Meaning |
+|----------|------|---------|---------|
+| `hidden` | bool | `false` | Store the value, but leave it out of list, get, create, and update responses, and out of realtime payloads. |
+| `writable` | bool | `true` | When `false`, create and update reject the field with **400**. |
+
+A hidden field stays writable for a caller who passes the `add` or `update` rule. Set `"writable": false` when the value must not be sent by clients.
+
+A field named `password`, or any field typed `password`, is always hidden. Setting `"hidden": false` on it has no effect.
+
+```json
+{"name": "api_token", "type": "string", "hidden": true}
+{"name": "legacy_code", "type": "string", "writable": false}
+{"name": "pin", "type": "password"}
+{"name": "smtp_key", "type": "secret"}
+```
+
+### Password and secret fields
+
+| Type | Storage | Default API read | Notes |
+|------|---------|------------------|-------|
+| `password` | bcrypt hash | omitted | `@password` is applied from the type. Updates that send `********` leave the hash unchanged. Login and password reset use the password-typed field. |
+| `secret` | AES-256-GCM (`MB_FIELD_ENCRYPTION_KEY`) | `********` | Plaintext is capped at 4096 characters. Missing key fails writes except the `--dev` fallback. Do not reuse `MB_JWT_SECRET`. |
+
+Existing auth schemas that stored `password` as `string` are rewritten to type `password` on startup. Stored bcrypt hashes are not re-hashed. To turn a plaintext `string` into `secret`, change the type and write the value again, or run a controlled migration that encrypts existing rows. Until that write, server-side decrypt treats unprefixed values as legacy plaintext.
+
 ### View Query Validation
 
 `view` entities require a `view_query` that:
@@ -390,6 +418,10 @@ curl -X PATCH http://localhost:7070/api/v1/schemas/posts \
 - **Add**: Include a field with a `name` that doesn't exist
 - **Update**: Include a field with an existing `id`
 - **Delete**: Include a field with an existing `id` and `"op": "delete"` or `"op": "remove"`
+
+Index `name` and `columns` must be 1–64 letters, digits, or underscores. Any other character returns **400** and the index is not created.
+
+On SQLite, changes to `required`, `unique`, `primary_key`, foreign keys, or column defaults rebuild the table inside one transaction and recreate realtime triggers. The request returns **400** when that rebuild would drop data: a `required` column that already contains nulls, a `unique` or primary-key column whose values are not unique, or a type change that cannot hold the existing values. The error names the column.
 
 > ⚠️ **Admin Only**: All schema endpoints require admin authentication. Regular users cannot access these endpoints.
 
@@ -687,6 +719,10 @@ The scrape reads counters kept in the process. It does not open a database sessi
 | `mantisbase_bcrypt_seconds` | counter | Time spent in bcrypt hash or verify |
 | `mantisbase_access_rule_seconds` | counter | Time spent evaluating access rules |
 | `mantisbase_database_info` | gauge | `1`, labeled with the active database `type` |
+| `mantisbase_http_requests_total` | counter | Completed requests, labeled `method`, `status`, and `route` |
+| `mantisbase_http_request_duration_seconds` | histogram | Request duration in seconds, labeled `method` and `route` |
+
+`route` is the registered pattern, such as `/api/v1/entities/:entity_name/:id`, never the raw path. `status` is the HTTP status that was sent. Histogram buckets run from 1 ms to 10 s. The metrics scrape itself is not recorded, so polling does not fill the series.
 
 ```bash
 MB_METRICS=1 mantisbase serve
@@ -734,6 +770,35 @@ The response `data.path` is the archive on the server. Restore is offline: stop 
 
 Online backup is implemented for SQLite. Other engines return **400**.
 
+### Updates
+
+Requires **admin authentication**. A caller who is not signed in receives **401**. A signed-in user who is not an admin receives **403**.
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/api/v1/sys/update` | Compare the running version with the latest GitHub release |
+| POST | `/api/v1/sys/update` | Download that release and replace the running binary |
+
+GET accepts `?pre=1` to include GitHub pre-releases. The `data` object includes `current_version`, `latest_tag`, `update_available`, `asset_name`, and `download_url`.
+
+POST accepts an optional JSON body:
+
+```json
+{
+  "pre": false,
+  "force": false
+}
+```
+
+When `update_available` is false and `force` is false, POST returns the check and leaves the binary unchanged. A successful replace sets `applied` and `restart_required` to true. Restart the process to run the new version.
+
+Docker deployments should pull a newer image. POST returns **400** when the process is running in Docker. See [Command Line Usage](cmd.md#update).
+
+```bash
+curl http://localhost:7070/api/v1/sys/update \
+  -H "Authorization: Bearer <admin-token>"
+```
+
 ### Settings
 
 Requires **admin authentication** for all settings endpoints.
@@ -758,6 +823,7 @@ The settings object contains the following fields:
 | `databaseDebugLogs` | boolean | `false` | When **false**, `debug` and `trace` are console-only and are not inserted into `mb_logs`. `info`, `warn`, and `critical` are still stored. When **true**, `debug` and `trace` are stored as well. Database writes are queued on a background thread either way |
 | `disableAdminRegistration` | boolean | `false` | When **true**, blocks creating new admin accounts via the API (`POST /api/v1/sys/admins`, `POST /api/v1/sys/admins/setup`) with **503**. When false or unset, admin API registration is allowed. Does not affect `mantisbase admins --add`. |
 | `disableSchemaMutations` | boolean | `false` | When **true**, blocks schema mutations via the API (`POST`, `PATCH`, `DELETE` on `/api/v1/schemas/*`) with **503**. `GET` remains available. Does not affect `mantisbase schema` CLI commands. |
+| `automigrate` | boolean | on when debug/`--dev` is enabled | When **true**, each schema create, update, or drop writes the next numbered JS file in the migrations directory. GET returns the effective value after CLI flags and this setting. |
 | `emailVerificationRequired` | boolean | `false` | Require email verification on registration |
 | `sessionTimeout` | integer | `86400` | User session timeout in seconds (24 h) |
 | `adminSessionTimeout` | integer | `3600` | Admin session timeout in seconds (1 h) |

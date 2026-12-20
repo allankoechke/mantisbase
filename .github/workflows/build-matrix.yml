@@ -40,16 +40,9 @@ jobs:
             arch: x86_64
             arch_label: x86-64
             pkg_arch: x86
-          # NOTE: macos-15-intel is GitHub's last x86-64 macOS image and is on
-          # the deprecation path — if it disappears, drop this entry (ARM covers macOS).
-          - os: macos-15-intel
-            c_compiler: clang
-            cpp_compiler: clang++
-            platform: darwin-x86_64
-            lib_platform: darwin
-            arch: x86_64
-            arch_label: x86-64
-            pkg_arch: x86
+          # Apple Silicon only. Homebrew no longer builds Intel bottles, and
+          # GitHub's macos-15-intel runners are on the deprecation path —
+          # Intel Mac users can still build from source.
           - os: macos-latest
             c_compiler: clang
             cpp_compiler: clang++
@@ -70,7 +63,7 @@ jobs:
             pkg_arch: arm
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           submodules: recursive
           fetch-depth: 1
@@ -121,7 +114,7 @@ jobs:
       - name: Cache llvm-mingw
         if: matrix.lib_platform == 'windows' && matrix.arch == 'aarch64'
         id: cache_llvm_mingw
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: C:\llvm-mingw
           # Tag-scoped so a new upstream release fetches a fresh toolchain.
@@ -395,7 +388,7 @@ jobs:
 
       - name: Upload platform binary artifact
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: mantisbase_${{ github.ref_name }}_${{ matrix.platform }}.zip
           path: |
@@ -420,7 +413,7 @@ jobs:
 
       - name: Upload library artifact (Linux)
         if: startsWith(github.ref, 'refs/tags/v') && matrix.lib_platform == 'linux'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: mantisbase_${{ github.ref_name }}_${{ matrix.platform }}-lib
           path: lib-staging/
@@ -437,7 +430,7 @@ jobs:
 
       - name: Upload headers artifact (Linux)
         if: startsWith(github.ref, 'refs/tags/v') && matrix.lib_platform == 'linux'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: mantisbase_${{ github.ref_name }}_${{ matrix.platform }}-headers
           path: headers-staging/
@@ -479,7 +472,7 @@ jobs:
 
       - name: Upload library artifact (Windows)
         if: startsWith(github.ref, 'refs/tags/v') && matrix.lib_platform == 'windows'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: mantisbase_${{ github.ref_name }}_${{ matrix.platform }}-lib
           path: lib-staging\
@@ -494,7 +487,7 @@ jobs:
 
       - name: Upload headers artifact (Windows)
         if: startsWith(github.ref, 'refs/tags/v') && matrix.lib_platform == 'windows'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: mantisbase_${{ github.ref_name }}_${{ matrix.platform }}-headers
           path: headers-staging\
@@ -513,7 +506,7 @@ jobs:
 
       - name: Upload library artifact (macOS)
         if: startsWith(github.ref, 'refs/tags/v') && matrix.lib_platform == 'darwin'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: mantisbase_${{ github.ref_name }}_${{ matrix.platform }}-lib
           path: lib-staging/
@@ -527,7 +520,7 @@ jobs:
 
       - name: Upload headers artifact (macOS)
         if: startsWith(github.ref, 'refs/tags/v') && matrix.lib_platform == 'darwin'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: mantisbase_${{ github.ref_name }}_${{ matrix.platform }}-headers
           path: headers-staging/
@@ -537,7 +530,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           submodules: recursive
           fetch-depth: 1

@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
 # Grouped changelog for one tag, printed to stdout.
 #
-# Uses the first-parent history since the previous v* tag, so a merge and the
-# commits inside that merge are not listed twice. A "Merge pull request #N"
-# commit is shown as the pull request's own subject.
+# Uses the first-parent history since the previous matching baseline tag, so a
+# merge and the commits inside that merge are not listed twice. A "Merge pull
+# request #N" commit is shown as the pull request's own subject.
+#
+# Baseline selection (when CHANGELOG_FROM is unset):
+#   - Stable tag (v1.2.0)       → previous stable release
+#   - Pre-release (v1.2.0-rc.1) → previous pre-release
 #
 #   .github/release/changelog.sh v1.2.0
 #   CHANGELOG_FROM=v1.2.0 CHANGELOG_TO=HEAD .github/release/changelog.sh
@@ -19,8 +23,46 @@ if [[ -z "$to" ]]; then
     exit 1
 fi
 
+is_stable_tag() {
+    local version="${1#v}"
+    [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+}
+
+is_prerelease_tag() {
+    local version="${1#v}"
+    [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-(alpha|beta|rc)\.[0-9]+$ ]]
+}
+
+# Nearest prior tag of the same class (stable vs pre-release), reachable from tip^.
+previous_baseline_tag() {
+    local tip="$1"
+    local want_prerelease="$2"
+    local tag
+
+    while IFS= read -r tag; do
+        [[ -z "$tag" || "$tag" == "$tip" ]] && continue
+        if [[ "$want_prerelease" == "true" ]]; then
+            if is_prerelease_tag "$tag"; then
+                printf '%s\n' "$tag"
+                return 0
+            fi
+        elif is_stable_tag "$tag"; then
+            printf '%s\n' "$tag"
+            return 0
+        fi
+    done < <(git tag --list 'v*' --sort=-version:refname --merged "${tip}^" 2>/dev/null)
+    return 1
+}
+
 if [[ -z "$from" ]]; then
-    from=$(git describe --tags --abbrev=0 --match 'v*' "${to}^" 2>/dev/null || true)
+    if is_prerelease_tag "$to"; then
+        from=$(previous_baseline_tag "$to" "true" || true)
+    elif is_stable_tag "$to"; then
+        from=$(previous_baseline_tag "$to" "false" || true)
+    else
+        # Non-standard v* tag: fall back to any previous v* tag.
+        from=$(git describe --tags --abbrev=0 --match 'v*' "${to}^" 2>/dev/null || true)
+    fi
 fi
 
 workdir=$(mktemp -d)

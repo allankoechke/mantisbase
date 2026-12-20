@@ -1,6 +1,6 @@
 # MantisBase for Darwin
 
-Prebuilt MantisBase server binary for Darwin.
+Prebuilt MantisBase server binary for Darwin (Apple Silicon). Intel Macs should [build from source](https://github.com/allankoechke/mantisbase/blob/master/doc/installation.md).
 
 ## Quick start
 

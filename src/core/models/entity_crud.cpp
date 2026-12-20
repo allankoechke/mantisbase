@@ -6,6 +6,7 @@
 #include "../../../include/mantisbase/utils/utils.h"
 #include "../../../include/mantisbase/utils/uuidv7.h"
 #include "mantisbase/utils/soci_wrappers.h"
+#include "mantisbase/utils/field_crypto.h"
 #include "mantisbase/core/realtime.h"
 
 #include <sstream>
@@ -47,7 +48,8 @@ namespace mb {
                              const json &field_def) {
             const auto field_type = field_def.at("type").get<std::string>();
 
-            if (field_type == "string" || field_type == "file") {
+            if (field_type == "string" ||
+                (field_type == "file" && !MbEntitySchemaField::allowsMultipleFiles(field_def))) {
                 vals.set(field, value.get<std::string>());
             } else if (field_type == "double") {
                 vals.set(field, value.get<double>());
@@ -127,9 +129,7 @@ namespace mb {
 
             // SQLite: "unique constraint failed: table.id"
             // PostgreSQL: "Key (id)=(...)" / constraint "pk_<table>_id"
-            // MySQL: "Duplicate entry ... for key 'PRIMARY'"
             if (msg.find("primary key") != std::string::npos) return true;
-            if (msg.find("for key 'primary'") != std::string::npos) return true;
             if (msg.find("(id)") != std::string::npos) return true;
             if (msg.find(".id") != std::string::npos) return true;
             if (msg.find("pk_") != std::string::npos && msg.find("_id") != std::string::npos) {
@@ -137,10 +137,48 @@ namespace mb {
             }
             return false;
         }
+
+        void rejectNonWritableFields(const MbEntity &entity, const json &data) {
+            for (const auto &[key, _]: data.items()) {
+                if (key == "id" || key == "created" || key == "updated")
+                    continue;
+                const auto field = entity.findField(key);
+                if (!field.has_value())
+                    continue;
+                if (!MbEntity::fieldIsWritable(*field)) {
+                    throw MbException(400, std::format("Field `{}` is not writable.", key));
+                }
+            }
+        }
+
+        json stripSensitiveKeepMasks(const MbEntity &entity, const json &data) {
+            json out = data;
+            if (!out.is_object())
+                return out;
+            std::vector<std::string> drop;
+            for (const auto &[key, val]: data.items()) {
+                const auto field = entity.findField(key);
+                if (!field.has_value())
+                    continue;
+                if (!isPasswordField(*field) && !isSecretField(*field))
+                    continue;
+                if (val.is_string() && isSensitiveKeepMask(val.get<std::string>()))
+                    drop.push_back(key);
+            }
+            for (const auto &key: drop)
+                out.erase(key);
+            return out;
+        }
+
+        bool optsFlag(const json &opts, const char *key) {
+            return opts.contains(key) && opts[key].is_boolean() && opts[key].get<bool>();
+        }
     }
 
     Record MbEntity::create(const json &record, const json &opts) const {
         (void)opts;
+
+        rejectNonWritableFields(*this, record);
 
         // Clone record and force system fields; build SQL once outside the retry loop.
         json new_record = record;
@@ -175,7 +213,7 @@ namespace mb {
                 const std::time_t current_t = time(nullptr);
                 std::tm created_tm = toUtcTime(current_t);
 
-                auto vals = json2SociValue(new_record, fields());
+                auto vals = json2SociValue(new_record, fields(), mbApp().isDevMode());
                 vals.set("id", id, soci::i_ok);
                 vals.set("created", created_tm, soci::i_ok);
                 vals.set("updated", created_tm, soci::i_ok);
@@ -187,7 +225,7 @@ namespace mb {
                 mbApp().rt().notifyChange();
 
                 auto added_row = sociRow2Json(mbApp().dbType(), r, fields());
-                if (type() == "auth") added_row.erase("password");
+                redactSensitiveFields(added_row);
 #ifdef MB_SCRIPTING_ENABLED
                 mbApp().notifyScriptRecordCreated(name(), added_row.value("id", std::string{}));
 #endif
@@ -246,9 +284,9 @@ namespace mb {
         EntityListPage page;
         for (const auto &row: rs) {
             auto row_json = sociRow2Json(mbApp().dbType(), row, fields());
-            if (type() == "auth") {
-                row_json.erase("password");
-            }
+            // Drop hidden columns after the row is built so a fields projection
+            // cannot add them back into the response.
+            redactSensitiveFields(row_json, false, optsFlag(opts, "decrypt_secrets"));
             page.items.push_back(std::move(row_json));
         }
 
@@ -277,19 +315,32 @@ namespace mb {
         // Parse returned record to JSON
         auto record = sociRow2Json(mbApp().dbType(), r, fields());
 
-        if (opts.contains("keep_passwords") &&
-            opts["keep_passwords"].is_boolean() &&
-            opts["keep_passwords"].get<bool>())
-            return record; // Skip redacting passwords
-
-        // Remove user password from the response
-        if (type() == "auth") record.erase("password");
-
-        // Return the record
+        const bool keep_password = optsFlag(opts, "keep_passwords");
+        redactSensitiveFields(record, keep_password, optsFlag(opts, "decrypt_secrets"));
         return record;
     }
 
     Record MbEntity::update(const std::string &id, const json &data, const json &opts) const {
+        (void)opts;
+        const json write_data = stripSensitiveKeepMasks(*this, data);
+        rejectNonWritableFields(*this, write_data);
+
+        bool has_writable_field = false;
+        for (const auto &[key, _]: write_data.items()) {
+            if (key == "id" || key == "created" || key == "updated")
+                continue;
+            if (findField(key).has_value()) {
+                has_writable_field = true;
+                break;
+            }
+        }
+        if (!has_writable_field) {
+            auto current = read(id);
+            if (!current.has_value())
+                throw MbException(404, "Resource not found!");
+            return *current;
+        }
+
         // MbDatabase session & transaction instance
         auto sql = mbApp().db().session();
         soci::transaction tr(*sql);
@@ -311,7 +362,7 @@ namespace mb {
             updateFields.reserve(data.size());
 
             // Create the field cols and value cols as concatenated strings
-            for (const auto &[key, val]: data.items()) {
+            for (const auto &[key, val]: write_data.items()) {
                 // For system fields, let's ignore them for now.
                 if (key == "id" || key == "created" || key == "updated") continue;
 
@@ -324,14 +375,12 @@ namespace mb {
                 updateFields.push_back(key);
 
                 // Track file fields for use later on
-                if (schema.value()["type"] == "file" || schema.value()["type"] == "files") {
+                if (MbEntitySchemaField::isFileField(schema.value())) {
                     file_fields.push_back(
                         json{
                             {"name", key},
                             {"value", val},
-                            {
-                                "type", schema.value()["type"]
-                            }
+                            {"multiple", MbEntitySchemaField::allowsMultipleFiles(schema.value())}
                         });
                 }
             }
@@ -379,8 +428,10 @@ namespace mb {
                     // For null values in db, continue
                     if (record[field_name].is_null()) continue;
 
-                    const auto files_in_db = file_field["type"] == "files"
-                                                 ? record[field_name]
+                    const auto files_in_db = file_field.value("multiple", false)
+                                                 ? (record[field_name].is_array()
+                                                        ? record[field_name]
+                                                        : json::array({record[field_name]}))
                                                  : json::array({record[field_name]});
 
                     if (file_field["value"] == nullptr ||
@@ -391,8 +442,10 @@ namespace mb {
                         continue;
                     }
 
-                    const auto new_files = file_field["type"] == "files"
-                                               ? file_field["value"]
+                    const auto new_files = file_field.value("multiple", false)
+                                               ? (file_field["value"].is_array()
+                                                      ? file_field["value"]
+                                                      : json::array({file_field["value"]}))
                                                : json::array({file_field["value"]});
 
                     for (const auto &file: files_in_db) {
@@ -411,7 +464,7 @@ namespace mb {
                                                 sqlIdentifier(name()), columns);
 
             // Bind soci::values to entity values, throws an error if it fails
-            auto vals = json2SociValue(data, fields());
+            auto vals = json2SociValue(write_data, fields(), mbApp().isDevMode());
             vals.set("old_id", id);
             vals.set("updated", created_tm);
 
@@ -427,9 +480,7 @@ namespace mb {
             mbApp().files().removeFiles(name(), files_to_delete);
 
             Record new_record = sociRow2Json(mbApp().dbType(), r, fields());
-
-            // Redact passwords
-            if (type() == "auth") new_record.erase("password");
+            redactSensitiveFields(new_record);
 #ifdef MB_SCRIPTING_ENABLED
             mbApp().notifyScriptRecordUpdated(name(), new_record.value("id", std::string{}));
 #endif
@@ -467,21 +518,25 @@ namespace mb {
         // Parse row to JSON
         const auto record = sociRow2Json(mbApp().dbType(), row, fields());
 
-        // Extract all fields that have file/files as the underlying data
+        // Extract filenames from file fields so the stored assets can be removed.
         std::vector<std::string> files_in_fields;
         std::ranges::for_each(fields(), [&](const json &field) {
-            const auto &type = field["type"].get<std::string>();
+            if (!MbEntitySchemaField::isFileField(field))
+                return;
             const auto &name = field["name"].get<std::string>();
-            if (type == "file" && !record[name].is_null()) {
-                const auto &file = record.value(name, "");
-                if (!file.empty()) files_in_fields.emplace_back(file);
-            }
-            if (type == "files" && !record[name].is_null() && record[name].is_array()) {
-                const auto &files = record.value(name, std::vector<std::string>{});
-                // Expand the array data out
-                for (const auto &file: files) {
-                    if (!file.empty()) files_in_fields.emplace_back(file);
+            if (record[name].is_null())
+                return;
+            if (MbEntitySchemaField::allowsMultipleFiles(field) && record[name].is_array()) {
+                for (const auto &file: record[name]) {
+                    if (file.is_string() && !file.get<std::string>().empty())
+                        files_in_fields.emplace_back(file.get<std::string>());
                 }
+                return;
+            }
+            if (record[name].is_string()) {
+                const auto file = record[name].get<std::string>();
+                if (!file.empty())
+                    files_in_fields.emplace_back(file);
             }
         });
 

@@ -16,11 +16,12 @@ curl -X POST "$BASE_URL/api/v1/schemas" \
   -d @schemas/posts.json
 ```
 
-**Option B — CLI migration:**
+**Option B — JS migration:**
+
+Write `migrations/001_posts.js` that calls `app.schemas.create(...)` with the contents of `schemas/posts.json`, then start the app or run:
 
 ```bash
-cp -r schemas ../migrations-tmp   # or point --migrations-dir at this folder
-mantisbase --migrations-dir=./schemas migrate apply --up
+mantisbase --migrations-dir=./migrations migrate apply --up
 ```
 
 ## Run HTTP examples

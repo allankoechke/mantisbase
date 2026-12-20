@@ -18,21 +18,21 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/v')
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           # package-dev.cmake copies 3rd-party headers straight from the source tree.
           submodules: recursive
           fetch-depth: 1
 
       - name: Download library artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           pattern: mantisbase_${{ github.ref_name }}_*-lib
           path: ./dev-staging/
           merge-multiple: true
 
       - name: Download headers artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           pattern: mantisbase_${{ github.ref_name }}_*-headers
           path: ./dev-headers/
@@ -45,12 +45,12 @@ jobs:
             -DMB_LIB_STAGING_DIR=${{ github.workspace }}/dev-staging \
             -DMB_LINUX_HEADERS_DIR=${{ github.workspace }}/dev-headers/mantisbase_${{ github.ref_name }}_linux-x86_64-headers/include \
             -DMB_WINDOWS_HEADERS_DIR=${{ github.workspace }}/dev-headers/mantisbase_${{ github.ref_name }}_windows-x86_64-headers/include \
-            -DMB_DARWIN_HEADERS_DIR=${{ github.workspace }}/dev-headers/mantisbase_${{ github.ref_name }}_darwin-x86_64-headers/include \
+            -DMB_DARWIN_HEADERS_DIR=${{ github.workspace }}/dev-headers/mantisbase_${{ github.ref_name }}_darwin-aarch64-headers/include \
             -DMB_OUTPUT_DIR=${{ github.workspace }}/dev-package \
             -P cmake/package-dev.cmake
-          # NOTE: the x86_64 header tree is the canonical one per OS (generated
-          # headers can differ per arch). If macos-15-intel is ever dropped
-          # from the matrix, switch the darwin tree to macos-aarch64-headers.
+          # NOTE: linux/windows still use the x86_64 header tree as canonical
+          # (generated headers can differ per arch). Darwin ships Apple Silicon
+          # only, so the aarch64 tree is the Darwin package source.
 
       - name: Create dev zips (one per OS)
         run: |
@@ -59,7 +59,7 @@ jobs:
           (cd ${{ github.workspace }}/dev-package/darwin && zip -r ../../mantisbase_${{ github.ref_name }}-darwin-cpp-dev.zip README.md VERSION mantisbase.d.ts include/ libs/ cmake/)
 
       - name: Upload dev zip artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           # NOTE: the artifact name must keep the `.zip` suffix — the release
           # job downloads by artifact-name pattern `mantisbase_<tag>*.zip`,
@@ -78,11 +78,11 @@ jobs:
       channel: ${{ steps.meta.outputs.channel }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           pattern: mantisbase_${{ github.ref_name }}*.zip
           path: ./artifacts
@@ -105,7 +105,8 @@ jobs:
             echo "channel=" >> "$GITHUB_OUTPUT"
           fi
 
-      # Group first-parent commits since the previous v* tag. GitHub's
+      # Group first-parent commits since the previous matching baseline tag
+      # (last stable for releases, last pre-release for pre-releases). GitHub's
       # generated notes only list merged pull requests, and these tags are
       # mostly direct commits, so the release body is this changelog.
       - name: Build release notes

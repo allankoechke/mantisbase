@@ -3,8 +3,11 @@
 #include <trantor/net/EventLoopThread.h>
 #include <trantor/net/TcpClient.h>
 #include <trantor/net/InetAddress.h>
+#include <chrono>
 #include <future>
 #include <format>
+#include <mutex>
+#include <thread>
 #include "../common/test_fixture.h"
 #include "../common/test_helpers.h"
 #include "../common/test_config.h"
@@ -66,6 +69,7 @@ public:
 
         tcpClient_->setMessageCallback([this](const trantor::TcpConnectionPtr &conn,
                                               trantor::MsgBuffer *buf) {
+            std::lock_guard lock(bufferMutex_);
             buffer_.append(buf->peek(), buf->readableBytes());
             buf->retrieveAll();
 
@@ -94,6 +98,22 @@ public:
 
     bool waitForConnected(std::chrono::milliseconds timeout = std::chrono::seconds(5)) {
         return readyFuture_.wait_for(timeout) == std::future_status::ready;
+    }
+
+    [[nodiscard]] std::string snapshot() const {
+        std::lock_guard lock(bufferMutex_);
+        return buffer_;
+    }
+
+    bool waitUntilContains(const std::string &needle,
+                           std::chrono::milliseconds timeout = std::chrono::seconds(5)) {
+        const auto deadline = std::chrono::steady_clock::now() + timeout;
+        while (std::chrono::steady_clock::now() < deadline) {
+            if (snapshot().find(needle) != std::string::npos)
+                return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
+        return snapshot().find(needle) != std::string::npos;
     }
 
     [[nodiscard]] const std::string &clientId() const { return client_id_; }
@@ -134,6 +154,7 @@ private:
     std::shared_ptr<trantor::TcpClient> tcpClient_;
     trantor::TcpConnectionPtr connection_;
     std::string buffer_;
+    mutable std::mutex bufferMutex_;
     std::string client_id_;
     std::optional<nlohmann::json> connected_;
     nlohmann::json empty_connected_{nlohmann::json::object()};
@@ -163,6 +184,8 @@ protected:
     void TearDown() override {
         TestHelpers::cleanupTestEntity(*client, "sse_test_items", adminToken);
         TestHelpers::cleanupTestEntity(*client, "sse_auth_items", adminToken);
+        TestHelpers::cleanupTestEntity(*client, "hidden_notes", adminToken);
+        TestHelpers::cleanupTestEntity(*client, "rebuild_rt_items", adminToken);
         MbServerFixture::TearDown();
     }
 
@@ -319,4 +342,84 @@ TEST_F(IntegrationSSETest, SSEPostAuthSwitchReturns403) {
     auto res = client->Post("/api/v1/realtime", TestHttp::Headers{}, body.dump(), "application/json");
     ASSERT_TRUE(res);
     EXPECT_EQ(res->status, 403);
+}
+
+TEST_F(IntegrationSSETest, HiddenFieldIsAbsentFromChangePayload) {
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+    const nlohmann::json schema = {
+        {"name", "hidden_notes"},
+        {"type", "base"},
+        {"rules", TestHelpers::publicAccessRules()},
+        {"fields", nlohmann::json::array({
+            {{"name", "title"}, {"type", "string"}, {"required", true}},
+            {{"name", "secret"}, {"type", "string"}, {"hidden", true}}
+        })}
+    };
+    auto schemaRes = client->Post("/api/v1/schemas", headers, schema.dump(), "application/json");
+    ASSERT_TRUE(schemaRes != nullptr);
+    ASSERT_EQ(schemaRes->status, 201) << schemaRes->body;
+
+    ScopedSseConnection sse(port, "/api/v1/realtime?topics=hidden_notes");
+    ASSERT_TRUE(sse.waitForConnected());
+
+    const nlohmann::json record = {{"title", "sse-hidden-title"}, {"secret", "sse-hidden-token"}};
+    auto created = client->Post("/api/v1/entities/hidden_notes", headers, record.dump(), "application/json");
+    ASSERT_TRUE(created != nullptr);
+    ASSERT_EQ(created->status, 201) << created->body;
+
+    ASSERT_TRUE(sse.waitUntilContains("sse-hidden-title")) << sse.snapshot();
+    EXPECT_EQ(sse.snapshot().find("sse-hidden-token"), std::string::npos) << sse.snapshot();
+}
+
+TEST_F(IntegrationSSETest, RealtimeInsertAfterSqliteConstraintRebuild) {
+    if (mantis().dbType() != "sqlite3")
+        GTEST_SKIP() << "SQLite rebuilds tables for constraint changes.";
+
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+    const nlohmann::json schema = {
+        {"name", "rebuild_rt_items"},
+        {"type", "base"},
+        {"rules", TestHelpers::publicAccessRules()},
+        {"fields", nlohmann::json::array({
+            {{"name", "title"}, {"type", "string"}, {"required", true}},
+            {{"name", "code"}, {"type", "string"}}
+        })}
+    };
+    auto schemaRes = client->Post("/api/v1/schemas", headers, schema.dump(), "application/json");
+    ASSERT_TRUE(schemaRes != nullptr);
+    ASSERT_EQ(schemaRes->status, 201) << schemaRes->body;
+
+    ASSERT_EQ(client->Post("/api/v1/entities/rebuild_rt_items", headers,
+                           nlohmann::json{{"title", "before"}, {"code", "one"}}.dump(),
+                           "application/json")->status, 201);
+
+    auto current = client->Get("/api/v1/schemas/rebuild_rt_items", headers);
+    ASSERT_TRUE(current != nullptr);
+    ASSERT_EQ(current->status, 200) << current->body;
+    const auto current_body = nlohmann::json::parse(current->body);
+    std::string code_id;
+    for (const auto &field: current_body["data"]["schema"]["fields"]) {
+        if (field.value("name", "") == "code")
+            code_id = field.at("id").get<std::string>();
+    }
+    ASSERT_FALSE(code_id.empty()) << current->body;
+
+    const nlohmann::json patch = {
+        {"fields", nlohmann::json::array({
+            {{"id", code_id}, {"unique", true}}
+        })}
+    };
+    auto updated = client->Patch("/api/v1/schemas/rebuild_rt_items", headers, patch.dump(), "application/json");
+    ASSERT_TRUE(updated != nullptr);
+    ASSERT_EQ(updated->status, 200) << updated->body;
+
+    ScopedSseConnection sse(port, "/api/v1/realtime?topics=rebuild_rt_items");
+    ASSERT_TRUE(sse.waitForConnected());
+
+    auto created = client->Post("/api/v1/entities/rebuild_rt_items", headers,
+                                nlohmann::json{{"title", "after-rebuild"}, {"code", "two"}}.dump(),
+                                "application/json");
+    ASSERT_TRUE(created != nullptr);
+    ASSERT_EQ(created->status, 201) << created->body;
+    ASSERT_TRUE(sse.waitUntilContains("after-rebuild")) << sse.snapshot();
 }

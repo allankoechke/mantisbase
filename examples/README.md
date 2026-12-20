@@ -20,7 +20,7 @@ Copy-paste schemas, migrations, HTTP scripts, and scripting samples for common u
 
 ## Conventions
 
-- **Schemas** are JSON ready for `POST /api/v1/schemas` (admin token required) or `mantisbase migrate apply --up`.
+- **Schemas** are JSON ready for `POST /api/v1/schemas` (admin token required). CLI migrations are JavaScript files; see [`migrations/`](migrations/).
 - **HTTP scripts** use placeholders: set `BASE_URL`, `ADMIN_TOKEN`, and `USER_TOKEN` before running.
 - **Expected status codes** are noted in each README where non-obvious (401, 403, 404).
 

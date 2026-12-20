@@ -67,6 +67,8 @@ TEST_F(IntegrationSettingsTest, GetReturnsDefaultsForAdmin) {
     EXPECT_FALSE(body["data"]["databaseDebugLogs"].get<bool>());
     EXPECT_TRUE(body["data"].contains("mantisVersion"));
     EXPECT_TRUE(body["data"].contains("smtp"));
+    ASSERT_TRUE(body["data"].contains("automigrate"));
+    EXPECT_FALSE(body["data"]["automigrate"].get<bool>());
 }
 
 TEST_F(IntegrationSettingsTest, PatchUpdatesConfig) {
@@ -90,6 +92,38 @@ TEST_F(IntegrationSettingsTest, PatchUpdatesConfig) {
     EXPECT_EQ(getRes->status, 200);
     auto getBody = parseBody(*getRes);
     EXPECT_EQ(getBody["data"]["orgName"].get<std::string>(), "Test Org");
+}
+
+TEST_F(IntegrationSettingsTest, PatchAutomigrateUpdatesEffectiveFlag) {
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+
+    const auto enableRes = client->Patch("/api/v1/sys/settings/config", headers,
+                                         nlohmann::json{{"automigrate", true}}.dump(),
+                                         "application/json");
+    ASSERT_TRUE(enableRes != nullptr);
+    ASSERT_EQ(enableRes->status, 200);
+    EXPECT_TRUE(parseBody(*enableRes)["data"]["automigrate"].get<bool>());
+
+    const auto getRes = client->Get("/api/v1/sys/settings/config", headers);
+    ASSERT_TRUE(getRes != nullptr);
+    ASSERT_EQ(getRes->status, 200);
+    EXPECT_TRUE(parseBody(*getRes)["data"]["automigrate"].get<bool>());
+
+    const auto disableRes = client->Patch("/api/v1/sys/settings/config", headers,
+                                          nlohmann::json{{"automigrate", false}}.dump(),
+                                          "application/json");
+    ASSERT_TRUE(disableRes != nullptr);
+    ASSERT_EQ(disableRes->status, 200);
+    EXPECT_FALSE(parseBody(*disableRes)["data"]["automigrate"].get<bool>());
+}
+
+TEST_F(IntegrationSettingsTest, PatchRejectsInvalidAutomigrate) {
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+    const auto res = client->Patch("/api/v1/sys/settings/config", headers,
+                                   nlohmann::json{{"automigrate", "yes"}}.dump(),
+                                   "application/json");
+    ASSERT_TRUE(res != nullptr);
+    EXPECT_EQ(res->status, 400);
 }
 
 TEST_F(IntegrationSettingsTest, PatchRejectsInvalidMaxFileSize) {

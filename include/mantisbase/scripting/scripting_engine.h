@@ -9,6 +9,7 @@
 #ifdef MB_SCRIPTING_ENABLED
 
 #include <dukglue/dukglue.h>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <mantisbase/core/types.h>
@@ -18,8 +19,10 @@ typedef struct duk_hthread duk_context;
 
 namespace mb {
     class MantisBase;
+    class MbHttp;
     class MbRequest;
     class MbResponse;
+    class MbScriptWorkers;
 
     /**
      * @brief Owns the Duktape heap and serializes all JS execution.
@@ -49,11 +52,17 @@ namespace mb {
         void fireOnRecordCreated(const std::string &entity, const std::string &recordId);
         void fireOnRecordUpdated(const std::string &entity, const std::string &recordId);
 
-        [[nodiscard]] duk_context *ctx() const { return m_ctx; }
+        [[nodiscard]] duk_context *ctx() const;
         [[nodiscard]] bool isActive() const { return m_ctx != nullptr; }
 
         /** Active engine for bindings (set for lifetime of init..destroy). */
         [[nodiscard]] static MbScriptingEngine *active();
+
+        /** Bind this thread to a worker heap. Pass nullptr to restore the main heap. */
+        void setThreadContext(duk_context *ctx);
+
+        /** Ask every script worker to stop and join its thread. */
+        void stopWorkers();
 
         /** Run @p fn while holding the script mutex. */
         template<typename Fn>
@@ -65,6 +74,17 @@ namespace mb {
         bool pcallBool(const DukValue &fn, MbRequest &req, MbResponse &res);
         void pcallVoid(const DukValue &fn, MbRequest &req, MbResponse &res);
 
+        /** Evaluate a migration file; throws if the script fails or does not call migrate(). */
+        void evalMigrationFile(const std::string &filePath);
+        void setMigrationUp(DukValue up);
+        void setMigrationDown(DukValue down);
+        void clearMigrationDown();
+        void clearMigrationHandlers();
+        [[nodiscard]] bool hasMigrationUp() const;
+        [[nodiscard]] bool hasMigrationDown() const;
+        void callMigrationUp(MantisBase *app);
+        void callMigrationDown(MantisBase *app);
+
     private:
         void registerBindings() const;
         void evalFile(const std::string &filePath);
@@ -73,8 +93,14 @@ namespace mb {
 
         MantisBase &m_app;
         duk_context *m_ctx = nullptr;
+        std::unique_ptr<MbHttp> m_http;
+        std::unique_ptr<MbScriptWorkers> m_workers;
         mutable std::mutex m_mutex;
         static MbScriptingEngine *s_active;
+        DukValue m_migrationUp;
+        DukValue m_migrationDown;
+        bool m_hasMigrationUp = false;
+        bool m_hasMigrationDown = false;
     };
 }
 

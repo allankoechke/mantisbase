@@ -14,6 +14,8 @@
 #include <exception>
 
 #include "mantisbase/core/realtime.h"
+#include "mantisbase/core/migrations.h"
+#include "mantisbase/core/update.h"
 #include "mantisbase/core/models/entity_schema.h"
 #include "mantisbase/core/models/validators.h"
 
@@ -37,8 +39,6 @@ namespace mb {
 
             if (normalized == "sqlite" || normalized == "sqlite3")
                 return "sqlite3";
-            if (normalized == "mysql")
-                return "mysql";
             if (normalized == "psql" || normalized == "postgresql" || normalized == "postgres")
                 return "postgresql";
 
@@ -122,44 +122,11 @@ namespace mb {
         }
 
         void runMigrationsUp(MantisBase &app) {
-            const auto dir = fs::path(app.migrationsDir());
-            if (!fs::exists(dir)) {
-                app.logger().info("Migrations",
-                                  fmt::format("No migrations directory at `{}`, nothing to apply.", dir.string()));
-                return;
-            }
-
-            std::vector<fs::path> files;
-            for (const auto &entry: fs::directory_iterator(dir)) {
-                if (entry.is_regular_file() && entry.path().extension() == ".json")
-                    files.push_back(entry.path());
-            }
-
-            std::ranges::sort(files);
-            if (files.empty()) {
-                app.logger().info("Migrations", "No migration JSON files found.");
-                return;
-            }
-
-            for (const auto &file: files) {
-                app.logger().info("Migrations", fmt::format("Applying migration `{}`", file.filename().string()));
-                const auto [body, parse_err] = loadJsonInput(file.string());
-
-                if (!parse_err.empty()) {
-                    app.logger().info("Migrations", "Migration Error", parse_err);
-                    app.quit(500);
-                }
-
-                auto eSchema = MbEntitySchema::fromSchema(app, body);
-                if (const auto err = eSchema.validate(); err.has_value())
-                    throw MbException(400, err.value());
-
-                MbEntitySchema::createTable(eSchema);
-            }
+            applyMigrationsUp(app);
         }
 
-        void runMigrationsDown(const MantisBase &app) {
-            app.logger().warn("Migrations", "Migration rollback (`--down`) is not implemented yet.");
+        void runMigrationsDown(MantisBase &app, const std::string &id) {
+            applyMigrationsDown(app, id);
         }
 
         int countExclusiveFlags(const std::initializer_list<bool> flags) {
@@ -296,6 +263,12 @@ namespace mb {
         program.add_argument("--dev")
                 .flag()
                 .help("Enable verbose development logging (overridden by MB_LOG_LEVEL)");
+        program.add_argument("--automigrate")
+                .flag()
+                .help("Write a JS migration after each schema change (default on with --dev)");
+        program.add_argument("--no-automigrate")
+                .flag()
+                .help("Disable writing migrations after schema changes");
 #ifdef MB_SCRIPTING_ENABLED
         program.add_argument("--disable-scripting", "--no-scripting")
                 .flag()
@@ -304,7 +277,7 @@ namespace mb {
         program.add_argument("--db")
                 .nargs(1)
                 .metavar("TYPE")
-                .help("Database type: sqlite3, postgresql, mysql (overridden by MB_DATABASE_TYPE)");
+                .help("Database type: sqlite3, postgresql (overridden by MB_DATABASE_TYPE)");
         program.add_argument("--db-url")
                 .nargs(1)
                 .metavar("URL")
@@ -374,15 +347,33 @@ namespace mb {
                 .metavar("FILE")
                 .help("Restore entity schemas from a JSON dump file");
 
+        argparse::ArgumentParser migrate_diff_command("diff");
+        migrate_diff_command.add_description("Write the next JS migration from the live schema");
+        migrate_diff_command.add_argument("--name")
+                .nargs(1)
+                .metavar("STEM")
+                .help("Filename stem after the numeric prefix (default: diff)");
+        migrate_diff_command.add_argument("--from")
+                .nargs(1)
+                .metavar("FILE")
+                .help("Previous schema snapshot JSON (default: migrations/.mb_schema_snapshot.json)");
+        migrate_diff_command.add_argument("--allow-destructive")
+                .flag()
+                .help("Allow dropping entities or fields in the generated migration");
+
         // `mantisbase migrate apply [--up/--down]`
         argparse::ArgumentParser migrations_command("apply");
         migrations_command.add_description("Apply or rollback database migrations");
         migrations_command.add_argument("--up")
                 .flag()
-                .help("Apply migrations from the migrations directory");
+                .help("Apply pending JS migrations from the migrations directory");
         migrations_command.add_argument("--down")
                 .flag()
-                .help("Rollback migrations (not yet implemented)");
+                .help("Rollback the last applied migration, or --id when given");
+        migrations_command.add_argument("--id")
+                .nargs(1)
+                .metavar("ID")
+                .help("Migration id (filename or stem) to roll back with --down");
 
         // `mantisbase migrate [subcommand]`
         argparse::ArgumentParser migrate_command("migrate");
@@ -391,6 +382,7 @@ namespace mb {
         // Migrate subcommand parsers
         migrate_command.add_subparser(migrations_command);
         migrate_command.add_subparser(migrate_schema_command);
+        migrate_command.add_subparser(migrate_diff_command);
 
         argparse::ArgumentParser backup_command("backup");
         backup_command.add_description("Write a consistent snapshot of the data directory");
@@ -406,12 +398,35 @@ namespace mb {
                 .flag()
                 .help("Omit uploaded files under data/files");
 
+        argparse::ArgumentParser update_command("update");
+        update_command.add_description("Check GitHub Releases and replace this binary");
+        update_command.add_argument("--check")
+                .flag()
+                .help("Only report whether a newer release exists");
+        update_command.add_argument("--pre")
+                .flag()
+                .help("Include GitHub pre-releases");
+        update_command.add_argument("--force")
+                .flag()
+                .help("Download and replace even when the current version is not older");
+        update_command.add_argument("--yes")
+                .flag()
+                .help("Apply without a confirmation prompt");
+        update_command.add_argument("--json")
+                .flag()
+                .help("Print machine-readable JSON");
+        update_command.add_argument("--target")
+                .nargs(1)
+                .metavar("PATH")
+                .help("Replace this file instead of the running executable");
+
         // Program sub parsers
         program.add_subparser(serve_command);
         program.add_subparser(admins_command);
         program.add_subparser(schema_command);
         program.add_subparser(migrate_command);
         program.add_subparser(backup_command);
+        program.add_subparser(update_command);
 
         try {
             std::vector<const char *> argv;
@@ -426,7 +441,30 @@ namespace mb {
             quit(500, err.what());
         }
 
-        const auto db_type = resolveDbType(program.present<std::string>("--db"));
+        if (program.is_subcommand_used("update")) {
+            UpdateOptions options;
+            options.check_only = update_command.get<bool>("--check");
+            options.include_prerelease = update_command.get<bool>("--pre");
+            options.force = update_command.get<bool>("--force");
+            options.assume_yes = update_command.get<bool>("--yes");
+            options.json_output = update_command.get<bool>("--json");
+            if (update_command.is_used("--target"))
+                options.executable = update_command.get<std::string>("--target");
+            try {
+                quit(runUpdateCommand(options), "");
+            } catch (const MbException &e) {
+                quit(e.code() > 0 ? e.code() : 1, e.what());
+            } catch (const std::exception &e) {
+                quit(1, e.what());
+            }
+        }
+
+        std::string db_type;
+        try {
+            db_type = resolveDbType(program.present<std::string>("--db"));
+        } catch (const MbException &e) {
+            quit(e.code(), e.what());
+        }
         const auto conn_string = resolveDbUrl(program.present<std::string>("--db-url"));
         const auto _dataDir = program.present<std::string>("--data-dir").value_or("data");
         const auto _pubDir = program.present<std::string>("--public-dir").value_or("public");
@@ -434,6 +472,14 @@ namespace mb {
         const auto _migrationsDir = program.present<std::string>("--migrations-dir").value_or("migrations");
         const auto _templatesDir = program.present<std::string>("--templates-dir").value_or("templates");
         const auto dev_flag = program.get<bool>("--dev");
+        const auto automigrate_on = program.get<bool>("--automigrate");
+        const auto automigrate_off = program.get<bool>("--no-automigrate");
+        if (automigrate_on && automigrate_off)
+            quit(400, "Use only one of --automigrate or --no-automigrate.");
+        if (automigrate_on)
+            setAutomigrateOverride(true);
+        else if (automigrate_off)
+            setAutomigrateOverride(false);
 #ifdef MB_SCRIPTING_ENABLED
         m_scriptingDisabled = program.get<bool>("--disable-scripting");
 #endif
@@ -509,6 +555,33 @@ namespace mb {
 
         // Run settings migrations
         settings().migrate();
+
+#ifdef MB_SCRIPTING_ENABLED
+        initJSEngine();
+#endif
+
+        const bool migrate_down = program.is_subcommand_used("migrate")
+                                  && migrate_command.is_subcommand_used("apply")
+                                  && migrations_command.get<bool>("--down");
+        if (!migrate_down) {
+            try {
+                applyMigrationsUp(*this);
+            } catch (const MbException &e) {
+                quit(e.code(), e.what());
+            } catch (const std::exception &e) {
+                quit(500, e.what());
+            }
+        }
+
+        if (automigrateEnabled()) {
+            try {
+                syncMigrationSnapshot(*this);
+            } catch (const MbException &e) {
+                quit(e.code(), e.what());
+            } catch (const std::exception &e) {
+                quit(500, e.what());
+            }
+        }
 
         // If we passed the `serve` sub command, set its options
         if (program.is_subcommand_used("serve")) {
@@ -675,7 +748,7 @@ namespace mb {
             }
         }
 
-        // `migrate` takes either `migrate apply` or `migrate schema`
+        // `migrate` takes `apply`, `schema`, or `diff`
         if (program.is_subcommand_used("migrate")) {
             //Check if `apply` subcommand was invoked
             if (migrate_command.is_subcommand_used("apply")) {
@@ -687,10 +760,15 @@ namespace mb {
                 }
 
                 try {
-                    if (up)
+                    requireJsMigrations(*this);
+                    if (up) {
+                        if (migrations_command.is_used("--id"))
+                            quit(400, "`--id` is only valid with `migrate apply --down`.");
                         runMigrationsUp(*this);
-                    else
-                        runMigrationsDown(*this);
+                    } else {
+                        const auto id = migrations_command.present<std::string>("--id").value_or("");
+                        runMigrationsDown(*this, id);
+                    }
                     quit(0, "");
                 } catch (const MbException &e) {
                     quit(e.code(), e.what());
@@ -727,8 +805,29 @@ namespace mb {
                 }
             }
 
+            if (migrate_command.is_subcommand_used("diff")) {
+                try {
+                    MigrationDiffOptions options;
+                    options.name = migrate_diff_command.present<std::string>("--name").value_or("diff");
+                    if (migrate_diff_command.is_used("--from"))
+                        options.from_path = migrate_diff_command.get<std::string>("--from");
+                    options.allow_destructive = migrate_diff_command.get<bool>("--allow-destructive");
+                    const auto result = generateMigrationDiff(*this, options);
+                    if (!result.changed) {
+                        logger().info("Migrate", "No schema changes to write.");
+                    } else {
+                        logger().info("Migrate", fmt::format("Wrote `{}`", result.path.string()));
+                    }
+                    quit(0);
+                } catch (const MbException &e) {
+                    quit(e.code(), e.what());
+                } catch (const std::exception &e) {
+                    quit(500, e.what());
+                }
+            }
+
             else {
-                throw MbException(400, "`migrate` command expected `apply` or `schema` subcommand!");
+                throw MbException(400, "`migrate` command expected `apply`, `schema`, or `diff` subcommand!");
             }
         }
 
@@ -754,7 +853,8 @@ namespace mb {
                           "\n\t - `mantisbase --help` to see all available commands."
                           "\n\t - `mantisbase serve` to start http server"
                           "\n\t - `mantisbase admins [options]` for admin account management"
-                          "\n\t - `mantisbase backup --out <file.zip>` for a consistent snapshot");
+                          "\n\t - `mantisbase backup --out <file.zip>` for a consistent snapshot"
+                          "\n\t - `mantisbase update --check` to look for a GitHub release");
         quit(0);
     }
 

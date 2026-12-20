@@ -44,7 +44,7 @@ namespace mb {
             req.mbApp().auth().notifyEmailVerification(entity.name(), record["id"].get<std::string>());
         }
 
-        void handleGetOne(const MbRequest &req, const MbResponse &res, const std::string &entity_name) {
+        void handleGetOne(MbRequest &req, const MbResponse &res, const std::string &entity_name) {
             try {
                 const auto entity = req.mbApp().entity(entity_name);
 
@@ -52,7 +52,13 @@ namespace mb {
                 if (entity_id.empty())
                     throw MbException(400, "Entity `id` is required!");
 
-                if (const auto record = entity.read(entity_id); record.has_value()) {
+                json read_opts = json::object();
+                if (req.isAdminAuth() && req.hasQueryParam("decrypt_secrets")) {
+                    const auto flag = req.queryParamValue("decrypt_secrets");
+                    if (flag == "1" || flag == "true")
+                        read_opts["decrypt_secrets"] = true;
+                }
+                if (const auto record = entity.read(entity_id, read_opts); record.has_value()) {
                     res.sendJSON(200, {
                                      {"data", record},
                                      {"error", ""},
@@ -81,7 +87,7 @@ namespace mb {
             }
         }
 
-        void handleGetMany(const MbRequest &req, const MbResponse &res, const std::string &entity_name) {
+        void handleGetMany(MbRequest &req, const MbResponse &res, const std::string &entity_name) {
             try {
                 const auto entity = req.mbApp().entity(entity_name);
 
@@ -103,6 +109,11 @@ namespace mb {
                     {"after", after}
                 };
                 opts["filter"] = filter;
+                if (req.isAdminAuth() && req.hasQueryParam("decrypt_secrets")) {
+                    const auto flag = req.queryParamValue("decrypt_secrets");
+                    if (flag == "1" || flag == "true")
+                        opts["decrypt_secrets"] = true;
+                }
 
                 const auto page = entity.listPage(opts);
 
@@ -161,10 +172,7 @@ namespace mb {
 
                 req.writeFiles(entity_name);
                 auto record = entity.create(authWriteBody(req, entity));
-
-                if (entity.type() == "auth" && record.contains("password")) {
-                    record.erase("password");
-                }
+                entity.omitHiddenFields(record);
                 maybeSendVerification(req, entity, record);
 
                 res.sendJSON(201, {
@@ -218,10 +226,7 @@ namespace mb {
 
                 req.writeFiles(entity_name);
                 auto record = entity.update(entity_id, authWriteBody(req, entity, existing));
-
-                if (entity.type() == "auth" && record.contains("password")) {
-                    record.erase("password");
-                }
+                entity.omitHiddenFields(record);
                 if (existing.contains("email") && record.contains("email") &&
                     existing["email"] != record["email"])
                     maybeSendVerification(req, entity, record);
@@ -276,13 +281,13 @@ namespace mb {
     }
 
     MbHandlerFn entityGetOneHandler() {
-        return [](const MbRequest &req, const MbResponse &res) {
+        return [](MbRequest &req, const MbResponse &res) {
             handleGetOne(req, res, trim(req.pathParamValue("entity_name")));
         };
     }
 
     MbHandlerFn entityGetManyHandler() {
-        return [](const MbRequest &req, const MbResponse &res) {
+        return [](MbRequest &req, const MbResponse &res) {
             handleGetMany(req, res, trim(req.pathParamValue("entity_name")));
         };
     }
@@ -310,12 +315,12 @@ namespace mb {
         const std::string admin_entity = "mb_admins";
 
         router.Get("/api/v1/sys/admins",
-                   [admin_entity](const MbRequest &req, const MbResponse &res) {
+                   [admin_entity](MbRequest &req, const MbResponse &res) {
                        handleGetMany(req, res, admin_entity);
                    },
                    {requireAdminAuth()});
         router.Get("/api/v1/sys/admins/:id",
-                   [admin_entity](const MbRequest &req, const MbResponse &res) {
+                   [admin_entity](MbRequest &req, const MbResponse &res) {
                        handleGetOne(req, res, admin_entity);
                    },
                    {requireAdminAuth()});

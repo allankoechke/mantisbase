@@ -32,6 +32,8 @@ namespace mb
     {
         std::vector<MbMiddlewareFn> middlewares;
         MbHandlerFn handler;
+        /** JavaScript routes run off the server event loop so they can call back into it. */
+        bool runOffLoop = false;
     };
 
     /**
@@ -50,6 +52,9 @@ namespace mb
 
         /** @return Route handler metadata, or `nullptr` if not registered. */
         const MbRouteHandler* find(const std::string& method, const std::string& path) const;
+
+        /** Run this route on a worker thread instead of the server event loop. */
+        void markRunOffLoop(const std::string &method, const std::string &path);
 
         /**
          * @brief Remove a route from the registry.

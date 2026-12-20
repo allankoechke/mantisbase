@@ -10,9 +10,11 @@
 #define MANTISAPP_SOCI_WRAPPERS_H
 
 #include "utils.h"
+#include "field_crypto.h"
 #include "../mantisbase.h"
 #include "mantisbase/core/models/entity_schema_field.h"
 #include "mantisbase/core/models/int_precision.h"
+#include "mantisbase/core/exceptions.h"
 #include "soci/values.h"
 
 namespace mb {
@@ -20,9 +22,11 @@ namespace mb {
      * @brief Bind a JSON entity payload to SOCI values using field metadata.
      * @param entity Record JSON keyed by field name.
      * @param fields Schema field array (`name`, `type`, constraints, …).
+     * @param allow_dev_key When true, secret encryption may use the local-dev key fallback.
      * @throws std::invalid_argument if `fields` is not an array.
      */
-    MANTISBASE_API inline soci::values json2SociValue(const json &entity, const json &fields) {
+    MANTISBASE_API inline soci::values json2SociValue(const json &entity, const json &fields,
+                                                      const bool allow_dev_key = false) {
         if (!fields.is_array()) throw std::invalid_argument("Fields must be an array");
 
         soci::values vals;
@@ -36,15 +40,28 @@ namespace mb {
             // Skip fields that are not in the JSON object
             if (!entity.contains(field_name)) continue;
 
-            // For password types, hash before binding (null password = OAuth-only user)
-            if (field_name == "password") {
-                if (entity[field_name].is_null() || (entity[field_name].is_string() && entity[field_name].get<std::string>().empty())) {
+            const auto field_type = field.at("type").get<std::string>();
+            const bool password_field = isPasswordField(field);
+            const bool secret_field = isSecretField(field);
+
+            // Hash password fields and encrypt secret fields before binding.
+            // Null or empty clears the stored value (OAuth-only users, optional secrets).
+            if (password_field || secret_field) {
+                if (entity[field_name].is_null() ||
+                    (entity[field_name].is_string() && entity[field_name].get<std::string>().empty())) {
                     std::optional<int> val;
                     vals.set(field_name, val, soci::i_null);
                     continue;
                 }
-                auto hashed_password = hashPassword(entity.at(field_name).get<std::string>());
-                vals.set(field_name, hashed_password);
+                if (!entity[field_name].is_string()) {
+                    throw MbException(400, std::format("Field `{}` must be a string.", field_name));
+                }
+                const auto raw = entity.at(field_name).get<std::string>();
+                if (password_field) {
+                    vals.set(field_name, hashPasswordField(raw));
+                } else {
+                    vals.set(field_name, encryptSecretField(raw, allow_dev_key));
+                }
                 continue;
             }
 
@@ -56,9 +73,17 @@ namespace mb {
             }
 
             // For non-null values, set the value accordingly
-            const auto field_type = field.at("type").get<std::string>();
-            if (field_type == "string" || field_type == "file") {
+            if (field_type == "string" ||
+                (MbEntitySchemaField::isFileField(field) && !MbEntitySchemaField::allowsMultipleFiles(field))) {
+                if (MbEntitySchemaField::isFileField(field) && !entity[field_name].is_string()) {
+                    throw MbException(400, std::format("Field `{}` must be a filename string.", field_name));
+                }
                 vals.set(field_name, entity.value(field_name, ""));
+            } else if (MbEntitySchemaField::allowsMultipleFiles(field)) {
+                if (!entity[field_name].is_array()) {
+                    throw MbException(400, std::format("Field `{}` must be an array of filenames.", field_name));
+                }
+                vals.set(field_name, entity.value(field_name, json::array()));
             } else if (field_type == "double") {
                 vals.set(field_name, entity.value(field_name, 0.0));
             } else if (field_type == "date") {
@@ -78,8 +103,6 @@ namespace mb {
                 vals.set(field_name, entity.value(field_name, json::object()));
             } else if (field_type == "bool") {
                 vals.set(field_name, entity.value(field_name, false));
-            } else if (field_type == "files") {
-                vals.set(field_name, entity.value(field_name, json::array()));
             }
         }
 
@@ -103,6 +126,18 @@ namespace mb {
         for (const auto &field: fields) {
             if (field.value("name", "") == column_name)
                 return field.at("type").get<std::string>();
+        }
+
+        throw std::runtime_error("No field type found matching column `" + column_name + "'");
+    }
+
+    /** Look up the schema field JSON for a column name. @throws on unknown column. */
+    MANTISBASE_API inline const json &getColumnField(const std::string &column_name, const std::vector<json> &fields) {
+        if (column_name.empty()) throw std::invalid_argument("Column name can't be empty!");
+
+        for (const auto &field: fields) {
+            if (field.value("name", "") == column_name)
+                return field;
         }
 
         throw std::runtime_error("No field type found matching column `" + column_name + "'");
@@ -164,10 +199,13 @@ namespace mb {
         json res_json;
         for (size_t i = 0; i < row.size(); i++) {
             const auto colName = row.get_properties(i).get_name();
-            const auto colType = getColumnType(colName, entity_fields);
+            const auto &colField = getColumnField(colName, entity_fields);
+            const auto colType = colField.at("type").get<std::string>();
 
-            // Check column type is valid type
-            if (colType.empty() || !MbEntitySchemaField::isValidFieldType(colType)) // Or not in expected types
+            // Check column type is valid type. Legacy `files` is accepted so
+            // rows can still be read before the stored schema is rewritten.
+            if (colType.empty() ||
+                (!MbEntitySchemaField::isValidFieldType(colType) && colType != "files"))
             {
                 // Throw an error for unknown types
                 throw std::runtime_error(std::format("Unknown column type `{}` for column `{}`", colType, colName));
@@ -193,10 +231,23 @@ namespace mb {
                 res_json[colName] = row.get<json>(i);
             } else if (colType == "bool") {
                 res_json[colName] = row.get<bool>(i);
-            } else if (colType == "file") {
-                res_json[colName] = row.get<std::string>(i);
-            } else if (colType == "files") {
-                res_json[colName] = row.get<json>(i);
+            } else if (colType == "file" || colType == "files") {
+                if (MbEntitySchemaField::allowsMultipleFiles(colField)) {
+                    try {
+                        auto parsed = row.get<json>(i);
+                        if (parsed.is_string())
+                            parsed = json::array({parsed});
+                        else if (!parsed.is_array() && !parsed.is_null())
+                            parsed = json::array({parsed});
+                        res_json[colName] = std::move(parsed);
+                    } catch (const std::exception &) {
+                        res_json[colName] = json::array({row.get<std::string>(i, "")});
+                    }
+                } else {
+                    res_json[colName] = row.get<std::string>(i);
+                }
+            } else if (colType == "password" || colType == "secret") {
+                res_json[colName] = row.get<std::string>(i, "");
             }
         }
 

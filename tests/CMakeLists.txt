@@ -26,6 +26,7 @@ file(GLOB TEST_FILES
         main.cpp
         unit/test_database.cpp
         unit/test_backup.cpp
+        unit/test_update.cpp
         unit/test_metrics.cpp
         unit/test_models.cpp
         unit/test_entity_create.cpp
@@ -34,6 +35,7 @@ file(GLOB TEST_FILES
         unit/test_access_rules.cpp
         unit/test_context_store.cpp
         unit/test_entity_schema_field.cpp
+        unit/test_sensitive_fields.cpp
         unit/test_files_security.cpp
         unit/test_ip_validation.cpp
         unit/test_oauth.cpp
@@ -54,9 +56,11 @@ file(GLOB TEST_FILES
         integration/test_integration_settings.cpp
         integration/test_integration_logs.cpp
         integration/test_integration_backup.cpp
+        integration/test_integration_update.cpp
         integration/test_integration_metrics.cpp
         integration/test_integration_scripting.cpp
         integration/test_integration_redirect.cpp
+        integration/test_integration_migrations.cpp
 )
 
 add_executable(mantisbase_tests ${TEST_FILES})
@@ -92,10 +96,12 @@ target_link_libraries(mantisbase_tests PRIVATE
 
 target_include_directories(mantisbase_tests PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/../3rdParty/drogon/lib/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../3rdParty/zlib
+        ${CMAKE_BINARY_DIR}/3rdParty/zlib
 )
 
 include(GoogleTest)
 add_test(NAME all_mantisbase_tests COMMAND mantisbase_tests)
 set_tests_properties(all_mantisbase_tests PROPERTIES
-        ENVIRONMENT "MB_JWT_SECRET=mantisbase-test-jwt-secret-do-not-use-in-production;MB_DISABLE_RATE_LIMIT=1;MB_DISABLE_ADMIN_ON_FIRST_BOOT=1"
+        ENVIRONMENT "MB_JWT_SECRET=mantisbase-test-jwt-secret-do-not-use-in-production;MB_FIELD_ENCRYPTION_KEY=mantisbase-test-field-encryption-key-32b;MB_DISABLE_RATE_LIMIT=1;MB_DISABLE_ADMIN_ON_FIRST_BOOT=1"
 )

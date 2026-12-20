@@ -2,6 +2,7 @@
 #include "../../include/mantisbase/mantisbase.h"
 #include "../../include/mantisbase/core/logger/logger.h"
 #include "../../include/mantisbase/core/kv_store.h"
+#include "../../include/mantisbase/core/exceptions.h"
 #include "../../include/mantisbase/utils/utils.h"
 
 #include <private/soci-mktime.h>
@@ -19,10 +20,6 @@
 
 #if MB_HAS_POSTGRESQL
 #include <soci/postgresql/soci-postgresql.h>
-#endif
-
-#if MB_HAS_MYSQL
-#include <soci/mysql/soci-mysql.h>
 #endif
 
 namespace mb {
@@ -100,21 +97,6 @@ namespace mb {
 #else
                     mbApp.logger().warn("MbDatabase", "PostgreSQL Not Implemented",
                                       "Database Connection for `PostgreSQL` has not been implemented yet!");
-                    return false;
-#endif
-                } else if (db_type == "mysql") {
-#if MB_HAS_MYSQL
-                    soci::session &sql = m_connPool->at(i);
-                    sql.open(soci::mysql, m_connStr);
-                    sql.set_logger(new MbLoggerImpl());
-
-                    if (mbApp.isDevMode())
-                        sql.set_query_context_logging_mode(soci::log_context::always);
-                    else
-                        sql.set_query_context_logging_mode(soci::log_context::on_error);
-#else
-                    mbApp.logger().warn("MbDatabase", "MySQL Not Available",
-                                      "MySQL support was not enabled at build time. Rebuild with -DMB_DB_MYSQL=ON");
                     return false;
 #endif
                 } else {
@@ -213,6 +195,42 @@ namespace mb {
                 {"name", "value"}, {"type", "json"}, {"required", true}, {"system", true}
             }));
             *sql << store_schema.toDDL();
+
+            // Applied JS migration filenames, used by `migrate apply --down`.
+            *sql << "CREATE TABLE IF NOT EXISTS mb_migrations ("
+                    "id TEXT PRIMARY KEY, "
+                    "applied_at TEXT NOT NULL"
+                    ")";
+            {
+                bool has_legacy_cols = false;
+                if (mbApp.dbType() == "sqlite3") {
+                    const soci::rowset<soci::row> cols = (sql->prepare << "PRAGMA table_info(mb_migrations)");
+                    for (const auto &col: cols) {
+                        if (col.get<std::string>(1) == "entity_name")
+                            has_legacy_cols = true;
+                    }
+                }
+#if MB_HAS_POSTGRESQL
+                else if (mbApp.dbType() == "postgresql") {
+                    int count = 0;
+                    *sql << "SELECT COUNT(*) FROM information_schema.columns "
+                            "WHERE table_schema = 'public' AND table_name = 'mb_migrations' "
+                            "AND column_name = 'entity_name'",
+                            soci::into(count);
+                    has_legacy_cols = count > 0;
+                }
+#endif
+                if (has_legacy_cols) {
+                    *sql << "CREATE TABLE mb_migrations_new ("
+                            "id TEXT PRIMARY KEY, "
+                            "applied_at TEXT NOT NULL"
+                            ")";
+                    *sql << "INSERT INTO mb_migrations_new (id, applied_at) "
+                            "SELECT id, applied_at FROM mb_migrations";
+                    *sql << "DROP TABLE mb_migrations";
+                    *sql << "ALTER TABLE mb_migrations_new RENAME TO mb_migrations";
+                }
+            }
 
             // Sessions table for JWT session tracking
             *sql << "CREATE TABLE IF NOT EXISTS mb_sessions ("
@@ -330,6 +348,12 @@ namespace mb {
             // Existing auth entities predate email_verified. Add the column in place.
             migrateAuthEmailVerified(*sql);
 
+            // Existing auth schemas stored the login field as type string.
+            migrateAuthPasswordType(*sql);
+
+            // Existing schemas stored multi-file fields as type `files`.
+            migrateFilesFieldType(*sql);
+
             // Commit changes
             tr.commit();
 
@@ -402,15 +426,9 @@ namespace mb {
             }
 
             int count = 0;
-            if (db_type == "mysql") {
-                sql << "SELECT COUNT(*) FROM information_schema.columns "
-                       "WHERE table_schema = DATABASE() AND table_name = :table AND column_name = :column",
-                        soci::use(table), soci::use(column), soci::into(count);
-            } else {
-                sql << "SELECT COUNT(*) FROM information_schema.columns "
-                       "WHERE table_name = :table AND column_name = :column",
-                        soci::use(table), soci::use(column), soci::into(count);
-            }
+            sql << "SELECT COUNT(*) FROM information_schema.columns "
+                   "WHERE table_name = :table AND column_name = :column",
+                    soci::use(table), soci::use(column), soci::into(count);
             return count > 0;
         }
 
@@ -477,7 +495,88 @@ namespace mb {
         }
     }
 
+    void MbDatabase::migrateAuthPasswordType(soci::session &sql) const {
+        struct Pending {
+            std::string id;
+            json schema;
+        };
+        std::vector<Pending> pending;
+        {
+            const soci::rowset<soci::row> rows = (sql.prepare << "SELECT id, schema FROM mb_tables");
+            for (const auto &row: rows)
+                pending.push_back({row.get<std::string>(0), row.get<json>(1)});
+        }
+
+        for (auto &item: pending) {
+            auto &schema = item.schema;
+            if (!schema.is_object() || schema.value("type", "") != "auth")
+                continue;
+            if (!schema.contains("fields") || !schema["fields"].is_array())
+                continue;
+
+            bool changed = false;
+            for (auto &field: schema["fields"]) {
+                if (!field.is_object())
+                    continue;
+                if (field.value("name", "") != "password")
+                    continue;
+                if (field.value("type", "") != "string")
+                    continue;
+                field["type"] = "password";
+                field["hidden"] = true;
+                changed = true;
+            }
+            if (!changed)
+                continue;
+
+            sql << "UPDATE mb_tables SET schema = :schema WHERE id = :id",
+                    soci::use(schema), soci::use(item.id);
+            mbApp.logger().info("MbDatabase", "Auth schema updated",
+                                fmt::format("Typed password field on `{}` as `password`.",
+                                            schema.value("name", "")));
+        }
+    }
+
+    void MbDatabase::migrateFilesFieldType(soci::session &sql) const {
+        struct Pending {
+            std::string id;
+            json schema;
+        };
+        std::vector<Pending> pending;
+        {
+            const soci::rowset<soci::row> rows = (sql.prepare << "SELECT id, schema FROM mb_tables");
+            for (const auto &row: rows)
+                pending.push_back({row.get<std::string>(0), row.get<json>(1)});
+        }
+
+        for (auto &item: pending) {
+            auto &schema = item.schema;
+            if (!schema.is_object() || !schema.contains("fields") || !schema["fields"].is_array())
+                continue;
+
+            bool changed = false;
+            for (auto &field: schema["fields"]) {
+                if (!field.is_object() || field.value("type", "") != "files")
+                    continue;
+                field["type"] = "file";
+                field["multiple"] = true;
+                changed = true;
+            }
+            if (!changed)
+                continue;
+
+            sql << "UPDATE mb_tables SET schema = :schema WHERE id = :id",
+                    soci::use(schema), soci::use(item.id);
+            mbApp.logger().info("MbDatabase", "Schema updated",
+                                fmt::format("Rewrote `files` fields on `{}` to `file` with `multiple`.",
+                                            schema.value("name", "")));
+        }
+    }
+
     std::shared_ptr<soci::session> MbDatabase::session() const {
+        if (m_migrationSession)
+            return m_migrationSession;
+
         const auto start = std::chrono::steady_clock::now();
         auto sql = std::make_shared<soci::session>(*m_connPool);
         const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -488,6 +587,35 @@ namespace mb {
 
     soci::connection_pool &MbDatabase::connectionPool() const {
         return *m_connPool;
+    }
+
+    void MbDatabase::beginMigrationTx() {
+        if (m_migrationSession)
+            throw MbException(500, "A migration transaction is already active.");
+
+        m_migrationSession = std::make_shared<soci::session>(*m_connPool);
+        m_migrationSession->begin();
+    }
+
+    void MbDatabase::commitMigrationTx() {
+        if (!m_migrationSession)
+            return;
+        m_migrationSession->commit();
+        m_migrationSession.reset();
+    }
+
+    void MbDatabase::rollbackMigrationTx() {
+        if (!m_migrationSession)
+            return;
+        try {
+            m_migrationSession->rollback();
+        } catch (const std::exception &) {
+        }
+        m_migrationSession.reset();
+    }
+
+    bool MbDatabase::hasMigrationSession() const {
+        return static_cast<bool>(m_migrationSession);
     }
 
     bool MbDatabase::isConnected() const {
@@ -561,20 +689,6 @@ namespace mb {
                 const auto result = runSelectOne(*sql);
                 try {
                     *sql << "SET statement_timeout TO 0";
-                } catch (...) {
-                }
-                return result;
-#else
-                return runSelectOne(*sql);
-#endif
-            }
-
-            if (db_type == "mysql") {
-#if MB_HAS_MYSQL
-                *sql << "SET SESSION MAX_EXECUTION_TIME=" + std::to_string(timeout.count());
-                const auto result = runSelectOne(*sql);
-                try {
-                    *sql << "SET SESSION MAX_EXECUTION_TIME=0";
                 } catch (...) {
                 }
                 return result;
@@ -745,31 +859,37 @@ namespace mb {
 
         mbApp.logger().trace("MbDatabase", "Value Binding", fmt::format("[JS] soci::value binding? {}", nargs - sql_arg - 1));
 
-        soci::row data_row;
-        soci::statement st = nargs < sql_arg + 2
-                                 ? (sql->prepare << query, soci::into(data_row))
-                                 : (sql->prepare << query, soci::use(vals), soci::into(data_row));
-        st.execute(); // Execute statement
+        try {
+            soci::row data_row;
+            soci::statement st = nargs < sql_arg + 2
+                                     ? (sql->prepare << query, soci::into(data_row))
+                                     : (sql->prepare << query, soci::use(vals), soci::into(data_row));
+            st.execute(); // Execute statement
 
-        json results = json::array();
-        while (st.fetch()) {
-            nlohmann::json obj = rowToJson(mbApp.dbType(), data_row);
-            results.push_back(obj);
-        }
+            json results = json::array();
+            while (st.fetch()) {
+                nlohmann::json obj = rowToJson(mbApp.dbType(), data_row);
+                results.push_back(obj);
+            }
 
-        mbApp.logger().trace("MbDatabase", "Query Results", fmt::format("[JS] Results: {}", results.dump()));
+            mbApp.logger().trace("MbDatabase", "Query Results", fmt::format("[JS] Results: {}", results.dump()));
 
-        if (results.empty()) {
-            // Return null
-            duk_push_null(ctx);
+            if (results.empty()) {
+                // Return null
+                duk_push_null(ctx);
+                return 1;
+            }
+
+            // Convert nlohmann::json to JavaScript object
+            std::string results_str = results.size() == 1 ? results[0].dump() : results.dump();
+            duk_push_string(ctx, results_str.c_str());
+            duk_json_decode(ctx, -1);
             return 1;
+        } catch (const std::exception &e) {
+            mbApp.logger().critical("MbDatabase", "Query Failed", fmt::format("[JS] {}", e.what()));
+            duk_error(ctx, DUK_ERR_ERROR, "%s", e.what());
+            return DUK_RET_TYPE_ERROR;
         }
-
-        // Convert nlohmann::json to JavaScript object
-        std::string results_str = results.size() == 1 ? results[0].dump() : results.dump();
-        duk_push_string(ctx, results_str.c_str());
-        duk_json_decode(ctx, -1);
-        return 1;
     }
 
     duk_ret_t MbDatabase::query(duk_context *ctx) const {

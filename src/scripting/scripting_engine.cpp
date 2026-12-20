@@ -7,6 +7,10 @@
 
 #include "../../include/mantisbase/mantisbase.h"
 #include "../../include/mantisbase/scripting/bindings.h"
+#include "../../include/mantisbase/scripting/http_client.h"
+#include "../../include/mantisbase/scripting/migration_schemas.h"
+#include "../../include/mantisbase/scripting/workers.h"
+#include "../../include/mantisbase/core/exceptions.h"
 #include "../../include/mantisbase/core/http.h"
 
 #include <filesystem>
@@ -16,22 +20,43 @@
 namespace fs = std::filesystem;
 
 namespace mb {
+    namespace {
+        thread_local duk_context *t_thread_ctx = nullptr;
+    }
+
     MbScriptingEngine *MbScriptingEngine::s_active = nullptr;
 
     MbScriptingEngine::MbScriptingEngine(MantisBase &app) : m_app(app) {}
 
     MbScriptingEngine::~MbScriptingEngine() {
+        stopWorkers();
+        m_workers.reset();
         if (s_active == this) {
             s_active = nullptr;
         }
         if (m_ctx) {
+            clearMigrationHandlers();
             duk_destroy_heap(m_ctx);
             m_ctx = nullptr;
         }
+        m_http.reset();
     }
 
     MbScriptingEngine *MbScriptingEngine::active() {
         return s_active;
+    }
+
+    duk_context *MbScriptingEngine::ctx() const {
+        return t_thread_ctx ? t_thread_ctx : m_ctx;
+    }
+
+    void MbScriptingEngine::setThreadContext(duk_context *ctx) {
+        t_thread_ctx = ctx;
+    }
+
+    void MbScriptingEngine::stopWorkers() {
+        if (m_workers)
+            m_workers->stopAll();
     }
 
     bool MbScriptingEngine::isRuntimeDisabled() const {
@@ -59,10 +84,13 @@ namespace mb {
         }
 
         s_active = this;
+        m_http = std::make_unique<MbHttp>();
+        m_workers = std::make_unique<MbScriptWorkers>(m_app, *this);
         registerBindings();
     }
 
     void MbScriptingEngine::registerBindings() const {
+        registerHttpBindings(m_ctx, m_http.get());
         registerAppBindings(m_ctx, &m_app);
         registerRequestBindings(m_ctx);
         registerResponseBindings(m_ctx);
@@ -77,6 +105,9 @@ namespace mb {
         registerFilesBindings(m_ctx);
         registerLogsBindings(m_ctx);
         registerRealtimeBindings(m_ctx);
+        registerRequireBindings(m_ctx, m_app.scriptsDir());
+        registerWorkerBindings(m_ctx, m_workers.get());
+        registerMigrationBindings(m_ctx, m_app.duk_schemas());
     }
 
     void MbScriptingEngine::loadStartScript() {
@@ -157,12 +188,14 @@ namespace mb {
     }
 
     void MbScriptingEngine::fireOnServerShutdown() {
+        stopWorkers();
         if (!m_ctx) {
             return;
         }
         withLock([&]() {
             MbScriptingHooks::fireOnServerShutdown(m_ctx);
         });
+        stopWorkers();
     }
 
     void MbScriptingEngine::fireOnRecordCreated(const std::string &entity, const std::string &recordId) {
@@ -205,6 +238,84 @@ namespace mb {
             } catch (const DukErrorException &e) {
                 duk_gc(m_ctx, 0);
                 m_app.logger().critical("Scripting", fmt::format("JS handler error: {}", e.what()));
+            }
+        });
+    }
+
+    void MbScriptingEngine::evalMigrationFile(const std::string &filePath) {
+        if (!m_ctx)
+            throw MbException(500, "JavaScript scripting is required to run migrations.");
+
+        std::ifstream file(filePath);
+        if (!file.is_open())
+            throw MbException(400, fmt::format("Could not open migration file `{}`",
+                                              fs::path(filePath).filename().string()));
+
+        std::stringstream buffer;
+        buffer << file.rdbuf();
+
+        withLock([&]() {
+            clearMigrationHandlers();
+            try {
+                dukglue_peval<void>(m_ctx, buffer.str().c_str());
+            } catch (const DukErrorException &e) {
+                throw MbException(400, fmt::format("Error executing migration `{}`: {}",
+                                                  fs::path(filePath).filename().string(), e.what()));
+            }
+        });
+
+        if (!m_hasMigrationUp)
+            throw MbException(400, fmt::format("Migration `{}` must call migrate(up, down?).",
+                                              fs::path(filePath).filename().string()));
+    }
+
+    void MbScriptingEngine::setMigrationUp(DukValue up) {
+        m_migrationUp = std::move(up);
+        m_hasMigrationUp = true;
+    }
+
+    void MbScriptingEngine::setMigrationDown(DukValue down) {
+        m_migrationDown = std::move(down);
+        m_hasMigrationDown = true;
+    }
+
+    void MbScriptingEngine::clearMigrationDown() {
+        m_migrationDown = DukValue();
+        m_hasMigrationDown = false;
+    }
+
+    void MbScriptingEngine::clearMigrationHandlers() {
+        m_migrationUp = DukValue();
+        m_migrationDown = DukValue();
+        m_hasMigrationUp = false;
+        m_hasMigrationDown = false;
+    }
+
+    bool MbScriptingEngine::hasMigrationUp() const { return m_hasMigrationUp; }
+    bool MbScriptingEngine::hasMigrationDown() const { return m_hasMigrationDown; }
+
+    void MbScriptingEngine::callMigrationUp(MantisBase *app) {
+        withLock([&]() {
+            try {
+                dukglue_pcall<void>(m_ctx, m_migrationUp, app);
+                duk_gc(m_ctx, 0);
+            } catch (const DukErrorException &e) {
+                duk_gc(m_ctx, 0);
+                throw MbException(400, fmt::format("Migration up failed: {}", e.what()));
+            }
+        });
+    }
+
+    void MbScriptingEngine::callMigrationDown(MantisBase *app) {
+        if (!m_hasMigrationDown)
+            throw MbException(400, "Migration has no down function.");
+        withLock([&]() {
+            try {
+                dukglue_pcall<void>(m_ctx, m_migrationDown, app);
+                duk_gc(m_ctx, 0);
+            } catch (const DukErrorException &e) {
+                duk_gc(m_ctx, 0);
+                throw MbException(400, fmt::format("Migration down failed: {}", e.what()));
             }
         });
     }

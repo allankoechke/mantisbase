@@ -28,10 +28,11 @@ WebSocket alternative: `/api/v1/realtime/ws` (see API docs).
 
 ## File fields
 
-Schema field types: `file` (single), `files` (multiple).
+Schema field type: `file`. One file by default; set `"multiple": true` for several files on the same field.
 
 ```json
 {"name": "attachment", "type": "file"}
+{"name": "gallery", "type": "file", "multiple": true}
 ```
 
 Upload via multipart:
@@ -52,7 +53,7 @@ Example: [`examples/06-files/`](../../examples/06-files/).
 ## Notes
 
 - Filenames are sanitized and prefixed to prevent collisions.
-- PATCH with `files` type: include all files to keep; omitted files are deleted.
+- PATCH with `"multiple": true`: include all files to keep; omitted files are deleted.
 - Disable uploads in production if unused: `MB_DISABLE_FILE_UPLOADS=1`.
 
 ## Docs

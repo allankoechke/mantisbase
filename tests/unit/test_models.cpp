@@ -59,7 +59,7 @@ TEST_F(ModelsAppTest, EntitySchemaAuthType) {
     EXPECT_EQ(auth.field("email").type(), "string");
 
     EXPECT_TRUE(auth.hasField("password"));
-    EXPECT_EQ(auth.field("password").type(), "string");
+    EXPECT_EQ(auth.field("password").type(), "password");
     auto c = auth.field("password").constraints();
     EXPECT_EQ(c["validator"].get<std::string>(), "@password");
 }
@@ -121,6 +121,30 @@ TEST_F(ModelsAppTest, EntitySchemaFieldOperations) {
     schema.removeField("name");
     EXPECT_FALSE(schema.hasField("name"));
     EXPECT_TRUE(schema.hasField("email"));
+}
+
+TEST_F(ModelsAppTest, OmitHiddenFieldsKeepsPasswordOnlyWhenAsked) {
+    mb::json schema = {
+        {"name", "people"},
+        {"type", "base"},
+        {"fields", mb::json::array({
+            {{"name", "email"}, {"type", "string"}},
+            {{"name", "password"}, {"type", "string"}},
+            {{"name", "secret"}, {"type", "string"}, {"hidden", true}}
+        })}
+    };
+    mb::MbEntity entity(mantis(), schema);
+
+    mb::json row = {{"email", "a@b.c"}, {"password", "hash"}, {"secret", "s"}};
+    entity.omitHiddenFields(row);
+    EXPECT_EQ(row["email"], "a@b.c");
+    EXPECT_FALSE(row.contains("password"));
+    EXPECT_FALSE(row.contains("secret"));
+
+    mb::json kept = {{"email", "a@b.c"}, {"password", "hash"}, {"secret", "s"}};
+    entity.omitHiddenFields(kept, true);
+    EXPECT_EQ(kept["password"], "hash");
+    EXPECT_FALSE(kept.contains("secret"));
 }
 
 TEST_F(ModelsAppTest, EntitySchemaJSONConversion) {
@@ -262,6 +286,36 @@ TEST_F(ModelsAppTest, SchemaWithIndexes) {
 
     schema.removeIndex("idx_test_name");
     EXPECT_TRUE(schema.indexes().empty());
+}
+
+TEST_F(ModelsAppTest, ValidateRejectsUnsafeIndexNames) {
+    mb::MbEntitySchema schema{mantis(), "indexed_notes", "base"};
+    mb::IndexDefinition injected;
+    injected.name = "idx;drop";
+    injected.columns = {"id"};
+    schema.addIndex(injected);
+
+    const auto err = schema.validate();
+    ASSERT_TRUE(err.has_value());
+    EXPECT_NE(err->find("idx;drop"), std::string::npos);
+
+    schema.removeIndex("idx;drop");
+    mb::IndexDefinition spaced;
+    spaced.name = "idx name";
+    spaced.columns = {"id"};
+    schema.addIndex(spaced);
+    const auto spaced_err = schema.validate();
+    ASSERT_TRUE(spaced_err.has_value());
+    EXPECT_NE(spaced_err->find("idx name"), std::string::npos);
+
+    schema.removeIndex("idx name");
+    mb::IndexDefinition bad_column;
+    bad_column.name = "idx_ok";
+    bad_column.columns = {"code;drop"};
+    schema.addIndex(bad_column);
+    const auto column_err = schema.validate();
+    ASSERT_TRUE(column_err.has_value());
+    EXPECT_NE(column_err->find("code;drop"), std::string::npos);
 }
 
 TEST_F(ModelsAppTest, ViewEntityType) {

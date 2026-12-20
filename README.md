@@ -87,6 +87,7 @@ That's it — you have a full backend with auth, realtime, and file uploads in u
 - **Embeddable** — use as a C++ library in your own application → [Embedding Guide](doc/embedding.md)
 - **Python** — embed the server and call entities, auth, files, and realtime from Python → [Python Bindings](doc/python.md)
 - **JavaScript extensions** — extend with custom routes and logic → [Scripting Guide](doc/scripting.md)
+- **Self-update** — check GitHub Releases and replace the binary with `mantisbase update` → [CLI Reference](doc/cmd.md#update)
 
 ![MantisBase Admin Dashboard](assets/mantisbase-admin.png)
 

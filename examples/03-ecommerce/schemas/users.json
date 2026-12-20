@@ -5,7 +5,7 @@
     {"name": "name", "type": "string", "required": true},
     {"name": "email", "type": "string", "required": true, "unique": true,
       "constraints": {"validator": "@email"}},
-    {"name": "password", "type": "string", "required": true,
+    {"name": "password", "type": "password", "required": true,
       "constraints": {"validator": "@password"}}
   ],
   "rules": {

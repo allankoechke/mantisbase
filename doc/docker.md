@@ -99,6 +99,7 @@ You can configure MantisBase using environment variables or by mounting a config
 | `MB_DEFAULT_ADMIN_EMAIL` | Admin email for `admins --add` when no positional args given | — |
 | `MB_DEFAULT_ADMIN_PASSWORD` | Admin password for `admins --add` when no positional args given | — |
 | `MB_OAUTH_ENCRYPTION_KEY` | Encryption key for OAuth client secrets. **Required when OAuth is used** (at least 32 chars). No longer falls back to `MB_JWT_SECRET`, so the token-signing key and the secret-at-rest key stay separate | — |
+| `MB_FIELD_ENCRYPTION_KEY` | Encryption key for `secret` entity fields (at least 32 chars). Required to write secrets outside `--dev`. Does **not** fall back to `MB_JWT_SECRET` | (dev mode fallback only) |
 | `MB_TRUSTED_PROXIES` | Comma-separated list of reverse-proxy IPs whose `X-Forwarded-For` header is trusted for client-IP resolution. **If unset, `X-Forwarded-For` is ignored** and the direct peer address is used, so rate limits cannot be bypassed by spoofing the header. Set this when running behind a proxy or load balancer | — |
 | `MB_DISABLE_REALTIME_SSE` | Set to `1` or `true` to disable the SSE realtime endpoint (returns 503) | `0` (enabled) |
 | `MB_DISABLE_REALTIME_WS` | Set to `1` or `true` to disable the WebSocket realtime endpoint | `0` (enabled) |

@@ -125,8 +125,9 @@ else()
 endif()
 if(NOT EXISTS "${_MB_SHARED_LIB}")
     message(FATAL_ERROR "MantisBase shared library not found: '${_MB_SHARED_LIB}'. "
-        "This package may not ship binaries for ${_MB_OS}/${_MB_ARCH}. "
-        "Make sure the dev package matches your OS and CPU architecture.")
+        "This package may not ship binaries for ${_MB_OS}/${_MB_ARCH} "
+        "(macOS prebuilts are Apple Silicon only). "
+        "Use a matching package or build from source.")
 endif()
 add_library(mantisbase::shared SHARED IMPORTED)
 set_target_properties(mantisbase::shared PROPERTIES

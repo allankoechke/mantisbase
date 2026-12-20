@@ -52,6 +52,16 @@ private:
     std::vector<std::string> queries_;
 };
 
+long long sampleLine(const std::string &body, const std::string &sample) {
+    const auto pos = body.find(sample);
+    if (pos == std::string::npos)
+        return -1;
+    auto start = pos + sample.size();
+    if (start < body.size() && body[start] == ' ')
+        ++start;
+    return std::stoll(body.substr(start));
+}
+
 std::string sampleToken(const std::string &body, const std::string &name) {
     const std::string needle = "\n" + name + " ";
     const auto pos = body.find(needle);
@@ -109,4 +119,38 @@ TEST_F(MbAppFixture, RenderMetricsDoesNotQueryTheDatabase) {
     mb::metricsAddPoolCheckout(0);
     const auto checkouts = mb::renderMetrics(mantis());
     EXPECT_NE(sampleToken(checkouts, "mantisbase_pool_checkouts"), checkouts_before);
+}
+
+TEST_F(MbAppFixture, HttpRequestMetricsUseRoutePattern) {
+    const std::string route = "/api/v1/entities/:entity_name/:id";
+    const std::string ok = "mantisbase_http_requests_total{method=\"GET\",status=\"200\",route=\"" + route + "\"}";
+    const std::string missing = "mantisbase_http_requests_total{method=\"GET\",status=\"404\",route=\"" + route + "\"}";
+    const std::string hist_count = "mantisbase_http_request_duration_seconds_count{method=\"GET\",route=\"" + route + "\"}";
+    const std::string bucket_1ms =
+        "mantisbase_http_request_duration_seconds_bucket{method=\"GET\",route=\"" + route + "\",le=\"0.001\"}";
+    const std::string bucket_5ms =
+        "mantisbase_http_request_duration_seconds_bucket{method=\"GET\",route=\"" + route + "\",le=\"0.005\"}";
+
+    const auto before = mb::renderMetrics(mantis());
+    const auto ok_before = sampleLine(before, ok);
+    const auto missing_before = sampleLine(before, missing);
+    const auto count_before = sampleLine(before, hist_count);
+    const auto fast_before = sampleLine(before, bucket_1ms);
+    const auto slow_before = sampleLine(before, bucket_5ms);
+
+    SqlQueryCapture capture;
+    mb::metricsObserveHttp("GET", route, 200, 2'000'000);
+    mb::metricsObserveHttp("GET", route, 404, 500'000);
+    const auto body = mb::renderMetrics(mantis());
+
+    EXPECT_TRUE(capture.empty());
+    EXPECT_NE(body.find("# TYPE mantisbase_http_requests_total counter"), std::string::npos);
+    EXPECT_NE(body.find("# TYPE mantisbase_http_request_duration_seconds histogram"), std::string::npos);
+    EXPECT_EQ(sampleLine(body, ok), (ok_before < 0 ? 0 : ok_before) + 1);
+    EXPECT_EQ(sampleLine(body, missing), (missing_before < 0 ? 0 : missing_before) + 1);
+    EXPECT_EQ(sampleLine(body, hist_count), (count_before < 0 ? 0 : count_before) + 2);
+    EXPECT_EQ(sampleLine(body, bucket_1ms), (fast_before < 0 ? 0 : fast_before) + 1);
+    EXPECT_EQ(sampleLine(body, bucket_5ms), (slow_before < 0 ? 0 : slow_before) + 2);
+    EXPECT_NE(body.find("le=\"+Inf\""), std::string::npos);
+    EXPECT_EQ(body.find("record-id"), std::string::npos);
 }

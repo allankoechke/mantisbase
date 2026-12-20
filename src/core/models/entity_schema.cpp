@@ -1,5 +1,6 @@
 #include "../../../include/mantisbase/core/models/entity_schema.h"
 #include "../../../include/mantisbase/core/models/validators.h"
+#include "../../../include/mantisbase/utils/utils.h"
 #include "mantisbase/core/exceptions.h"
 
 #include <algorithm>
@@ -135,12 +136,18 @@ namespace mb {
             // For each defined field, create the field schema and push to the fields array ...
             for (const auto &field: entity_schema["fields"]) {
                 // logEntry::trace("Field\n\t- {}", field.dump());
-                auto field_name = field["name"].get<std::string>();
+                auto field_json = field;
+                MbEntitySchemaField::coerceLegacyFilesField(field_json);
+                auto field_name = field_json["name"].get<std::string>();
+                if (_type == "auth" && field_name == "password" && field_json.value("type", "") == "string") {
+                    field_json["type"] = "password";
+                    field_json["hidden"] = true;
+                }
                 if (!eSchema.hasField(field_name)) {
-                    // logEntry::trace("Adding entity field: {}", field.dump());
-                    eSchema.addField(MbEntitySchemaField(field));
+                    // logEntry::trace("Adding entity field: {}", field_json.dump());
+                    eSchema.addField(MbEntitySchemaField(field_json));
                 } else {
-                    eSchema.field(field_name).updateWith(field);
+                    eSchema.field(field_name).updateWith(field_json);
                 }
             }
         }
@@ -551,17 +558,23 @@ namespace mb {
     }
 
     std::string MbEntitySchema::toDDL() const {
-        const auto sql = mbApp().db().session();
-        const auto db_type = sql->get_backend()->get_backend_name();
-
-        std::ostringstream ddl;
-
         if (m_type == "view") {
+            std::ostringstream ddl;
             ddl << "CREATE VIEW IF NOT EXISTS " << m_name << " AS " << m_viewSqlQuery;
             return ddl.str();
         }
 
-        ddl << "CREATE TABLE IF NOT EXISTS " << m_name << " (";
+        return toCreateTableDDL(m_name, true);
+    }
+
+    std::string MbEntitySchema::toCreateTableDDL(const std::string &table_name, const bool if_not_exists) const {
+        const auto sql = mbApp().db().session();
+        std::ostringstream ddl;
+
+        ddl << "CREATE TABLE ";
+        if (if_not_exists)
+            ddl << "IF NOT EXISTS ";
+        ddl << table_name << " (";
 
         for (size_t i = 0; i < m_fields.size(); ++i) {
             if (i > 0) ddl << ", ";
@@ -611,14 +624,16 @@ namespace mb {
 
     std::vector<std::string> MbEntitySchema::indexDDL() const {
         std::vector<std::string> stmts;
+        const auto table_name = sqlIdentifier(m_name);
         for (const auto &idx : m_indexes) {
+            const auto index_name = sqlIdentifier(idx.name);
             std::ostringstream ddl;
             ddl << "CREATE ";
             if (idx.unique) ddl << "UNIQUE ";
-            ddl << "INDEX IF NOT EXISTS " << idx.name << " ON " << m_name << "(";
+            ddl << "INDEX IF NOT EXISTS " << index_name << " ON " << table_name << "(";
             for (size_t i = 0; i < idx.columns.size(); ++i) {
                 if (i > 0) ddl << ", ";
-                ddl << idx.columns[i];
+                ddl << sqlIdentifier(idx.columns[i]);
             }
             ddl << ")";
             stmts.push_back(ddl.str());
@@ -649,7 +664,18 @@ namespace mb {
 
         if (v.is_null()) return "NULL";
 
-        if (type == "string" || type == "file" || type == "files") {
+        if (type == "string" || type == "file" || type == "files" ||
+            type == "password" || type == "secret") {
+            if ((type == "file" || type == "files") && (v.is_array() || v.is_object())) {
+                std::string raw = v.dump();
+                std::string escaped;
+                escaped.reserve(raw.size() + 2);
+                for (char c : raw) {
+                    if (c == '\'') escaped += "''";
+                    else escaped += c;
+                }
+                return "'" + escaped + "'";
+            }
             if (!v.is_string())
                 throw std::invalid_argument("Expected a string default value for type `" + type + "`.");
             std::string raw = v.get<std::string>();
@@ -836,6 +862,18 @@ namespace mb {
                         return "Entity schema does not have field: `" + field_name + "` required for `" + table_schema.
                                type() + "` types.";
                 }
+            }
+        }
+
+        for (const auto &idx: table_schema.indexes()) {
+            try {
+                sqlIdentifier(idx.name);
+                if (idx.columns.empty())
+                    return std::format("Index `{}` must name at least one column.", idx.name);
+                for (const auto &column: idx.columns)
+                    sqlIdentifier(column);
+            } catch (const MbException &e) {
+                return e.what();
             }
         }
 

@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
+#include <nlohmann/json.hpp>
 
+#include "mantisbase/core/models/entity.h"
 #include "mantisbase/core/models/entity_schema.h"
 #include "mantisbase/core/models/entity_schema_field.h"
 
@@ -142,19 +144,97 @@ TEST(MbEntitySchemaField, DefaultAuthFields) {
     EXPECT_TRUE(hasVerified);
 }
 
+TEST(MbEntitySchemaField, HiddenAndWritableFlags) {
+    mb::MbEntitySchemaField title("title", "string");
+    EXPECT_FALSE(title.hidden());
+    EXPECT_TRUE(title.writable());
+
+    title.updateWith({
+        {"hidden", true},
+        {"writable", false}
+    });
+    EXPECT_TRUE(title.hidden());
+    EXPECT_FALSE(title.writable());
+
+    const auto json = title.toJSON();
+    EXPECT_TRUE(json["hidden"].get<bool>());
+    EXPECT_FALSE(json["writable"].get<bool>());
+
+    mb::MbEntitySchemaField roundtrip(json);
+    EXPECT_TRUE(roundtrip.hidden());
+    EXPECT_FALSE(roundtrip.writable());
+
+    EXPECT_THROW(title.updateWith({{"hidden", "yes"}}), mb::MbException);
+    EXPECT_THROW(mb::MbEntitySchemaField("note", "string").updateWith({{"writable", 1}}), mb::MbException);
+}
+
+TEST(MbEntitySchemaField, PasswordStaysHidden) {
+    mb::MbEntitySchemaField field("password", "string");
+    EXPECT_TRUE(field.hidden());
+    EXPECT_TRUE(field.writable());
+
+    field.setHidden(false);
+    EXPECT_TRUE(field.hidden());
+    EXPECT_TRUE(field.toJSON()["hidden"].get<bool>());
+
+    mb::MbEntitySchemaField pin("pin", "password");
+    EXPECT_TRUE(pin.hidden());
+    EXPECT_EQ(pin.constraints()["validator"], "@password");
+
+    EXPECT_TRUE(mb::MbEntity::fieldIsHidden({{"name", "password"}, {"type", "string"}}));
+    EXPECT_TRUE(mb::MbEntity::fieldIsHidden({{"name", "pin"}, {"type", "password"}}));
+    EXPECT_TRUE(mb::MbEntity::fieldIsHidden({{"name", "api_token"}, {"hidden", true}}));
+    EXPECT_FALSE(mb::MbEntity::fieldIsHidden({{"name", "title"}, {"type", "string"}}));
+    EXPECT_FALSE(mb::MbEntity::fieldIsHidden({{"name", "smtp_key"}, {"type", "secret"}}));
+    EXPECT_TRUE(mb::MbEntity::fieldIsOmittedFromRealtime({{"name", "smtp_key"}, {"type", "secret"}}));
+    EXPECT_TRUE(mb::MbEntity::fieldIsWritable({{"name", "api_token"}, {"hidden", true}}));
+    EXPECT_FALSE(mb::MbEntity::fieldIsWritable({{"name", "legacy"}, {"writable", false}}));
+}
+
 TEST(MbEntitySchemaField, ValidFieldTypes) {
     EXPECT_TRUE(mb::MbEntitySchemaField::isValidFieldType("string"));
     EXPECT_TRUE(mb::MbEntitySchemaField::isValidFieldType("date"));
     EXPECT_TRUE(mb::MbEntitySchemaField::isValidFieldType("bool"));
     EXPECT_TRUE(mb::MbEntitySchemaField::isValidFieldType("file"));
-    EXPECT_TRUE(mb::MbEntitySchemaField::isValidFieldType("files"));
     EXPECT_TRUE(mb::MbEntitySchemaField::isValidFieldType("int"));
     EXPECT_TRUE(mb::MbEntitySchemaField::isValidFieldType("json"));
+    EXPECT_TRUE(mb::MbEntitySchemaField::isValidFieldType("password"));
+    EXPECT_TRUE(mb::MbEntitySchemaField::isValidFieldType("secret"));
     
     EXPECT_FALSE(mb::MbEntitySchemaField::isValidFieldType("invalid"));
     EXPECT_FALSE(mb::MbEntitySchemaField::isValidFieldType("number"));
     EXPECT_FALSE(mb::MbEntitySchemaField::isValidFieldType("xml"));
     EXPECT_FALSE(mb::MbEntitySchemaField::isValidFieldType("blob"));
+    EXPECT_FALSE(mb::MbEntitySchemaField::isValidFieldType("files"));
     EXPECT_FALSE(mb::MbEntitySchemaField::isValidFieldType(""));
+}
+
+TEST(MbEntitySchemaField, FileMultipleFlag) {
+    mb::MbEntitySchemaField single("attachment", "file");
+    EXPECT_FALSE(single.multiple());
+    EXPECT_FALSE(single.toJSON().value("multiple", true));
+
+    single.setMultiple(true);
+    EXPECT_TRUE(single.multiple());
+    EXPECT_TRUE(single.toJSON()["multiple"].get<bool>());
+
+    mb::MbEntitySchemaField gallery(nlohmann::json{
+        {"name", "gallery"},
+        {"type", "file"},
+        {"multiple", true}
+    });
+    EXPECT_EQ(gallery.type(), "file");
+    EXPECT_TRUE(gallery.multiple());
+
+    mb::MbEntitySchemaField legacy(nlohmann::json{
+        {"name", "photos"},
+        {"type", "files"}
+    });
+    EXPECT_EQ(legacy.type(), "file");
+    EXPECT_TRUE(legacy.multiple());
+    EXPECT_EQ(legacy.toJSON()["type"], "file");
+    EXPECT_TRUE(legacy.toJSON()["multiple"].get<bool>());
+
+    EXPECT_THROW(mb::MbEntitySchemaField("title", "string").setMultiple(true), mb::MbException);
 }
 

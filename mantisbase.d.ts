@@ -84,6 +84,8 @@ interface MantisBaseApp {
     rt(): MbRealtime;
     /** Outbound SMTP mailer. */
     mailer(): MbMailer;
+    /** Migration-only schema helpers. Present while a JS migration callback runs. */
+    schemas: MbMigrationSchemas;
     /** Load an additional script relative to `scriptsDir`. */
     loadScript(path: string): void;
 }
@@ -181,7 +183,7 @@ interface MbResponse {
     setFileContent(path: string): void;
     /** Send a response with `status`, `data`, and `contentType`. */
     send(status: number, data?: string, contentType?: string): void;
-    /** Send the standard `{ status, error, data }` JSON envelope. */
+    /** Encode `data` as JSON and send it. Pass an object or array, not a pre-encoded string. */
     json(status: number, data: any): void;
     /** Send an HTML body. */
     html(status?: number, data?: string): void;
@@ -190,6 +192,25 @@ interface MbResponse {
     /** Send an empty body (default `204 No Content`). */
     empty(status?: number): void;
 }
+
+/** Schema helpers exposed as `app.schemas` during JS migrations. */
+interface MbMigrationSchemas {
+    /** Create an entity from a schema object. */
+    create(schema: object): object;
+    /** Patch an existing entity by name. Field ids are filled in from the current schema when omitted. */
+    update(name: string, patch: object): object;
+    /** Drop an entity by name. */
+    drop(name: string): void;
+}
+
+/**
+ * Register a migration. Call once per `*.js` file in the migrations directory.
+ * `up` is required. `down` is required only to roll the file back.
+ */
+declare function migrate(
+    up: (app: MantisBaseApp) => void,
+    down?: (app: MantisBaseApp) => void
+): void;
 
 /** Database unit returned by `app.db()`. */
 interface MbDatabase {
@@ -205,7 +226,8 @@ interface MbDatabase {
     /**
      * Execute `sql` on a session from `session()`.
      * `begin` / `commit` / `rollback` apply to this call.
-     * `query` leases a different connection and stays outside that transaction.
+     * Outside a migration, `query` leases a different connection and stays outside that transaction.
+     * During a JS migration, `query` uses the migration transaction session.
      */
     queryOn(session: MbDbSession, sql: string, ...binds: MbDbBinds[]): MbQueryResult;
 }
@@ -461,16 +483,220 @@ interface MbUtils {
     strToBool(value: string): boolean;
 }
 
+/** Options for `MbHttp.fetch` and the method helpers. */
+interface MbHttpOptions {
+    /** Used by `fetch`. The method helpers set this themselves. */
+    method?: string;
+    /** Request headers. */
+    headers?: Record<string, string>;
+    /** Query parameters appended to the URL. */
+    query?: Record<string, string | number | boolean>;
+    /** JSON body. Sets `Content-Type: application/json` unless `headers` already has one. */
+    json?: any;
+    /** Form body encoded as `application/x-www-form-urlencoded`. */
+    form?: Record<string, string | number | boolean>;
+    /** Raw request body. */
+    body?: string;
+    /** Milliseconds to wait. Default `30000`. `0` waits without a limit. Maximum `600000`. */
+    timeout?: number;
+    /** Redirects to follow, from 0 to 10. Default `5`. */
+    redirects?: number;
+    /** Skip TLS certificate checks when `true`. */
+    insecure?: boolean;
+}
+
+/** Completed HTTP call returned by `requests`. */
+interface MbHttpResponse {
+    /** `true` when `status` is 2xx and `error` is empty. */
+    ok: boolean;
+    /** HTTP status, or `0` when the request did not complete. */
+    status: number;
+    /** Short reason such as `OK`. */
+    statusText: string;
+    /** Final URL after redirects. */
+    url: string;
+    /** Response headers with lowercase names. */
+    headers: Record<string, string>;
+    /** Response text, or base64 when `encoding` is `"base64"`. Omitted by `download`. */
+    body?: string;
+    /** Set to `"base64"` when `body` is not UTF-8 text. */
+    encoding?: string;
+    /** Body size in bytes. */
+    bytes: number;
+    /** Empty on success. */
+    error: string;
+    /** File written by `download`. */
+    path?: string;
+    /** File bytes read by `upload`. */
+    sent?: number;
+}
+
+/** Options for `MbHttp.upload`. */
+interface MbHttpUploadOptions extends MbHttpOptions {
+    /** Multipart field name. Default `"file"`. */
+    field?: string;
+    /** File name sent to the server. Defaults to the path's file name. */
+    filename?: string;
+    /** Content type of the file part. Default `application/octet-stream`. */
+    contentType?: string;
+    /** Extra multipart fields. */
+    fields?: Record<string, string | number | boolean>;
+}
+
+/** One frame from `MbWebSocket.receive`. */
+interface MbWebSocketMessage {
+    /** `text`, `binary`, `ping`, `pong`, or `close`. */
+    type: string;
+    /** Frame payload. Base64 when `encoding` is `"base64"`. */
+    data: string;
+    /** Set to `"base64"` for binary frames. */
+    encoding?: string;
+}
+
+/** WebSocket returned by `MbHttp.webSocket`. */
+interface MbWebSocket {
+    /** `true` after the handshake and before `close`. */
+    connected(): boolean;
+    /** Empty after a successful handshake. */
+    error(): string;
+    /** Send a text frame. Returns `false` when the socket is not open. */
+    send(data: string): boolean;
+    /** Send a JSON text frame. */
+    sendJson(value: any): boolean;
+    /**
+     * Next queued frame, or `null` on timeout. `timeoutMs` defaults to `30000`.
+     * Blocks the script. Frames are not delivered through a callback.
+     */
+    receive(timeoutMs?: number): MbWebSocketMessage | null;
+    /** Close the socket. */
+    close(): void;
+}
+
+/** One Server-Sent Event from `MbEventSource.next`. */
+interface MbSseEvent {
+    /** Event name. `"message"` when the server omits one. */
+    event?: string;
+    /** Event data, without the trailing blank line. */
+    data?: string;
+    /** Last event id. */
+    id?: string;
+    /** `true` when the stream has ended. */
+    closed?: boolean;
+    /** Set when the stream failed. */
+    error?: string;
+}
+
+/** Server-Sent Events stream returned by `MbHttp.eventSource`. */
+interface MbEventSource {
+    /** Empty while the stream is usable. */
+    error(): string;
+    /**
+     * Next queued event, or `null` on timeout. `timeoutMs` defaults to `30000`.
+     * Returns `{ closed: true, error }` when the stream has ended.
+     * Blocks the script. Events are not delivered through a callback.
+     */
+    next(timeoutMs?: number): MbSseEvent | null;
+    /** Close the stream. */
+    close(): void;
+}
+
+/**
+ * Outbound client available as the global `requests`.
+ * Each call is independent and blocks the script until it finishes.
+ * A transport failure returns `status` 0 and a non-empty `error`.
+ * A script route must not request another script route.
+ */
+interface MbHttp {
+    /** Send a request. `options.method` defaults to `GET`. */
+    fetch(url: string, options?: MbHttpOptions): MbHttpResponse;
+    /** `fetch` with method `GET`. */
+    get(url: string, options?: MbHttpOptions): MbHttpResponse;
+    /** `fetch` with method `POST`. */
+    post(url: string, options?: MbHttpOptions): MbHttpResponse;
+    /** `fetch` with method `PUT`. */
+    put(url: string, options?: MbHttpOptions): MbHttpResponse;
+    /** `fetch` with method `PATCH`. */
+    patch(url: string, options?: MbHttpOptions): MbHttpResponse;
+    /** `fetch` with method `DELETE`. */
+    delete(url: string, options?: MbHttpOptions): MbHttpResponse;
+    /** Same as `delete`, for call sites that avoid the `delete` keyword. */
+    del(url: string, options?: MbHttpOptions): MbHttpResponse;
+    /** Write the response body to `path`. */
+    download(url: string, path: string, options?: MbHttpOptions): MbHttpResponse;
+    /** Send `path` as multipart form data. */
+    upload(url: string, path: string, options?: MbHttpUploadOptions): MbHttpResponse;
+    /**
+     * Open a WebSocket. `http` is treated as `ws`, and `https` as `wss`.
+     * `options.timeout` is the handshake timeout in milliseconds.
+     */
+    webSocket(url: string, options?: MbHttpOptions): MbWebSocket;
+    /**
+     * Open a Server-Sent Events stream.
+     * `options.timeout` is the time to wait for response headers, in milliseconds.
+     */
+    eventSource(url: string, options?: MbHttpOptions): MbEventSource;
+}
+
+/** Handle for a script started with `workers.run`. */
+interface MbWorker {
+    /** `true` while the worker thread is still executing. */
+    running(): boolean;
+    /** Empty when the script finished cleanly, otherwise the error text. */
+    error(): string;
+    /** Absolute path of the worker script. */
+    path(): string;
+    /** Ask the worker to stop. The script must check `workers.stopping()`. */
+    stop(): void;
+    /**
+     * Wait until the worker finishes.
+     * With `timeoutMs`, returns `false` if the worker is still running.
+     */
+    join(timeoutMs?: number): boolean;
+}
+
+/** Background script workers. Each worker has its own heap and thread. */
+interface MbWorkers {
+    /**
+     * Run a script file from the scripts directory on a new thread.
+     * Throws `Cannot find script` when the file is missing or the path leaves the scripts directory.
+     */
+    run(path: string): MbWorker;
+    /**
+     * `true` on a worker thread after `stop()` or server shutdown.
+     * Always `false` on the main script.
+     */
+    stopping(): boolean;
+}
+
 /** Console output (goes to the server stdout). */
 interface MbConsole {
-    (...args: any[]): void;
-    /** Alias of `info`. */
+    /** Alias of `info`. Writes an `[INFO]` line. */
     log(...args: any[]): void;
+    /** Writes an `[INFO]` line. */
     info(...args: any[]): void;
+    /** Writes a `[TRACE]` line. */
     trace(...args: any[]): void;
 }
 
+/**
+ * Load a CommonJS module from the scripts directory or `scripts/node_modules`.
+ * Relative ids resolve from the current module. Throws when the module cannot be found
+ * or the resolved path is outside the scripts directory.
+ */
+declare function require(id: string): any;
+
+/**
+ * CommonJS locals, defined only inside a file loaded by `require`.
+ * `main.mb.js` is a global script and does not define these.
+ */
+declare var module: { id: string; filename: string; loaded: boolean; exports: any } | undefined;
+declare var exports: any;
+declare var __filename: string | undefined;
+declare var __dirname: string | undefined;
+
 declare const app: MantisBaseApp;
+declare const requests: MbHttp;
+declare const workers: MbWorkers;
 declare const middlewares: MbMiddlewares;
 declare const utils: MbUtils;
 declare const console: MbConsole;

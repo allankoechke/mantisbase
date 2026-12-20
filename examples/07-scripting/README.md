@@ -63,5 +63,5 @@ curl -i http://localhost:7070/api/v1/custom/health-old  # 302 -> /api/v1/custom/
 
 ## Next steps
 
-- [Scripting Guide](../../doc/scripting.md) — router, middlewares, request/response API
+- [Scripting Guide](../../doc/scripting.md) — router, `require`, `requests`, `workers`, middlewares, request/response API
 - [Example scripts](./scripts/main.mb.js)

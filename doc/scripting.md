@@ -10,6 +10,64 @@ The scripts directory is resolved as follows:
 - By default: a `scripts` folder next to the `mantisbase` binary
 - Override with `--scriptsDir /some/path` (see [Command-line options](@ref docs_cmd))
 
+### Modules
+
+`require(id)` loads a CommonJS module and returns `module.exports`. Call it from `main.mb.js` or from another module. A missing module throws `Cannot find module '<id>'`. A non-string argument throws a type error.
+
+Resolution stays inside the scripts directory. A path that leaves that directory, including through `..` or a symlink, is treated as missing and is not executed.
+
+- `require("messaging")` looks for `messaging`, `messaging.js`, or `messaging/index.js` in the scripts directory, then in `node_modules` folders from the current file up to the scripts directory, including `scripts/node_modules`.
+- `require("./helper")` and `require("../helper")` resolve from the file that called `require`. From `main.mb.js`, that directory is the scripts directory.
+- An absolute path is accepted only when it stays inside the scripts directory.
+- A package directory may set `"main"` in `package.json`. Otherwise `index.js` is used.
+- Only JavaScript files are loaded. `.json` files are not modules.
+- The first successful `require` of a file runs it once. Later calls return the cached `module.exports`. A circular `require` returns the exports object as it stands at that moment.
+- If the module throws while loading, it is removed from the cache and the error is thrown to the caller.
+
+Inside a required module, CommonJS locals are available:
+
+| Name | Meaning |
+|---|---|
+| `module` | `{ id, filename, loaded, exports }` |
+| `exports` | The initial `module.exports` object |
+| `require` | The same loader, with relative paths resolved from this file |
+| `__filename` | Absolute path of this module |
+| `__dirname` | Directory of this module |
+
+Assign `module.exports` to export one value. Add properties to `exports` to export several names. Replacing `module.exports` after other code has kept a reference to `exports` does not update that earlier reference.
+
+`main.mb.js` itself is a global script, not a module. `module`, `exports`, `__filename`, and `__dirname` are defined only inside files loaded by `require`.
+
+`app.loadScript(path)` runs another file as a global script. It does not return `module.exports` and it does not use the module cache.
+
+```js
+const ms = require("messaging");
+ms.call_func();
+const item = new ms.ClassDef();
+```
+
+```js
+// scripts/messaging.js
+const helper = require("./messaging-helper");
+
+function call_func() {
+    return helper.prefix() + "called";
+}
+
+function ClassDef() {
+    this.ok = true;
+}
+
+module.exports = { call_func: call_func, ClassDef: ClassDef };
+```
+
+```js
+// scripts/node_modules/greeter/index.js
+exports.hello = function () {
+    return "hi";
+};
+```
+
 ### Type hinting
 
 Copy `mantisbase.d.ts` (repo root) next to your scripts for autocompletion and inline docs in VS Code, Cursor, and other editors with JavaScript type checking:
@@ -18,7 +76,7 @@ Copy `mantisbase.d.ts` (repo root) next to your scripts for autocompletion and i
 cp mantisbase.d.ts ./scripts/
 ```
 
-It covers the whole JS surface: `app` (router, db, settings, auth, API keys, OAuth, mailer, files, logs, realtime), `middlewares`, `utils`, `console`, request/response objects, and the `onServerStart` / `onRecordCreated` / `onRecordUpdated` lifecycle hooks.
+It covers the whole JS surface: `app` (router, db, settings, auth, API keys, OAuth, mailer, files, logs, realtime), `requests`, `require`, `workers`, `middlewares`, `utils`, `console`, request/response objects, and the `onServerStart` / `onRecordCreated` / `onRecordUpdated` lifecycle hooks.
 
 ### Build and runtime switches
 
@@ -30,7 +88,11 @@ It covers the whole JS surface: `app` (router, db, settings, auth, API keys, OAu
 
 ### Thread safety
 
-All JavaScript execution uses a **single Duktape context** guarded by a mutex. Custom route handlers and middleware run under this lock on Drogon worker threads. Keep handlers fast; delegate heavy or blocking work to C++ APIs or async patterns outside the script lock.
+Main-script JavaScript uses a **single Duktape context** guarded by a mutex. One main script runs at a time. JavaScript routes run off the server event loop, so a script can call back into this server's C++ routes with `requests`. Keep handlers fast.
+
+A script route holds the script lock until the handler returns. That includes time spent blocked in `requests.get`, `receive`, or `next`. Another script route waits for the lock before any of its JavaScript runs. A script route must not request another script route: the first call holds the lock, and the second call waits for it.
+
+`workers.run(path)` starts a script on its own thread and its own Duktape heap. That worker does not share JavaScript objects with the main script, and it does not take the main script lock. Incoming WebSocket frames and SSE events are queued by the network thread. They reach JavaScript only when the script calls `receive` or `next`.
 
 ## Application
 Mantis exposes a global object `app` that provides access to the following properties. Despite them being both `READ` and `WRITE`, note that some of these properties are evaluated only once when initializing, as such, update to the values will not have any impact.
@@ -55,6 +117,7 @@ Additionally, some methods are exposed on the `app` object:
 - `app.files()`: Entity upload directories (`createDir`, `dirPath`, `filePath`, `removeFile`, `fileExists`).
 - `app.logs()`: Structured logging (`info`, `warn`, `error`, `critical`, `debug`, `trace`). `error` and `critical` both record a critical log. `info`, `warn`, and `critical` are queued into the log database. `debug` and `trace` stay on the console unless `databaseDebugLogs` is true.
 - `app.rt()`: Realtime change notifications (`notifyChange`, `addDbHooks`, `dropDbHooks`).
+- `app.schemas`: Migration-only helpers (`create`, `update`, `drop`) for entity tables. Available while a `*.js` migration runs.
 - `app.loadScript(path)`: Load an additional script relative to `scriptsDir`.
 
 ### Settings
@@ -154,8 +217,8 @@ const db = app.db() // Get db unit instance
 ```
 - `db.connected`: Property to read the connection state to the database.
 - `db.session()`: Request a database session object which is used for executing SQL queries and other database operations. Returns an instance of `soci::session` object.
-- `db.query(sql_query, [bind objects])`: Execute SQL on a newly leased session. The first argument is the SQL, followed by optional bind objects.
-- `db.queryOn(session, sql_query, [bind objects])`: Execute SQL on a session you already leased. Use this inside `begin` / `commit` / `rollback`. `db.query` cannot see that transaction, because it leases a different connection.
+- `db.query(sql_query, [bind objects])`: Execute SQL on a newly leased session. The first argument is the SQL, followed by optional bind objects. During a JS migration, `query` uses the migration transaction session.
+- `db.queryOn(session, sql_query, [bind objects])`: Execute SQL on a session you already leased. Use this inside `begin` / `commit` / `rollback`. Outside a migration, `db.query` cannot see that transaction, because it leases a different connection.
 
 ```js
 const db = app.db();
@@ -253,13 +316,13 @@ Let's add a `/test` route.
 ```js
 app.router().addRoute("GET", "/test", function (req, res){
     // Request Handler Method
-    res.json(200, JSON.stringify({a: 5, b: 4}))
+    res.json(200, { a: 5, b: 4 })
 }) 
 
 // With one or more middlewares
 app.router().addRoute("GET", "/test", function (req, res){
     // Request Handler Method
-    res.json(200, JSON.stringify({a: 5, b: 4}))
+    res.json(200, { a: 5, b: 4 })
 }, function (req, res){
     // Handler Body
     
@@ -332,7 +395,7 @@ app.router().addRoute("POST", "/foo/bar", function (req, res) {}, checkIfAuthent
 - `res.setContent(content, content_type)`: i.e. `res.setContent("<html>...</html>", "text/html")`
 - `res.setFileContent("/foo/file_path")`
 - `res.send(200, "some data here", "text/plain")`
-- `res.json(200, "{\"a\": 5}")`
+- `res.json(200, { a: 5 })`: encode a value as JSON. Pass an object or array, not a pre-encoded string.
 - `res.html(200, "<html> ... </html>")`
 - `res.text(200, "some text response")`
 - `res.empty(204)`
@@ -393,3 +456,149 @@ Mantis exposes an object `utils` which has the following utility functions.
 ### Realtime
 
 `app.rt().notifyChange()` wakes the worker. `addDbHooks(entity)` and `dropDbHooks(entity)` install or remove the database triggers for one entity. Fan-out of a single event uses `app.router().broadcastChange(eventJson)`.
+
+### Console
+
+`console.log` and `console.info` write `[INFO]` lines to the server stdout. `console.trace` writes `[TRACE]` lines. These calls do not go through `app.logs()`.
+
+### Lifecycle hooks
+
+Define any of these functions in `main.mb.js`. A missing hook is ignored. An error inside a hook is printed and does not stop the server.
+
+- `onServerStart()`: runs after scripts load, before the server listens.
+- `onServerShutdown()`: runs after script workers are stopped, and before the scripting engine is destroyed.
+- `onRecordCreated(entity, recordId)`: runs after a record is created.
+- `onRecordUpdated(entity, recordId)`: runs after a record is updated.
+
+```js
+function onServerStart() {
+    console.log("scripts ready");
+}
+
+function onRecordCreated(entity, recordId) {
+    console.log(entity + " " + recordId);
+}
+```
+
+### Workers
+
+`workers.run(path)` runs a script file on a background thread and returns a handle. The path is resolved from the scripts directory. A missing file, or a path that leaves that directory, throws `Cannot find script '<path>'`.
+
+Each worker gets its own heap, `require`, `requests`, `app`, `console`, and `utils`. It does not get `app.router()`, request objects, or response objects, so it cannot register routes. At most 32 workers can run at once.
+
+The handle methods are:
+
+| Method | Meaning |
+|---|---|
+| `running()` | `true` while the worker thread is still executing |
+| `error()` | Empty when the script finished cleanly, otherwise the error text |
+| `path()` | Absolute path of the script |
+| `stop()` | Asks the worker to stop. The script must check `workers.stopping()` |
+| `join()` | Waits until the worker finishes and returns `true` |
+| `join(timeoutMs)` | Waits up to `timeoutMs` and returns `false` if the worker is still running |
+
+`workers.stopping()` is `true` on a worker thread after `stop()` or server shutdown. On the main script it is `false`. A worker that loops must check `workers.stopping()` and return. The runtime cannot interrupt a tight JavaScript loop.
+
+Before the app exits, MantisBase asks every worker to stop and joins every worker thread. `onServerShutdown()` runs after that join. A worker blocked in `requests` finishes that call, then sees the stop flag on the next `workers.stopping()` check.
+
+```js
+const worker = workers.run("jobs/sync.js");
+worker.join();
+if (worker.error())
+    console.log(worker.error());
+```
+
+```js
+// scripts/jobs/sync.js
+while (!workers.stopping()) {
+    const health = requests.get("http://127.0.0.1:" + app.port + "/api/v1/health");
+    if (!health.ok)
+        console.log(health.error);
+}
+```
+
+### HTTP client
+
+The global `requests` object is a blocking client with a `fetch`-shaped response. It is separate from `app.router()`, whose `get`, `post`, `put`, `patch`, and `delete` methods register routes. It does not expose the server's HTTP library.
+
+Each call is independent. `requests.get(url, options)` builds one request from that URL and those options, then returns a new response object. Headers, cookies, and timeouts from one call are not reused by the next call. The shared piece is the network thread, not request state.
+
+Calls block the script until the response completes or the timeout expires. Network I/O runs on a separate thread, so a script can request this same server's C++ routes, including `/api/v1/health` and `/api/v1/realtime`. A script route holds the script lock until the call returns, so it must not request another route that also runs JavaScript.
+
+A transport failure, a bad URL, or a timeout does not throw. The response has `status` `0` and a non-empty `error`. HTTP error statuses such as `404` or `405` still complete: `ok` is `false`, `status` is the HTTP code, and `error` is empty.
+
+`fetch(url, options)` and the `get`, `post`, `put`, `patch`, and `delete` helpers (`del` is the same as `delete`) return:
+
+| Field | Meaning |
+|---|---|
+| `ok` | `true` when `status` is 2xx and `error` is empty |
+| `status` | HTTP status, or `0` when the request did not complete |
+| `statusText` | Short reason, such as `OK` |
+| `url` | Final URL after redirects |
+| `headers` | Response headers, names in lowercase |
+| `body` | Response text. Binary bodies are base64 and `encoding` is `"base64"` |
+| `bytes` | Body size in bytes |
+| `error` | Empty on success, otherwise a transport or URL error |
+
+`options` is an object:
+
+- `method`: used by `fetch`. The helpers set this themselves.
+- `headers`: object of strings.
+- `query`: object appended to the query string.
+- `json`: encoded as JSON and sent as `application/json`.
+- `form`: object encoded as `application/x-www-form-urlencoded`.
+- `body`: raw string.
+- `timeout`: milliseconds. The default is 30 seconds. `0` waits without a limit. The maximum is 600000 (10 minutes). A negative value is treated as `0`.
+- `redirects`: how many redirects to follow, from 0 to 10. The default is 5. `301`, `302`, and `303` continue as `GET`. `307` and `308` keep the method and body.
+- `insecure`: `true` skips TLS certificate checks.
+
+`json`, `form`, and `body` are alternatives. When more than one is set, `json` wins, then `form`, then `body`. A response body larger than 8 MB is rejected with an error. `download` allows up to 32 MB.
+
+```js
+const health = requests.get("http://127.0.0.1:" + app.port + "/api/v1/health");
+const created = requests.post("https://example.com/api/v1/entities/notes", {
+    headers: { Authorization: "Bearer " + token },
+    json: { title: "Hello" },
+    timeout: 5000
+});
+const note = JSON.parse(created.body);
+```
+
+## Migrations
+
+CLI migrations are JavaScript files in the migrations directory. Each file calls `migrate(up, down?)` once. Use `function` callbacks; Duktape does not parse arrow functions.
+
+```js
+migrate(function (app) {
+    app.schemas.create({
+        name: "posts",
+        type: "base",
+        fields: [{ name: "title", type: "string", required: true }],
+        rules: { list: { mode: "public" }, get: { mode: "public" }, add: { mode: "auth" }, update: { mode: "auth" }, delete: { mode: "auth" } }
+    });
+    app.db().query("UPDATE posts SET title = 'untitled' WHERE title = ''");
+}, function (app) {
+    app.schemas.drop("posts");
+});
+```
+
+`app.schemas.create(schema)`, `app.schemas.update(name, patch)`, and `app.schemas.drop(name)` write entity tables, `mb_tables`, and API routes. `app.db().query` runs on the same transaction as the rest of that file. Pending files apply automatically on app start. `mantisbase migrate diff` writes the next file from the live schema. With `--automigrate`, or when debug/`--dev` is on, each schema change writes that file automatically. See [CLI migrate](cmd.md#migrate).
+
+`download(url, path, options)` writes the response body to `path` and returns the same object plus `path`, without copying the body into the script. Parent directories are created. The body is written when the transport succeeds, including for a non-2xx status. `upload(url, path, options)` sends `path` as `multipart/form-data`. The default method is `POST`. `field` defaults to `"file"`. `filename` and `contentType` override the file part. `fields` is an object of extra form fields. `sent` is the number of file bytes read. A missing file returns `error` and does not throw.
+
+`webSocket(url, options)` accepts `ws`, `wss`, `http`, or `https`. `http` is opened as `ws`, and `https` as `wss`. The call blocks until the handshake finishes or `options.timeout` expires. The handshake default is 10 seconds. `connected()` is `true` after the handshake. `send(text)` and `sendJson(value)` write a text frame and return `false` when the socket is not open. `receive(timeoutMs)` returns `{ type, data }` or `null` on timeout. The default receive timeout is 30 seconds. `type` is `text`, `binary`, `ping`, `pong`, or `close`. Binary frames set `encoding` to `"base64"`. `close()` ends the socket. `error()` is empty after a successful handshake.
+
+Incoming frames are queued on the network thread, up to 256 messages. The oldest frame is dropped when the queue is full. JavaScript has no `onmessage` callback. Call `receive` to take the next frame. While `receive` waits, the script lock stays held and no other JavaScript runs. Frames that arrive during the wait are returned by that call or by a later `receive`.
+
+`eventSource(url, options)` reads a Server-Sent Events stream over `http` or `https`. The call blocks until response headers arrive or `options.timeout` expires. The header default is 10 seconds. `next(timeoutMs)` returns `{ event, data, id }` or `null` on timeout. The default `next` timeout is 30 seconds. `event` defaults to `"message"`. When the stream ends or fails, `next` returns `{ closed: true, error }`. `close()` ends the stream. `error()` is set when the connection fails. As with WebSocket, events are queued and delivered only when the script calls `next`.
+
+```js
+const ws = requests.webSocket("ws://127.0.0.1:" + app.port + "/api/v1/realtime/ws");
+const welcome = ws.receive(5000);
+ws.sendJson({ type: "subscribe", topics: ["notes"] });
+ws.close();
+
+const stream = requests.eventSource("http://127.0.0.1:" + app.port + "/api/v1/realtime");
+const connected = stream.next(5000);
+stream.close();
+```

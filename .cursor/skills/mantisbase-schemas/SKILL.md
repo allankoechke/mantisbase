@@ -36,13 +36,32 @@ description: >-
 
 ## Common field types
 
-`string`, `int`, `double`, `bool`, `date`, `json`, `file`, `files`, `relation`
+`string`, `int`, `double`, `bool`, `date`, `json`, `file`, `password`, `secret`
+
+A `file` field stores one filename. Set `"multiple": true` to store a JSON array of filenames:
+
+```json
+{"name": "attachment", "type": "file"}
+{"name": "gallery", "type": "file", "multiple": true}
+```
+
+`password` hashes with bcrypt on write and is always omitted from API and realtime payloads. `secret` encrypts with AES-256-GCM using `MB_FIELD_ENCRYPTION_KEY` (32+ chars). Default reads return `********`. Admin GET/list may pass `decrypt_secrets=1`. `--dev` uses a documented insecure key when the env var is unset. Do not reuse `MB_JWT_SECRET`.
+
+## Hidden fields
+
+`"hidden": true` stores the value and omits it from list, get, create, update, and realtime payloads. Password fields are always hidden. Hidden fields stay writable unless `"writable": false`, which rejects create and update with **400**. Send `********` on update to leave a stored password or secret unchanged.
+
+```json
+{"name": "api_token", "type": "string", "hidden": true}
+{"name": "pin", "type": "password"}
+{"name": "smtp_key", "type": "secret"}
+```
 
 ## MbValidators (constraints)
 
 ```json
 {"name": "email", "type": "string", "constraints": {"validator": "@email"}}
-{"name": "password", "type": "string", "constraints": {"validator": "@password"}}
+{"name": "password", "type": "password"}
 ```
 
 ## Foreign keys
@@ -67,9 +86,13 @@ See [`examples/03-ecommerce/schemas/`](../../examples/03-ecommerce/schemas/).
 
 **API:** `POST /api/v1/schemas` with admin Bearer token.
 
-**CLI migration:** numbered `*.json` in migrations dir → `mantisbase migrate apply --up`.
+**CLI migration:** numbered `*.js` in migrations dir. Pending files apply on app start, or run `mantisbase migrate apply --up`.
 
-Migration JSON = same schema format. Rollback (`--down`) not implemented.
+Each file calls `migrate(function (app) { app.schemas.create({...}); }, function (app) { app.schemas.drop("name"); })`. Use `app.schemas.update` for field changes and `app.db().query` for data SQL. Applied filenames are recorded in `mb_migrations`. Roll back the last applied file with `mantisbase migrate apply --down` (optional `--id`). `--down` needs a `down` function. `mantisbase migrate diff` writes the next JS file from the live schema. `--automigrate` (default on with `--dev`) writes that file after each schema change; the `automigrate` setting can override it. JSON schemas are still used by `POST /api/v1/schemas` and `migrate schema`.
+
+On SQLite, `required`, `unique`, `primary_key`, foreign key, and default changes rebuild the table. A rebuild that would drop data returns **400** and names the column.
+
+Index names and columns must be 1–64 letters, digits, or underscores. Anything else returns **400** and creates no index.
 
 ## Examples
 

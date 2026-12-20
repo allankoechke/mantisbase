@@ -9,7 +9,7 @@ set(CMAKE_CXX_STANDARD 20)
 # doc/docker.md
 # docker/Dockerfile
 # docker/docker-compose.yaml
-project(MantisBase VERSION 0.4.10)
+project(MantisBase VERSION 0.5.0)
 
 # Set output directories to match SOCI's
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
@@ -86,6 +86,7 @@ set( MB_SOURCES
         src/utils/string_utils.cpp
         src/utils/path_utils.cpp
         src/utils/date_utils.cpp
+        src/utils/field_crypto.cpp
 
         include/mantisbase/core/private-impl/soci_custom_types.hpp
         include/mantisbase/config.hpp.in
@@ -100,7 +101,10 @@ set( MB_SOURCES
         src/core/router_oauth.cpp
         src/core/router_api_keys.cpp
         src/core/backup.cpp
+        src/core/migrations.cpp
         src/core/router_backup.cpp
+        src/core/update.cpp
+        src/core/router_update.cpp
         src/core/metrics.cpp
         src/utils/crypto_utils.cpp
 
@@ -155,6 +159,12 @@ if(MB_SCRIPTING_ENABLED)
         src/scripting/bindings/files_bindings.cpp
         src/scripting/bindings/logs_bindings.cpp
         src/scripting/bindings/realtime_bindings.cpp
+        src/scripting/bindings/http_bindings.cpp
+        src/scripting/bindings/migration_bindings.cpp
+        src/scripting/http_client.cpp
+        src/scripting/migration_schemas.cpp
+        src/scripting/module_loader.cpp
+        src/scripting/workers.cpp
     )
 endif()
 

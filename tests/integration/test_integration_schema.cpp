@@ -1,7 +1,10 @@
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
+#include <soci/soci.h>
 #include <fstream>
 #include <filesystem>
+#include <algorithm>
+#include <cctype>
 #include "../common/test_fixture.h"
 #include "../common/test_helpers.h"
 #include "../common/test_config.h"
@@ -28,6 +31,14 @@ protected:
         TestHelpers::cleanupTestEntity(*client, "fk_bad_child", adminToken);
         TestHelpers::cleanupTestEntity(*client, "test_view_posts", adminToken);
         TestHelpers::cleanupTestEntity(*client, "test_view_base", adminToken);
+        TestHelpers::cleanupTestEntity(*client, "rebuild_items", adminToken);
+        TestHelpers::cleanupTestEntity(*client, "rebuild_dup", adminToken);
+        TestHelpers::cleanupTestEntity(*client, "rebuild_req", adminToken);
+        TestHelpers::cleanupTestEntity(*client, "rebuild_null", adminToken);
+        TestHelpers::cleanupTestEntity(*client, "rebuild_narrow", adminToken);
+        TestHelpers::cleanupTestEntity(*client, "idx_bad_semi", adminToken);
+        TestHelpers::cleanupTestEntity(*client, "idx_bad_space", adminToken);
+        TestHelpers::cleanupTestEntity(*client, "idx_ok_items", adminToken);
         MbServerFixture::TearDown();
     }
 
@@ -403,6 +414,304 @@ TEST_F(IntegrationSchemaTest, SchemaWithAccessRules) {
     EXPECT_EQ(response["data"]["schema"]["rules"]["add"]["expr"], "auth.id != null");
 
     client->Delete("/api/v1/schemas/test_schema_rules", headers);
+}
+
+namespace {
+
+std::string schemaFieldId(const nlohmann::json &body, const std::string &name) {
+    for (const auto &field: body["data"]["schema"]["fields"]) {
+        if (field.value("name", "") == name)
+            return field.at("id").get<std::string>();
+    }
+    return {};
+}
+
+std::string sqliteTableSql(mb::MantisBase &app, const std::string &table) {
+    const auto sql = app.db().session();
+    std::string ddl;
+    *sql << "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = :name",
+            soci::use(table), soci::into(ddl);
+    std::ranges::transform(ddl, ddl.begin(), [](const unsigned char c) { return std::tolower(c); });
+    return ddl;
+}
+
+} // namespace
+
+TEST_F(IntegrationSchemaTest, SqliteRebuildAddsUniqueWhenValuesAreUnique) {
+    if (mantis().dbType() != "sqlite3")
+        GTEST_SKIP() << "SQLite rebuilds tables for constraint changes.";
+
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+    const nlohmann::json schema = {
+        {"name", "rebuild_items"},
+        {"type", "base"},
+        {"rules", TestHelpers::publicAccessRules()},
+        {"fields", nlohmann::json::array({
+            {{"name", "code"}, {"type", "string"}}
+        })},
+        {"indexes", nlohmann::json::array({
+            {{"name", "idx_rebuild_code"}, {"columns", nlohmann::json::array({"code"})}}
+        })}
+    };
+
+    auto created = client->Post("/api/v1/schemas", headers, schema.dump(), "application/json");
+    ASSERT_TRUE(created != nullptr);
+    ASSERT_EQ(created->status, 201) << created->body;
+
+    ASSERT_EQ(client->Post("/api/v1/entities/rebuild_items", headers,
+                           nlohmann::json{{"code", "alpha"}}.dump(), "application/json")->status, 201);
+    ASSERT_EQ(client->Post("/api/v1/entities/rebuild_items", headers,
+                           nlohmann::json{{"code", "beta"}}.dump(), "application/json")->status, 201);
+
+    auto current = client->Get("/api/v1/schemas/rebuild_items", headers);
+    ASSERT_TRUE(current != nullptr);
+    ASSERT_EQ(current->status, 200) << current->body;
+    const auto code_id = schemaFieldId(nlohmann::json::parse(current->body), "code");
+    ASSERT_FALSE(code_id.empty());
+
+    const nlohmann::json patch = {
+        {"fields", nlohmann::json::array({
+            {{"id", code_id}, {"unique", true}}
+        })}
+    };
+    auto updated = client->Patch("/api/v1/schemas/rebuild_items", headers, patch.dump(), "application/json");
+    ASSERT_TRUE(updated != nullptr);
+    ASSERT_EQ(updated->status, 200) << updated->body;
+
+    const auto ddl = sqliteTableSql(mantis(), "rebuild_items");
+    EXPECT_NE(ddl.find("unique"), std::string::npos) << ddl;
+    EXPECT_NE(ddl.find("code"), std::string::npos) << ddl;
+
+    {
+        const auto sql = mantis().db().session();
+        int rows = 0;
+        *sql << "SELECT COUNT(*) FROM rebuild_items", soci::into(rows);
+        EXPECT_EQ(rows, 2);
+        int indexes = 0;
+        *sql << "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'idx_rebuild_code'",
+                soci::into(indexes);
+        EXPECT_EQ(indexes, 1);
+    }
+
+    auto listed = client->Get("/api/v1/entities/rebuild_items", headers);
+    ASSERT_TRUE(listed != nullptr);
+    ASSERT_EQ(listed->status, 200) << listed->body;
+    EXPECT_EQ(nlohmann::json::parse(listed->body)["data"]["items"].size(), 2);
+}
+
+TEST_F(IntegrationSchemaTest, SqliteRebuildRejectsDuplicateUniqueValues) {
+    if (mantis().dbType() != "sqlite3")
+        GTEST_SKIP() << "SQLite rebuilds tables for constraint changes.";
+
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+    const nlohmann::json schema = {
+        {"name", "rebuild_dup"},
+        {"type", "base"},
+        {"rules", TestHelpers::publicAccessRules()},
+        {"fields", nlohmann::json::array({
+            {{"name", "code"}, {"type", "string"}}
+        })}
+    };
+    auto created = client->Post("/api/v1/schemas", headers, schema.dump(), "application/json");
+    ASSERT_TRUE(created != nullptr);
+    ASSERT_EQ(created->status, 201) << created->body;
+
+    ASSERT_EQ(client->Post("/api/v1/entities/rebuild_dup", headers,
+                           nlohmann::json{{"code", "a"}}.dump(), "application/json")->status, 201);
+    ASSERT_EQ(client->Post("/api/v1/entities/rebuild_dup", headers,
+                           nlohmann::json{{"code", "a"}}.dump(), "application/json")->status, 201);
+
+    auto current = client->Get("/api/v1/schemas/rebuild_dup", headers);
+    ASSERT_EQ(current->status, 200) << current->body;
+    const auto code_id = schemaFieldId(nlohmann::json::parse(current->body), "code");
+
+    const nlohmann::json patch = {
+        {"fields", nlohmann::json::array({
+            {{"id", code_id}, {"unique", true}}
+        })}
+    };
+    auto updated = client->Patch("/api/v1/schemas/rebuild_dup", headers, patch.dump(), "application/json");
+    ASSERT_TRUE(updated != nullptr);
+    EXPECT_EQ(updated->status, 400) << updated->body;
+    EXPECT_NE(updated->body.find("code"), std::string::npos) << updated->body;
+}
+
+TEST_F(IntegrationSchemaTest, SqliteRebuildAddsRequiredWhenColumnHasNoNulls) {
+    if (mantis().dbType() != "sqlite3")
+        GTEST_SKIP() << "SQLite rebuilds tables for constraint changes.";
+
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+    const nlohmann::json schema = {
+        {"name", "rebuild_req"},
+        {"type", "base"},
+        {"rules", TestHelpers::publicAccessRules()},
+        {"fields", nlohmann::json::array({
+            {{"name", "code"}, {"type", "string"}}
+        })}
+    };
+    auto created = client->Post("/api/v1/schemas", headers, schema.dump(), "application/json");
+    ASSERT_TRUE(created != nullptr);
+    ASSERT_EQ(created->status, 201) << created->body;
+    ASSERT_EQ(client->Post("/api/v1/entities/rebuild_req", headers,
+                           nlohmann::json{{"code", "set"}}.dump(), "application/json")->status, 201);
+
+    auto current = client->Get("/api/v1/schemas/rebuild_req", headers);
+    ASSERT_EQ(current->status, 200) << current->body;
+    const auto code_id = schemaFieldId(nlohmann::json::parse(current->body), "code");
+
+    const nlohmann::json patch = {
+        {"fields", nlohmann::json::array({
+            {{"id", code_id}, {"required", true}}
+        })}
+    };
+    auto updated = client->Patch("/api/v1/schemas/rebuild_req", headers, patch.dump(), "application/json");
+    ASSERT_TRUE(updated != nullptr);
+    ASSERT_EQ(updated->status, 200) << updated->body;
+
+    const auto ddl = sqliteTableSql(mantis(), "rebuild_req");
+    EXPECT_NE(ddl.find("code"), std::string::npos) << ddl;
+    EXPECT_NE(ddl.find("not null"), std::string::npos) << ddl;
+}
+
+TEST_F(IntegrationSchemaTest, SqliteRebuildRejectsRequiredWhenNullsExist) {
+    if (mantis().dbType() != "sqlite3")
+        GTEST_SKIP() << "SQLite rebuilds tables for constraint changes.";
+
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+    const nlohmann::json schema = {
+        {"name", "rebuild_null"},
+        {"type", "base"},
+        {"rules", TestHelpers::publicAccessRules()},
+        {"fields", nlohmann::json::array({
+            {{"name", "code"}, {"type", "string"}}
+        })}
+    };
+    auto created = client->Post("/api/v1/schemas", headers, schema.dump(), "application/json");
+    ASSERT_TRUE(created != nullptr);
+    ASSERT_EQ(created->status, 201) << created->body;
+    ASSERT_EQ(client->Post("/api/v1/entities/rebuild_null", headers,
+                           nlohmann::json::object().dump(), "application/json")->status, 201);
+
+    auto current = client->Get("/api/v1/schemas/rebuild_null", headers);
+    ASSERT_EQ(current->status, 200) << current->body;
+    const auto code_id = schemaFieldId(nlohmann::json::parse(current->body), "code");
+
+    const nlohmann::json patch = {
+        {"fields", nlohmann::json::array({
+            {{"id", code_id}, {"required", true}}
+        })}
+    };
+    auto updated = client->Patch("/api/v1/schemas/rebuild_null", headers, patch.dump(), "application/json");
+    ASSERT_TRUE(updated != nullptr);
+    EXPECT_EQ(updated->status, 400) << updated->body;
+    EXPECT_NE(updated->body.find("code"), std::string::npos) << updated->body;
+    EXPECT_NE(updated->body.find("null"), std::string::npos) << updated->body;
+}
+
+TEST_F(IntegrationSchemaTest, SqliteRebuildRejectsNarrowingType) {
+    if (mantis().dbType() != "sqlite3")
+        GTEST_SKIP() << "SQLite rebuilds tables for constraint changes.";
+
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+    const nlohmann::json schema = {
+        {"name", "rebuild_narrow"},
+        {"type", "base"},
+        {"rules", TestHelpers::publicAccessRules()},
+        {"fields", nlohmann::json::array({
+            {{"name", "code"}, {"type", "string"}}
+        })}
+    };
+    auto created = client->Post("/api/v1/schemas", headers, schema.dump(), "application/json");
+    ASSERT_TRUE(created != nullptr);
+    ASSERT_EQ(created->status, 201) << created->body;
+    ASSERT_EQ(client->Post("/api/v1/entities/rebuild_narrow", headers,
+                           nlohmann::json{{"code", "abc"}}.dump(), "application/json")->status, 201);
+
+    auto current = client->Get("/api/v1/schemas/rebuild_narrow", headers);
+    ASSERT_EQ(current->status, 200) << current->body;
+    const auto code_id = schemaFieldId(nlohmann::json::parse(current->body), "code");
+
+    const nlohmann::json patch = {
+        {"fields", nlohmann::json::array({
+            {{"id", code_id}, {"type", "int"}}
+        })}
+    };
+    auto updated = client->Patch("/api/v1/schemas/rebuild_narrow", headers, patch.dump(), "application/json");
+    ASSERT_TRUE(updated != nullptr);
+    EXPECT_EQ(updated->status, 400) << updated->body;
+    EXPECT_NE(updated->body.find("code"), std::string::npos) << updated->body;
+}
+
+TEST_F(IntegrationSchemaTest, InvalidIndexNameIsRejectedBeforeCreate) {
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+
+    const auto post_index = [&](const std::string &entity, const std::string &index_name) {
+        const nlohmann::json schema = {
+            {"name", entity},
+            {"type", "base"},
+            {"rules", TestHelpers::publicAccessRules()},
+            {"fields", nlohmann::json::array({
+                {{"name", "code"}, {"type", "string"}}
+            })},
+            {"indexes", nlohmann::json::array({
+                {{"name", index_name}, {"columns", nlohmann::json::array({"code"})}}
+            })}
+        };
+        return client->Post("/api/v1/schemas", headers, schema.dump(), "application/json");
+    };
+
+    auto semi = post_index("idx_bad_semi", "idx;drop");
+    ASSERT_TRUE(semi != nullptr);
+    EXPECT_EQ(semi->status, 400) << semi->body;
+    EXPECT_NE(semi->body.find("idx;drop"), std::string::npos) << semi->body;
+
+    auto spaced = post_index("idx_bad_space", "idx name");
+    ASSERT_TRUE(spaced != nullptr);
+    EXPECT_EQ(spaced->status, 400) << spaced->body;
+    EXPECT_NE(spaced->body.find("idx name"), std::string::npos) << spaced->body;
+
+    if (mantis().dbType() == "sqlite3") {
+        const auto sql = mantis().db().session();
+        int indexes = 0;
+        *sql << "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name IN ('idx;drop', 'idx name')",
+                soci::into(indexes);
+        EXPECT_EQ(indexes, 0);
+    }
+}
+
+TEST_F(IntegrationSchemaTest, ValidIndexIsCreatedAndListed) {
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+    const nlohmann::json schema = {
+        {"name", "idx_ok_items"},
+        {"type", "base"},
+        {"rules", TestHelpers::publicAccessRules()},
+        {"fields", nlohmann::json::array({
+            {{"name", "code"}, {"type", "string"}}
+        })},
+        {"indexes", nlohmann::json::array({
+            {{"name", "idx_ok_code"}, {"columns", nlohmann::json::array({"code"})}}
+        })}
+    };
+
+    auto created = client->Post("/api/v1/schemas", headers, schema.dump(), "application/json");
+    ASSERT_TRUE(created != nullptr);
+    ASSERT_EQ(created->status, 201) << created->body;
+
+    auto current = client->Get("/api/v1/schemas/idx_ok_items", headers);
+    ASSERT_TRUE(current != nullptr);
+    ASSERT_EQ(current->status, 200) << current->body;
+    const auto body = nlohmann::json::parse(current->body);
+    ASSERT_TRUE(body["data"]["schema"].contains("indexes"));
+    ASSERT_EQ(body["data"]["schema"]["indexes"].size(), 1);
+    EXPECT_EQ(body["data"]["schema"]["indexes"][0]["name"], "idx_ok_code");
+
+    if (mantis().dbType() == "sqlite3") {
+        const auto sql = mantis().db().session();
+        int indexes = 0;
+        *sql << "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name = 'idx_ok_code'",
+                soci::into(indexes);
+        EXPECT_EQ(indexes, 1);
+    }
 }
 
 class IntegrationMigrateTest : public MbServerFixture {

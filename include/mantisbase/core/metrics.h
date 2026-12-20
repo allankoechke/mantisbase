@@ -35,6 +35,15 @@ namespace mb {
     MANTISBASE_API void metricsSetChangeLogRows(std::int64_t rows);
 
     /**
+     * @brief Record one finished HTTP request.
+     *
+     * @p route is the registered pattern, not the raw path. @p status is the
+     * status actually sent. @p duration_ns is the time spent in the router.
+     */
+    MANTISBASE_API void metricsObserveHttp(const std::string &method, const std::string &route, int status,
+                                           std::uint64_t duration_ns);
+
+    /**
      * @brief True when metrics are enabled for this process.
      *
      * Enabled by `mantisbase serve --metrics` or `MB_METRICS=1`. Off by default.

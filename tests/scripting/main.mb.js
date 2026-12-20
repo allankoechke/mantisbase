@@ -293,3 +293,124 @@ app.router().get("/api/v1/test/scripting/env-open", function (req, res) {
 app.router().get("/api/v1/test/scripting/rate-limit", function (req, res) {
     res.json(200, { reached: true });
 }, middlewares.rateLimit(1, 60, false));
+
+app.router().get("/api/v1/test/scripting/require", function (req, res) {
+    try {
+        var ms = require("messaging");
+        var inst = new ms.ClassDef();
+        var greet = require("greeter");
+        var missing = "";
+        try {
+            require("no-such-module");
+        } catch (err) {
+            missing = "" + err;
+        }
+        res.json(200, {
+            called: ms.call_func() === "called",
+            klass: inst.ok === true,
+            greet: greet.hello() === "hi",
+            cached: require("messaging") === ms,
+            missing: missing.indexOf("Cannot find module") >= 0
+        });
+    } catch (err) {
+        res.json(500, { error: "" + err });
+    }
+});
+
+app.router().get("/api/v1/test/scripting/worker", function (req, res) {
+    try {
+        var worker = workers.run("worker-job.js");
+        var joined = worker.join(15000);
+        var failed = workers.run("worker-fail.js");
+        var failJoined = failed.join(5000);
+        var missing = "";
+        var outside = "";
+        try {
+            workers.run("no-such-worker.js");
+        } catch (err) {
+            missing = "" + err;
+        }
+        try {
+            workers.run("../CMakeLists.txt");
+        } catch (err) {
+            outside = "" + err;
+        }
+        res.json(200, {
+            joined: joined === true && worker.running() === false && worker.error() === "",
+            failed: failJoined === true && failed.error().indexOf("worker failed") >= 0,
+            missing: missing.indexOf("Cannot find script") >= 0,
+            outside: outside.indexOf("Cannot find script") >= 0,
+            stopping: workers.stopping() === false,
+            path: worker.path().indexOf("worker-job.js") >= 0,
+            error: worker.error()
+        });
+    } catch (err) {
+        res.json(500, { error: "" + err });
+    }
+});
+
+app.router().get("/api/v1/test/scripting/worker-loop", function (req, res) {
+    try {
+        workers.run("worker-loop.js");
+        res.json(200, { started: true, stopping: workers.stopping() === false });
+    } catch (err) {
+        res.json(500, { error: "" + err });
+    }
+});
+
+app.router().get("/api/v1/test/scripting/http", function (req, res) {
+    var base = "http://127.0.0.1:" + app.port;
+    try {
+        var fetched = requests.get(base + "/api/v1/health");
+        // /api/v1/health accepts GET only. POST and upload still complete; 405 means the body was delivered.
+        var posted = requests.post(base + "/api/v1/health", {
+            json: { ping: true },
+            headers: { "X-Script-Client": "mantis" }
+        });
+        var dir = app.dataDir;
+        if (dir.charAt(dir.length - 1) !== "/")
+            dir += "/";
+        var path = dir + "script-http-health.txt";
+        var saved = requests.download(base + "/api/v1/health", path);
+        var uploaded = requests.upload(base + "/api/v1/health", path, {
+            field: "file",
+            filename: "health.txt",
+            contentType: "text/plain"
+        });
+        var bad = requests.get("not-a-url");
+        var removed = requests.del(base + "/api/v1/health");
+
+        var ws = requests.webSocket("ws://127.0.0.1:" + app.port + "/api/v1/realtime/ws", { timeout: 5000 });
+        var msg = ws.error() ? null : ws.receive(5000);
+        ws.close();
+        var welcome = msg && msg.type === "text" ? JSON.parse(msg.data) : null;
+
+        var es = requests.eventSource(base + "/api/v1/realtime", { timeout: 5000 });
+        var ev = es.error() ? null : es.next(5000);
+        var streamError = es.error();
+        es.close();
+        var connected = ev && ev.event === "connected" ? JSON.parse(ev.data) : null;
+
+        res.json(200, {
+            fetched: fetched.ok === true && fetched.status === 200 && fetched.body.indexOf("OK") >= 0 && fetched.error === "",
+            posted: posted.error === "" && posted.status === 405,
+            saved: saved.ok === true && saved.bytes > 0 && saved.path === path,
+            uploaded: uploaded.error === "" && uploaded.status === 405 && uploaded.sent > 0,
+            badUrl: bad.ok === false && bad.error.length > 0,
+            deleted: removed.error === "" && removed.status > 0,
+            socket: welcome !== null && welcome.type === "connected" && welcome.client_id.indexOf("rt_ws_") === 0,
+            stream: connected !== null && connected.client_id.indexOf("rt_sse_") === 0,
+            errors: [
+                fetched.error ? "fetch:" + fetched.error : "",
+                posted.error ? "post:" + posted.error : "",
+                saved.error ? "download:" + saved.error : "",
+                uploaded.error ? "upload:" + uploaded.error + " status=" + uploaded.status : "",
+                ws.error() ? "ws:" + ws.error() : "",
+                streamError ? "sse:" + streamError : "",
+                ev && ev.event !== "connected" ? "sse-event:" + ev.event : ""
+            ].join(" ")
+        });
+    } catch (err) {
+        res.json(500, { error: "" + err, fetched: false });
+    }
+});

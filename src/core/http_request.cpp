@@ -281,10 +281,10 @@ namespace mb {
 
                 const auto e_field = MbEntitySchemaField(entity.field(form_data.name).value());
 
-                if (!(e_field.type() == "file" || e_field.type() == "files")) {
+                if (e_field.type() != "file") {
                     throw MbException(
                         400,
-                        fmt::format("Field `{}` is not of type `file` or `files`!", form_data.name)
+                        fmt::format("Field `{}` is not of type `file`!", form_data.name)
                     );
                 }
 
@@ -319,15 +319,22 @@ namespace mb {
                 file_record["name"] = form_data.name;
                 file_record["hash"] = MbRequest::hashMultipartMetadata(form_data);
 
-                if (e_field.type() == "file") {
+                if (!e_field.multiple()) {
+                    if (json_body.contains(form_data.name) && json_body[form_data.name].is_string() &&
+                        !json_body[form_data.name].get<std::string>().empty()) {
+                        throw MbException(
+                            400,
+                            fmt::format("Field `{}` accepts a single file.", form_data.name)
+                        );
+                    }
                     json_files[form_data.name] = file_record;
                     json_body[form_data.name] = new_filename;
                 } else {
                     try {
-                        if (!json_body.contains(form_data.name))
-                            json_body[form_data.name] = nullptr;
-                        if (!json_files.contains(form_data.name))
-                            json_files[form_data.name] = nullptr;
+                        if (!json_body.contains(form_data.name) || !json_body[form_data.name].is_array())
+                            json_body[form_data.name] = json::array();
+                        if (!json_files.contains(form_data.name) || !json_files[form_data.name].is_array())
+                            json_files[form_data.name] = json::array();
 
                         json_body[form_data.name].push_back(new_filename);
                         json_files[form_data.name].push_back(file_record);
@@ -347,7 +354,7 @@ namespace mb {
                         try {
                             const auto &type = schema_field.type();
 
-                            if (type == "files") {
+                            if (schema_field.multiple()) {
                                 auto data = trim(form_data.content).empty()
                                                 ? nullptr
                                                 : json::parse(form_data.content);
@@ -357,8 +364,8 @@ namespace mb {
                                                               form_data.name));
                                 }
 
-                                if (!json_body.contains(form_data.name))
-                                    json_body[form_data.name] = nullptr;
+                                if (!json_body.contains(form_data.name) || !json_body[form_data.name].is_array())
+                                    json_body[form_data.name] = json::array();
 
                                 if (data == nullptr) continue;
 

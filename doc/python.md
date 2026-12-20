@@ -6,7 +6,7 @@ Python bindings embed the MantisBase server in a process and expose the same ser
 pip install mantisbase
 ```
 
-Published wheels cover CPython 3.10–3.14 on Linux (x86-64 and aarch64), Windows x86-64, and macOS (arm64 and x86-64). Windows ARM64 wheels start at 3.11. Each wheel vendors `libmantisbase`, so `pip install` is enough to import it. Python 3.9 can build the extension from source and has no published wheel.
+Published wheels cover CPython 3.10–3.14 on Linux (x86-64 and aarch64), Windows x86-64, and macOS Apple Silicon (arm64). Windows ARM64 wheels start at 3.11. Each wheel vendors `libmantisbase`, so `pip install` is enough to import it. Python 3.9 and Intel Macs can build the extension from source and have no published wheel.
 
 The published copy of this page is [docs_python.html](https://allankoechke.github.io/mantisbase/docs_python.html).
 
@@ -70,7 +70,7 @@ app = mantisbase.App(
     port=8080,
     host="127.0.0.1",
     data_dir="./data",
-    db_type="sqlite3",          # or "postgresql" or "mysql"
+    db_type="sqlite3",          # or "postgresql"
     db_url="",
     public_dir="./public",
     scripts_dir="./scripts",
@@ -105,7 +105,7 @@ Keyword names are snake_case. Any other keyword is ignored, including the camelC
 | `host`, `port`, `pool_size` | Read/write. Changes after `start()` do not rebind the listener or the pool. |
 | `public_dir`, `data_dir`, `scripts_dir`, `templates_dir`, `migrations_dir` | Read/write paths. |
 | `skip_admin_setup` | Read/write. |
-| `db_type`, `dev_mode`, `secret_key`, `version` | Read-only. `db_type` is `sqlite3`, `postgresql`, or `mysql`. |
+| `db_type`, `dev_mode`, `secret_key`, `version` | Read-only. `db_type` is `sqlite3` or `postgresql`. |
 | `scripting_disabled` | Read-only CLI flag. The constructor never sets it, so it stays false. Export `MB_SCRIPTING_DISABLED=1` before `start()` to skip JavaScript loading. That variable does not change this property. |
 | `uptime_seconds` | Seconds since the app object was created. |
 
@@ -270,7 +270,7 @@ List options:
 - `pagination.after` — id of the last row from the previous page
 - `filter` — `{field: value}` equality filters, as a dict or a JSON string
 
-Auth entities omit `password` from `list`, `list_page`, and `read`. `read(id, {"keep_passwords": True})` returns that field.
+`list`, `list_page`, `read`, `create`, and `update` omit password fields and any field marked `hidden: true`. `secret` fields are returned as `********`. `read(id, {"keep_passwords": True})` returns password hashes and still omits other hidden fields. `read(id, {"decrypt_secrets": True})` returns decrypted secrets. A field with `writable: false` is rejected on create and update.
 
 ```python
 page = app.entity("notes").list_page({

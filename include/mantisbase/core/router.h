@@ -91,6 +91,9 @@ namespace mb {
 
         void removeSchemaCache(const std::string &entity_name) const;
 
+        /** Rebuild the user-entity cache from `mb_tables` after a rolled-back migration. */
+        void reloadSchemaCache() const;
+
         /** Like @ref addSchemaCache but assumes the caller already holds the schema mutex. */
         void addSchemaCacheLocked(const nlohmann::json &entity_schema) const;
 
@@ -107,6 +110,9 @@ namespace mb {
                               const drogon::HttpResponsePtr &resp) const;
 
         const std::vector<MbMiddlewareFn> &preRoutingMiddlewares() const { return m_preRoutingMiddlewares; }
+
+        /** JavaScript routes run off the event loop so a script can request this server. */
+        void markRunOffLoop(const std::string &method, const std::string &path);
 
 #ifdef MB_SCRIPTING_ENABLED
         /** Register a custom route from JavaScript (`app.router().addRoute(...)`). */
@@ -159,6 +165,8 @@ namespace mb {
         void registerOAuthRoutes();
 
         void registerBackupRoutes();
+
+        void registerUpdateRoutes();
 
         static std::string getMimeType(const std::string &path);
 

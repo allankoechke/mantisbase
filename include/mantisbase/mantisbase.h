@@ -12,6 +12,7 @@
 #define MANTISBASE_APP_H
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <filesystem>
 #include <chrono>
@@ -22,7 +23,10 @@
 #include "utils/snowflake.hpp"
 #ifdef MB_SCRIPTING_ENABLED
 #include <dukglue/dukglue.h>
-namespace mb { class MbScriptingEngine; }
+namespace mb {
+    class MbScriptingEngine;
+    class MbMigrationSchemas;
+}
 #endif
 
 #include "core/types.h"
@@ -84,6 +88,7 @@ namespace mb
          *     "scripts-dir": "<path to dir>",
          *     "migrations-dir": "<path to dir>",
          *     "dev": true,
+         *     "automigrate": true,
          *     "serve": {
          *         "port": <int value>,
          *         "host": "<host IP/addr>",
@@ -354,6 +359,17 @@ namespace mb
         /** @return `true` when the app was started with dev-mode flags enabled. */
         [[nodiscard]] bool isDevMode() const;
 
+        /**
+         * @return `true` when schema changes should write the next JS migration.
+         *
+         * CLI `--automigrate` / `--no-automigrate` wins, then the `automigrate`
+         * settings key when it is a boolean, then @ref isDevMode.
+         */
+        [[nodiscard]] bool automigrateEnabled() const;
+
+        /** Force automigrate on or off for this process. */
+        void setAutomigrateOverride(std::optional<bool> enabled);
+
         /** @return `true` when scripting was disabled via CLI or environment. */
         [[nodiscard]] bool isScriptingDisabled() const;
 
@@ -376,6 +392,8 @@ namespace mb
         [[nodiscard]] MbLogger *duk_logs() const;
         [[nodiscard]] MbRealtimeDB *duk_rt() const;
         [[nodiscard]] MbMailer *duk_mailer() const;
+        [[nodiscard]] MbMigrationSchemas *duk_schemas() const;
+        [[nodiscard]] MbScriptingEngine *scripting() const { return m_scripting.get(); }
 #endif
 
     private:
@@ -451,6 +469,7 @@ namespace mb
         bool m_toStartServer = false;
         bool m_launchAdminPanel = false;
         bool m_isDevMode = false;
+        std::optional<bool> m_automigrateOverride;
         bool m_skipAdminSetup = false;
         bool m_metricsEnabled = false;
         bool m_scriptingDisabled = false;
@@ -468,6 +487,7 @@ namespace mb
         mutable Snowflake<1534832906275L> m_snowflakeId{};
 #ifdef MB_SCRIPTING_ENABLED
         std::unique_ptr<MbScriptingEngine> m_scripting;
+        std::unique_ptr<MbMigrationSchemas> m_migrationSchemas;
 #endif
     };
 }
