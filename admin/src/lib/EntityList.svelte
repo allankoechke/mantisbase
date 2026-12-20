@@ -1,6 +1,8 @@
 <script lang="ts">
   import { apiGet, ApiError } from './api'
   import { navigate } from './router'
+  import SchemaDialog from './SchemaDialog.svelte'
+  import { schemaState } from './schemas.svelte'
   import type { SchemaRecord } from './types'
 
   let {
@@ -13,6 +15,7 @@
   let query = $state('')
   let error = $state('')
   let loading = $state(true)
+  let creating = $state(false)
 
   const filtered = $derived(
     schemas.filter((item) => item.schema.name.toLowerCase().includes(query.trim().toLowerCase())),
@@ -31,6 +34,7 @@
   }
 
   $effect(() => {
+    schemaState.revision
     void load()
   })
 </script>
@@ -38,7 +42,7 @@
 <div class="pane">
   <div class="pane-head">
     <h2>Entities</h2>
-    <button class="ghost" type="button" disabled title="Schema creation comes next">+ New</button>
+    <button class="ghost" type="button" onclick={() => (creating = true)}>+ New</button>
   </div>
   <input class="search" type="search" placeholder="Search entities..." bind:value={query} />
 
@@ -66,6 +70,10 @@
         </li>
       {/each}
     </ul>
+  {/if}
+
+  {#if creating}
+    <SchemaDialog onClose={() => (creating = false)} />
   {/if}
 </div>
 
