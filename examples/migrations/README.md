@@ -6,9 +6,10 @@ MantisBase migration files are **entity schema JSON** applied in sorted filename
 
 1. Place numbered `*.json` files in a directory (e.g. `001_users.json`, `002_posts.json`).
 2. Run `mantisbase --migrations-dir=./migrations migrate apply --up`.
-3. Each file is validated and passed to `MbEntitySchema::createTable`.
+3. Each pending file is validated and applied. Applied ids are recorded so a later `--up` skips them.
+4. Run `mantisbase --migrations-dir=./migrations migrate apply --down` to reverse the last applied file.
 
-> **Note:** `migrate apply --down` (rollback) is not yet implemented.
+A create rolls back by dropping the entity. An additive column change rolls back by restoring the previous schema. If a step is not automatically reversible, add a `down` section or `--up` fails before applying it. Data migrations that delete rows are not restored automatically.
 
 ## Apply bundled migrations
 

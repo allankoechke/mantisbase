@@ -77,7 +77,7 @@ See [`examples/03-ecommerce/schemas/`](../../examples/03-ecommerce/schemas/).
 
 **CLI migration:** numbered `*.json` in migrations dir → `mantisbase migrate apply --up`.
 
-Migration JSON = same schema format. Rollback (`--down`) not implemented.
+Migration JSON = same schema format. Applied ids are recorded in `mb_migrations`. Roll back the last applied file with `mantisbase migrate apply --down` (optional `--id`). A create reverses by drop; an additive column reverses by restoring the previous schema. Irreversible steps need a `down` section. Data migrations that delete rows are not automatically reversible.
 
 On SQLite, `required`, `unique`, `primary_key`, foreign key, and default changes rebuild the table. A rebuild that would drop data returns **400** and names the column.
 

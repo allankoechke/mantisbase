@@ -195,6 +195,14 @@ namespace mb {
             }));
             *sql << store_schema.toDDL();
 
+            // Applied CLI schema migrations, used by `migrate apply --down`.
+            *sql << "CREATE TABLE IF NOT EXISTS mb_migrations ("
+                    "id TEXT PRIMARY KEY, "
+                    "entity_name TEXT NOT NULL, "
+                    "applied_at TEXT NOT NULL, "
+                    "previous_schema TEXT"
+                    ")";
+
             // Sessions table for JWT session tracking
             *sql << "CREATE TABLE IF NOT EXISTS mb_sessions ("
                     "id TEXT PRIMARY KEY, "

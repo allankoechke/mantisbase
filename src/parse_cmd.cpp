@@ -14,6 +14,7 @@
 #include <exception>
 
 #include "mantisbase/core/realtime.h"
+#include "mantisbase/core/migrations.h"
 #include "mantisbase/core/models/entity_schema.h"
 #include "mantisbase/core/models/validators.h"
 
@@ -120,44 +121,11 @@ namespace mb {
         }
 
         void runMigrationsUp(MantisBase &app) {
-            const auto dir = fs::path(app.migrationsDir());
-            if (!fs::exists(dir)) {
-                app.logger().info("Migrations",
-                                  fmt::format("No migrations directory at `{}`, nothing to apply.", dir.string()));
-                return;
-            }
-
-            std::vector<fs::path> files;
-            for (const auto &entry: fs::directory_iterator(dir)) {
-                if (entry.is_regular_file() && entry.path().extension() == ".json")
-                    files.push_back(entry.path());
-            }
-
-            std::ranges::sort(files);
-            if (files.empty()) {
-                app.logger().info("Migrations", "No migration JSON files found.");
-                return;
-            }
-
-            for (const auto &file: files) {
-                app.logger().info("Migrations", fmt::format("Applying migration `{}`", file.filename().string()));
-                const auto [body, parse_err] = loadJsonInput(file.string());
-
-                if (!parse_err.empty()) {
-                    app.logger().info("Migrations", "Migration Error", parse_err);
-                    app.quit(500);
-                }
-
-                auto eSchema = MbEntitySchema::fromSchema(app, body);
-                if (const auto err = eSchema.validate(); err.has_value())
-                    throw MbException(400, err.value());
-
-                MbEntitySchema::createTable(eSchema);
-            }
+            applyMigrationsUp(app);
         }
 
-        void runMigrationsDown(const MantisBase &app) {
-            app.logger().warn("Migrations", "Migration rollback (`--down`) is not implemented yet.");
+        void runMigrationsDown(MantisBase &app, const std::string &id) {
+            applyMigrationsDown(app, id);
         }
 
         int countExclusiveFlags(const std::initializer_list<bool> flags) {
@@ -380,7 +348,11 @@ namespace mb {
                 .help("Apply migrations from the migrations directory");
         migrations_command.add_argument("--down")
                 .flag()
-                .help("Rollback migrations (not yet implemented)");
+                .help("Rollback the last applied migration, or --id when given");
+        migrations_command.add_argument("--id")
+                .nargs(1)
+                .metavar("ID")
+                .help("Migration id (filename or stem) to roll back with --down");
 
         // `mantisbase migrate [subcommand]`
         argparse::ArgumentParser migrate_command("migrate");
@@ -690,10 +662,14 @@ namespace mb {
                 }
 
                 try {
-                    if (up)
+                    if (up) {
+                        if (migrations_command.is_used("--id"))
+                            quit(400, "`--id` is only valid with `migrate apply --down`.");
                         runMigrationsUp(*this);
-                    else
-                        runMigrationsDown(*this);
+                    } else {
+                        const auto id = migrations_command.present<std::string>("--id").value_or("");
+                        runMigrationsDown(*this, id);
+                    }
                     quit(0, "");
                 } catch (const MbException &e) {
                     quit(e.code(), e.what());

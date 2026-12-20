@@ -504,6 +504,11 @@ namespace mb {
             if (auto err = new_entity.validate(); err.has_value())
                 throw MbException(400, err.value());
 
+            // SQLite triggers still name the old columns, so drop them before
+            // ALTER/rebuild and recreate them after the schema is saved.
+            if (old_entity.type() != "view")
+                app.rt().dropDbHooks(old_entity.name(), sql);
+
             // --------- Handle Field(s) Changes ---------------- //
             const auto db_type = app.dbType();
             bool sqlite_rebuilt = false;
