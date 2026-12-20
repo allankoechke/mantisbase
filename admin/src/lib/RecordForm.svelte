@@ -119,7 +119,10 @@
           onchange={(event) => onFiles(field, event)}
         />
         {#if editing && record?.[field.name]}
-          <span class="muted">{Array.isArray(record[field.name]) ? (record[field.name] as unknown[]).join(', ') : String(record[field.name])}</span>
+          <span class="muted">
+            Current: {Array.isArray(record[field.name]) ? (record[field.name] as unknown[]).join(', ') : String(record[field.name])}
+            {#if field.multiple} — uploading again replaces the set with the files you choose.{/if}
+          </span>
         {/if}
       </label>
     {:else if field.type === 'json'}
