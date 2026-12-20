@@ -28,6 +28,8 @@ Each release includes zipped binaries named like:
 
 Place the binary wherever you want, then run it directly from the terminal.
 
+Later, `./mantisbase update --check` reports whether GitHub has a newer release, and `./mantisbase update` downloads that release and replaces the binary. See [Command Line Usage](cmd.md#update).
+
 ---
 
 ## Running MantisBase

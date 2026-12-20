@@ -15,6 +15,7 @@
 
 #include "mantisbase/core/realtime.h"
 #include "mantisbase/core/migrations.h"
+#include "mantisbase/core/update.h"
 #include "mantisbase/core/models/entity_schema.h"
 #include "mantisbase/core/models/validators.h"
 
@@ -376,12 +377,35 @@ namespace mb {
                 .flag()
                 .help("Omit uploaded files under data/files");
 
+        argparse::ArgumentParser update_command("update");
+        update_command.add_description("Check GitHub Releases and replace this binary");
+        update_command.add_argument("--check")
+                .flag()
+                .help("Only report whether a newer release exists");
+        update_command.add_argument("--pre")
+                .flag()
+                .help("Include GitHub pre-releases");
+        update_command.add_argument("--force")
+                .flag()
+                .help("Download and replace even when the current version is not older");
+        update_command.add_argument("--yes")
+                .flag()
+                .help("Apply without a confirmation prompt");
+        update_command.add_argument("--json")
+                .flag()
+                .help("Print machine-readable JSON");
+        update_command.add_argument("--target")
+                .nargs(1)
+                .metavar("PATH")
+                .help("Replace this file instead of the running executable");
+
         // Program sub parsers
         program.add_subparser(serve_command);
         program.add_subparser(admins_command);
         program.add_subparser(schema_command);
         program.add_subparser(migrate_command);
         program.add_subparser(backup_command);
+        program.add_subparser(update_command);
 
         try {
             std::vector<const char *> argv;
@@ -394,6 +418,24 @@ namespace mb {
             std::cerr << std::endl << err.what() << std::endl;
             std::cout << program << std::endl;
             quit(500, err.what());
+        }
+
+        if (program.is_subcommand_used("update")) {
+            UpdateOptions options;
+            options.check_only = update_command.get<bool>("--check");
+            options.include_prerelease = update_command.get<bool>("--pre");
+            options.force = update_command.get<bool>("--force");
+            options.assume_yes = update_command.get<bool>("--yes");
+            options.json_output = update_command.get<bool>("--json");
+            if (update_command.is_used("--target"))
+                options.executable = update_command.get<std::string>("--target");
+            try {
+                quit(runUpdateCommand(options), "");
+            } catch (const MbException &e) {
+                quit(e.code() > 0 ? e.code() : 1, e.what());
+            } catch (const std::exception &e) {
+                quit(1, e.what());
+            }
         }
 
         std::string db_type;
@@ -751,7 +793,8 @@ namespace mb {
                           "\n\t - `mantisbase --help` to see all available commands."
                           "\n\t - `mantisbase serve` to start http server"
                           "\n\t - `mantisbase admins [options]` for admin account management"
-                          "\n\t - `mantisbase backup --out <file.zip>` for a consistent snapshot");
+                          "\n\t - `mantisbase backup --out <file.zip>` for a consistent snapshot"
+                          "\n\t - `mantisbase update --check` to look for a GitHub release");
         quit(0);
     }
 

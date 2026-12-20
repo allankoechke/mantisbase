@@ -8,7 +8,7 @@ MantisBase has a comprehensive CLI built on `argparse` for server management, ad
 mantisbase [global options] <subcommand> [subcommand options]
 ```
 
-Only **one subcommand** may be used per invocation: `serve`, `admins`, `schema`, `migrate`, or `backup`.
+Only **one subcommand** may be used per invocation: `serve`, `admins`, `schema`, `migrate`, `backup`, or `update`.
 
 ---
 
@@ -247,6 +247,43 @@ Do not leave an old `mantis.db-wal` or `mantis.db-shm` next to the restored `man
 mkdir -p /tmp/mantis-restore
 unzip ./mantis-backup.zip -d /tmp/mantis-restore
 mantisbase --data-dir /tmp/mantis-restore serve
+```
+
+---
+
+## update
+
+Check GitHub Releases for a newer MantisBase build, download the zip for this OS and CPU, and replace the current binary.
+
+```bash
+mantisbase update --check
+mantisbase update
+mantisbase update --yes
+```
+
+| Option | Description |
+|--------|-------------|
+| `--check` | Report the current and latest versions without downloading |
+| `--pre` | Consider GitHub pre-releases as well as stable releases |
+| `--force` | Download and replace even when the running version is not older |
+| `--yes` | Apply without a confirmation prompt |
+| `--json` | Print the check (and apply result) as JSON. Apply still requires `--yes` |
+| `--target <path>` | Replace this file instead of the running executable |
+
+The command talks to `https://api.github.com/repos/allankoechke/mantisbase/releases`. Set `GITHUB_TOKEN` or `MB_GITHUB_TOKEN` if GitHub rate-limits the check. `MB_UPDATE_REPO` and `MB_UPDATE_GITHUB_API` override the repository and API base.
+
+`update` does not open the database, so it can run while `serve` is stopped or while another process holds the data directory. After a successful replace, restart the server to run the new version.
+
+A source build whose version is newer than the latest GitHub release reports that it is up to date. Use `--force` to install the latest published binary anyway.
+
+Docker images should pull a newer tag instead of replacing the binary inside the container. Apply fails when `/.dockerenv` is present or `MB_IN_DOCKER` is set.
+
+**Example:**
+
+```bash
+mantisbase update --check
+mantisbase update --yes
+mantisbase update --pre --check --json
 ```
 
 ---

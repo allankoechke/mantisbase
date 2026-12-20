@@ -1601,6 +1601,71 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /sys/update:
+    get:
+      tags: [System]
+      summary: Check GitHub Releases for a newer MantisBase build
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: pre
+          in: query
+          schema:
+            type: string
+          description: Set to `1` or `true` to include pre-releases
+      responses:
+        "200":
+          description: Version comparison against the latest matching GitHub release
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "502":
+          description: GitHub Releases API request failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+    post:
+      tags: [System]
+      summary: Download the latest GitHub release and replace the running binary
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                pre:
+                  type: boolean
+                force:
+                  type: boolean
+      responses:
+        "200":
+          description: Check result. `applied` is true when the binary was replaced
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "502":
+          description: GitHub download or API request failed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+
   /sys/settings/config:
     get:
       tags: [System]

@@ -102,6 +102,8 @@ set( MB_SOURCES
         src/core/backup.cpp
         src/core/migrations.cpp
         src/core/router_backup.cpp
+        src/core/update.cpp
+        src/core/router_update.cpp
         src/core/metrics.cpp
         src/utils/crypto_utils.cpp
 

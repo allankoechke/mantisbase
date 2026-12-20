@@ -26,6 +26,7 @@ file(GLOB TEST_FILES
         main.cpp
         unit/test_database.cpp
         unit/test_backup.cpp
+        unit/test_update.cpp
         unit/test_metrics.cpp
         unit/test_models.cpp
         unit/test_entity_create.cpp
@@ -54,6 +55,7 @@ file(GLOB TEST_FILES
         integration/test_integration_settings.cpp
         integration/test_integration_logs.cpp
         integration/test_integration_backup.cpp
+        integration/test_integration_update.cpp
         integration/test_integration_metrics.cpp
         integration/test_integration_scripting.cpp
         integration/test_integration_redirect.cpp
@@ -93,6 +95,8 @@ target_link_libraries(mantisbase_tests PRIVATE
 
 target_include_directories(mantisbase_tests PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/../3rdParty/drogon/lib/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/../3rdParty/zlib
+        ${CMAKE_BINARY_DIR}/3rdParty/zlib
 )
 
 include(GoogleTest)

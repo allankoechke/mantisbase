@@ -49,6 +49,7 @@ All REST endpoints live under `/api/v1/` and are grouped by namespace:
 | `/api/v1/sys/api-keys/` | Admin API key management |
 | `/api/v1/sys/oauth/` | OAuth provider registry and entity enablement (admin) |
 | `/api/v1/sys/settings/` | Application settings |
+| `/api/v1/sys/update` | Check GitHub Releases and apply a newer binary (admin) |
 | `/api/v1/realtime` | Server-Sent Events for live database changes |
 | `WS /api/v1/realtime/ws` | WebSocket for live database changes |
 
@@ -757,6 +758,35 @@ curl -X POST http://localhost:7070/api/v1/sys/backups \
 The response `data.path` is the archive on the server. Restore is offline: stop the process, extract the zip into an empty data directory, and start again. Remove any leftover `mantis.db-wal` and `mantis.db-shm` from the previous database so SQLite does not replay them onto the snapshot. See [Command Line Usage](cmd.md#backup).
 
 Online backup is implemented for SQLite. Other engines return **400**.
+
+### Updates
+
+Requires **admin authentication**. A caller who is not signed in receives **401**. A signed-in user who is not an admin receives **403**.
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/api/v1/sys/update` | Compare the running version with the latest GitHub release |
+| POST | `/api/v1/sys/update` | Download that release and replace the running binary |
+
+GET accepts `?pre=1` to include GitHub pre-releases. The `data` object includes `current_version`, `latest_tag`, `update_available`, `asset_name`, and `download_url`.
+
+POST accepts an optional JSON body:
+
+```json
+{
+  "pre": false,
+  "force": false
+}
+```
+
+When `update_available` is false and `force` is false, POST returns the check and leaves the binary unchanged. A successful replace sets `applied` and `restart_required` to true. Restart the process to run the new version.
+
+Docker deployments should pull a newer image. POST returns **400** when the process is running in Docker. See [Command Line Usage](cmd.md#update).
+
+```bash
+curl http://localhost:7070/api/v1/sys/update \
+  -H "Authorization: Bearer <admin-token>"
+```
 
 ### Settings
 
