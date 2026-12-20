@@ -64,3 +64,178 @@ textarea {
   font: inherit;
 }
 
+.btn,
+.ghost,
+.primary,
+.danger {
+  border-radius: 8px;
+  padding: 0.4rem 0.75rem;
+  cursor: pointer;
+}
+
+.btn,
+.ghost {
+  border: 1px solid var(--mb-border);
+  background: var(--mb-bg-elevated);
+  color: var(--mb-fg);
+}
+
+.primary {
+  border: 1px solid var(--mb-accent);
+  background: var(--mb-accent);
+  color: var(--mb-accent-fg);
+  font-weight: 600;
+}
+
+.danger {
+  border: 1px solid color-mix(in srgb, var(--mb-danger) 40%, var(--mb-border));
+  background: color-mix(in srgb, var(--mb-danger) 12%, var(--mb-bg-elevated));
+  color: var(--mb-danger);
+}
+
+.btn:disabled,
+.ghost:disabled,
+.primary:disabled,
+.danger:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.field,
+.search,
+input[type='text'],
+input[type='email'],
+input[type='password'],
+input[type='number'],
+input[type='search'],
+input[type='datetime-local'],
+select,
+textarea {
+  border: 1px solid var(--mb-border);
+  background: var(--mb-bg);
+  color: var(--mb-fg);
+  border-radius: 8px;
+  padding: 0.5rem 0.7rem;
+}
+
+.muted {
+  color: var(--mb-muted);
+}
+
+.error-text {
+  color: var(--mb-danger);
+}
+
+.card {
+  background: var(--mb-bg-elevated);
+  border: 1px solid var(--mb-border);
+  border-radius: 12px;
+  box-shadow: var(--mb-shadow);
+}
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(7, 11, 20, 0.45);
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  z-index: 20;
+}
+
+.dialog {
+  width: min(640px, 100%);
+  max-height: min(86vh, 820px);
+  overflow: auto;
+  background: var(--mb-bg-elevated);
+  border: 1px solid var(--mb-border);
+  border-radius: 14px;
+  box-shadow: var(--mb-shadow);
+  padding: 1.1rem 1.2rem 1.2rem;
+  display: grid;
+  gap: 0.85rem;
+}
+
+.dialog.wide {
+  width: min(920px, 100%);
+}
+
+.dialog h2,
+.dialog h3 {
+  margin: 0;
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.form-grid {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.form-grid label,
+.stack-label {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.9rem;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.table-card {
+  overflow: auto;
+  border: 1px solid var(--mb-border);
+  border-radius: 12px;
+  background: var(--mb-bg-elevated);
+}
+
+.table-card table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+
+.table-card th,
+.table-card td {
+  text-align: left;
+  padding: 0.7rem 0.8rem;
+  border-bottom: 1px solid var(--mb-border);
+  white-space: nowrap;
+}
+
+.table-card th {
+  color: var(--mb-muted);
+  font-weight: 600;
+  background: color-mix(in srgb, var(--mb-bg) 70%, var(--mb-bg-elevated));
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-top: 0.85rem;
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  border-radius: 999px;
+  padding: 0.1rem 0.5rem;
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--mb-accent);
+  background: color-mix(in srgb, var(--mb-accent) 14%, transparent);
+}
+

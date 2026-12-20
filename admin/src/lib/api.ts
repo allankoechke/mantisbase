@@ -105,6 +105,18 @@ export function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> {
   return apiRequest<T>(path, { signal })
 }
 
+export function apiPost<T>(path: string, body?: unknown): Promise<T> {
+  return apiRequest<T>(path, { method: 'POST', body })
+}
+
+export function apiPatch<T>(path: string, body?: unknown): Promise<T> {
+  return apiRequest<T>(path, { method: 'PATCH', body })
+}
+
+export function apiDelete<T = null>(path: string, body?: unknown): Promise<T> {
+  return apiRequest<T>(path, { method: 'DELETE', body })
+}
+
 export type HealthStatus = {
   status: string
   reason?: string

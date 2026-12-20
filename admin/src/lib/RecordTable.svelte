@@ -1,6 +1,6 @@
 <script lang="ts">
   import { apiGet, ApiError } from './api'
-  import type { EntitySchema, ListPage } from './types'
+  import { canFilterField, type EntitySchema, type ListPage, type SchemaField } from './types'
 
   let { entity }: { entity: string } = $props()
 
@@ -10,12 +10,31 @@
   let loading = $state(true)
   let cursorStack = $state<string[]>([])
   let after = $state('')
+  let filtersOpen = $state(false)
+  let filterField = $state('')
+  let filterValue = $state('')
+  let filterBool = $state('true')
+  let appliedFilter = $state<Record<string, unknown> | null>(null)
 
   const columns = $derived(schema?.fields?.filter((field) => !field.hidden) ?? [])
+  const filterable = $derived(schema?.fields?.filter(canFilterField) ?? [])
+  const selectedFilterField = $derived(filterable.find((field) => field.name === filterField) ?? null)
+
+  function parseFilterValue(field: SchemaField, raw: string): unknown {
+    if (field.type === 'bool') return filterBool === 'true'
+    if (field.type === 'int') return Number.parseInt(raw, 10)
+    if (field.type === 'double') return Number.parseFloat(raw)
+    if (field.type === 'json') return JSON.parse(raw)
+    return raw
+  }
 
   async function loadSchema() {
     const record = await apiGet<{ schema: EntitySchema }>(`/api/v1/schemas/${encodeURIComponent(entity)}`)
     schema = record.schema
+    if (!filterField && record.schema.fields) {
+      const first = record.schema.fields.find(canFilterField)
+      filterField = first?.name ?? ''
+    }
   }
 
   async function loadPage(nextAfter = after) {
@@ -24,6 +43,7 @@
     try {
       const params = new URLSearchParams({ limit: '50' })
       if (nextAfter) params.set('after', nextAfter)
+      if (appliedFilter) params.set('filter', JSON.stringify(appliedFilter))
       page = await apiGet<ListPage<Record<string, unknown>>>(
         `/api/v1/entities/${encodeURIComponent(entity)}?${params}`,
       )
@@ -40,6 +60,9 @@
     entity
     cursorStack = []
     after = ''
+    appliedFilter = null
+    filtersOpen = false
+    filterValue = ''
     void (async () => {
       try {
         await loadSchema()
@@ -64,6 +87,31 @@
     void loadPage(previous)
   }
 
+  function applyFilter(event: Event) {
+    event.preventDefault()
+    const field = selectedFilterField
+    if (!field) return
+    try {
+      if (field.type !== 'bool' && filterValue.trim() === '') {
+        error = 'Enter a filter value.'
+        return
+      }
+      appliedFilter = { [field.name]: parseFilterValue(field, filterValue.trim()) }
+      cursorStack = []
+      filtersOpen = false
+      void loadPage('')
+    } catch {
+      error = 'Filter value is not valid for that field type.'
+    }
+  }
+
+  function clearFilter() {
+    appliedFilter = null
+    filterValue = ''
+    cursorStack = []
+    void loadPage('')
+  }
+
   function cellValue(row: Record<string, unknown>, name: string): string {
     const value = row[name]
     if (value === null || value === undefined || value === '') return '—'
@@ -72,104 +120,108 @@
   }
 </script>
 
-{#if loading && !page}
-  <p class="hint">Loading records…</p>
-{:else if error}
-  <p class="error">{error}</p>
-{:else}
-  <div class="table-wrap">
-    <table>
-      <thead>
-        <tr>
-          {#each columns as column (column.id)}
-            <th>{column.name}</th>
+<div class="records">
+  <div class="toolbar">
+    <button class="ghost" type="button" onclick={() => (filtersOpen = !filtersOpen)}>
+      Filters{appliedFilter ? ' · on' : ''}
+    </button>
+    {#if appliedFilter}
+      <span class="muted">
+        {Object.entries(appliedFilter)
+          .map(([key, value]) => `${key} = ${JSON.stringify(value)}`)
+          .join(', ')}
+      </span>
+      <button class="ghost" type="button" onclick={clearFilter}>Clear</button>
+    {/if}
+  </div>
+
+  {#if filtersOpen}
+    <form class="card filter-drawer" onsubmit={applyFilter}>
+      <label class="stack-label">
+        Field
+        <select bind:value={filterField}>
+          {#each filterable as field (field.id)}
+            <option value={field.name}>{field.name} ({field.type})</option>
           {/each}
-        </tr>
-      </thead>
-      <tbody>
-        {#if !page || page.items.length === 0}
+        </select>
+      </label>
+      {#if selectedFilterField?.type === 'bool'}
+        <label class="stack-label">
+          Value
+          <select bind:value={filterBool}>
+            <option value="true">true</option>
+            <option value="false">false</option>
+          </select>
+        </label>
+      {:else}
+        <label class="stack-label">
+          Exact value
+          <input
+            type={selectedFilterField?.type === 'int' || selectedFilterField?.type === 'double' ? 'number' : 'text'}
+            bind:value={filterValue}
+            placeholder={selectedFilterField?.type === 'date' ? 'YYYY-MM-DDTHH:MM:SS' : 'Equality match'}
+          />
+        </label>
+      {/if}
+      <div class="dialog-actions">
+        <button class="ghost" type="button" onclick={() => (filtersOpen = false)}>Close</button>
+        <button class="primary" type="submit">Apply filter</button>
+      </div>
+    </form>
+  {/if}
+
+  {#if loading && !page}
+    <p class="muted">Loading records…</p>
+  {:else if error}
+    <p class="error-text">{error}</p>
+  {:else}
+    <div class="table-card">
+      <table>
+        <thead>
           <tr>
-            <td colspan={Math.max(columns.length, 1)}>No records.</td>
+            {#each columns as column (column.id)}
+              <th>{column.name}</th>
+            {/each}
           </tr>
-        {:else}
-          {#each page.items as row (String(row.id))}
+        </thead>
+        <tbody>
+          {#if !page || page.items.length === 0}
             <tr>
-              {#each columns as column (column.id)}
-                <td>{cellValue(row, column.name)}</td>
-              {/each}
+              <td colspan={Math.max(columns.length, 1)}>No records.</td>
             </tr>
-          {/each}
-        {/if}
-      </tbody>
-    </table>
-  </div>
-  <div class="pager">
-    <button type="button" onclick={prevPage} disabled={cursorStack.length === 0}>Previous</button>
-    <span>
-      {page?.items_count ?? 0} rows
-      {#if page?.has_more}· more available{/if}
-    </span>
-    <button type="button" onclick={nextPage} disabled={!page?.has_more}>Next</button>
-  </div>
-{/if}
+          {:else}
+            {#each page.items as row (String(row.id))}
+              <tr>
+                {#each columns as column (column.id)}
+                  <td>{cellValue(row, column.name)}</td>
+                {/each}
+              </tr>
+            {/each}
+          {/if}
+        </tbody>
+      </table>
+    </div>
+    <div class="pager">
+      <button class="ghost" type="button" onclick={prevPage} disabled={cursorStack.length === 0}>Previous</button>
+      <span class="muted">
+        {page?.items_count ?? 0} rows
+        {#if page?.has_more}· more available{/if}
+      </span>
+      <button class="ghost" type="button" onclick={nextPage} disabled={!page?.has_more}>Next</button>
+    </div>
+  {/if}
+</div>
 
 <style>
-  .table-wrap {
-    overflow: auto;
-    border: 1px solid var(--mb-border);
-    border-radius: var(--mb-radius);
-    background: var(--mb-bg-elevated);
-  }
-
-  table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 0.92rem;
-  }
-
-  th,
-  td {
-    text-align: left;
-    padding: 0.65rem 0.75rem;
-    border-bottom: 1px solid var(--mb-border);
-    white-space: nowrap;
-  }
-
-  th {
-    color: var(--mb-muted);
-    font-weight: 600;
-  }
-
-  .pager {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
+  .records {
+    display: grid;
     gap: 0.75rem;
-    margin-top: 0.75rem;
   }
 
-  button {
-    border: 1px solid var(--mb-border);
-    background: var(--mb-bg-elevated);
-    color: var(--mb-fg);
-    border-radius: 8px;
-    padding: 0.35rem 0.7rem;
-  }
-
-  button:disabled {
-    opacity: 0.45;
-  }
-
-  .hint,
-  .error {
-    margin: 0;
-  }
-
-  .hint {
-    color: var(--mb-muted);
-  }
-
-  .error {
-    color: var(--mb-danger);
+  .filter-drawer {
+    padding: 0.9rem;
+    display: grid;
+    gap: 0.7rem;
+    max-width: 420px;
   }
 </style>
