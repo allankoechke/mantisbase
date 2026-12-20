@@ -233,7 +233,7 @@ namespace mb {
     const std::vector<std::string> &MbEntitySchemaField::defaultEntityFieldTypes() {
         static const std::vector<std::string> _fieldTypes = {
             "string", "double", "date", "int",
-            "json", "bool", "file", "files",
+            "json", "bool", "file",
             "password", "secret"
         };
         return _fieldTypes;

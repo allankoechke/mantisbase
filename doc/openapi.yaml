@@ -2433,7 +2433,9 @@ components:
             additionalProperties: true
             description: >
               Field `name` must match `^[A-Za-z0-9_]{1,64}$`.
-              `type` is one of string, int, double, bool, date, json, file, files, password, secret.
+              `type` is one of string, int, double, bool, date, json, file, password, secret.
+              A `file` field stores one filename unless `"multiple": true`, in which case it stores
+              a JSON array of filenames.
               `password` is hashed and omitted from responses. `secret` is encrypted at rest and
               returned as `********` unless an admin sets `decrypt_secrets=1`.
         rules:

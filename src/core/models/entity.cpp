@@ -58,6 +58,10 @@ namespace mb {
         } else {
             if (!s.contains("fields"))
                 s["fields"] = json::array();
+            if (s["fields"].is_array()) {
+                for (auto &field: s["fields"])
+                    MbEntitySchemaField::coerceLegacyFilesField(field);
+            }
             // Existing auth schemas stored the login field as type string.
             if (s.at("type").get<std::string>() == "auth" && s["fields"].is_array()) {
                 for (auto &field: s["fields"]) {

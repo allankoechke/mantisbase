@@ -85,6 +85,17 @@ namespace mb {
         /** Set field type (fluent). @return Reference to self. */
         MbEntitySchemaField &setType(const std::string &type);
 
+        /**
+         * @brief Whether a `file` field stores more than one filename.
+         *
+         * Single-file fields store a filename string. Multiple-file fields store
+         * a JSON array of filenames. Always false for non-file types.
+         */
+        [[nodiscard]] bool multiple() const;
+
+        /** Set the multiple-file flag (fluent). Valid only on `file` fields. */
+        MbEntitySchemaField &setMultiple(bool multiple);
+
         /** @return Int storage precision for `int`-typed fields. */
         [[nodiscard]] MbIntPrecision intPrecision() const;
 
@@ -272,6 +283,18 @@ namespace mb {
          */
         static bool isValidFieldType(const std::string &type);
 
+        /**
+         * Rewrite a legacy `files` field to `file` with `multiple: true`.
+         * No-op when the field is not an object or is not typed `files`.
+         */
+        static void coerceLegacyFilesField(nlohmann::json &field);
+
+        /** @return true when the field type is `file`, or the legacy type `files`. */
+        static bool isFileField(const nlohmann::json &field);
+
+        /** @return true when the field stores a JSON array of filenames. */
+        static bool allowsMultipleFiles(const nlohmann::json &field);
+
         /** @return `true` if `name` is a valid SQL-safe field identifier. */
         static bool isValidFieldName(const std::string &name);
 
@@ -292,7 +315,7 @@ namespace mb {
         std::string m_id, m_name, m_type;
         MbIntPrecision m_intPrecision = MbIntPrecision::I32;
         bool m_required = false, m_primaryKey = false, m_isSystem = false, m_isUnique = false;
-        bool m_hidden = false, m_writable = true;
+        bool m_hidden = false, m_writable = true, m_multiple = false;
         nlohmann::json m_constraints{}, m_foreignKey{};
     };
 } // mb

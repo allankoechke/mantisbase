@@ -48,7 +48,8 @@ namespace mb {
                              const json &field_def) {
             const auto field_type = field_def.at("type").get<std::string>();
 
-            if (field_type == "string" || field_type == "file") {
+            if (field_type == "string" ||
+                (field_type == "file" && !MbEntitySchemaField::allowsMultipleFiles(field_def))) {
                 vals.set(field, value.get<std::string>());
             } else if (field_type == "double") {
                 vals.set(field, value.get<double>());
@@ -374,14 +375,12 @@ namespace mb {
                 updateFields.push_back(key);
 
                 // Track file fields for use later on
-                if (schema.value()["type"] == "file" || schema.value()["type"] == "files") {
+                if (MbEntitySchemaField::isFileField(schema.value())) {
                     file_fields.push_back(
                         json{
                             {"name", key},
                             {"value", val},
-                            {
-                                "type", schema.value()["type"]
-                            }
+                            {"multiple", MbEntitySchemaField::allowsMultipleFiles(schema.value())}
                         });
                 }
             }
@@ -429,8 +428,10 @@ namespace mb {
                     // For null values in db, continue
                     if (record[field_name].is_null()) continue;
 
-                    const auto files_in_db = file_field["type"] == "files"
-                                                 ? record[field_name]
+                    const auto files_in_db = file_field.value("multiple", false)
+                                                 ? (record[field_name].is_array()
+                                                        ? record[field_name]
+                                                        : json::array({record[field_name]}))
                                                  : json::array({record[field_name]});
 
                     if (file_field["value"] == nullptr ||
@@ -441,8 +442,10 @@ namespace mb {
                         continue;
                     }
 
-                    const auto new_files = file_field["type"] == "files"
-                                               ? file_field["value"]
+                    const auto new_files = file_field.value("multiple", false)
+                                               ? (file_field["value"].is_array()
+                                                      ? file_field["value"]
+                                                      : json::array({file_field["value"]}))
                                                : json::array({file_field["value"]});
 
                     for (const auto &file: files_in_db) {
@@ -515,21 +518,25 @@ namespace mb {
         // Parse row to JSON
         const auto record = sociRow2Json(mbApp().dbType(), row, fields());
 
-        // Extract all fields that have file/files as the underlying data
+        // Extract filenames from file fields so the stored assets can be removed.
         std::vector<std::string> files_in_fields;
         std::ranges::for_each(fields(), [&](const json &field) {
-            const auto &type = field["type"].get<std::string>();
+            if (!MbEntitySchemaField::isFileField(field))
+                return;
             const auto &name = field["name"].get<std::string>();
-            if (type == "file" && !record[name].is_null()) {
-                const auto &file = record.value(name, "");
-                if (!file.empty()) files_in_fields.emplace_back(file);
-            }
-            if (type == "files" && !record[name].is_null() && record[name].is_array()) {
-                const auto &files = record.value(name, std::vector<std::string>{});
-                // Expand the array data out
-                for (const auto &file: files) {
-                    if (!file.empty()) files_in_fields.emplace_back(file);
+            if (record[name].is_null())
+                return;
+            if (MbEntitySchemaField::allowsMultipleFiles(field) && record[name].is_array()) {
+                for (const auto &file: record[name]) {
+                    if (file.is_string() && !file.get<std::string>().empty())
+                        files_in_fields.emplace_back(file.get<std::string>());
                 }
+                return;
+            }
+            if (record[name].is_string()) {
+                const auto file = record[name].get<std::string>();
+                if (!file.empty())
+                    files_in_fields.emplace_back(file);
             }
         });
 

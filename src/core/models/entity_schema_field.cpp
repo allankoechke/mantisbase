@@ -26,6 +26,10 @@ namespace mb {
           m_constraints(defaultConstraints()) {
         if (!isValidFieldName(m_name))
             throw MbException(400, "Invalid field name: expected 1-64 alphanumeric or underscore characters.");
+        if (m_type == "files") {
+            m_type = "file";
+            m_multiple = true;
+        }
         if (m_name == "password" || m_type == "password") {
             m_hidden = true;
             m_constraints["validator"] = "@password";
@@ -66,6 +70,13 @@ namespace mb {
                 throw MbException(400, "Invalid field name provided!");
 
             setType(field_schema["type"].get<std::string>());
+        }
+
+        if (field_schema.contains("multiple")) {
+            if (!field_schema["multiple"].is_boolean())
+                throw MbException(400, "Expected a bool for field property `multiple`.");
+
+            setMultiple(field_schema["multiple"].get<bool>());
         }
 
         if (field_schema.contains("precision")) {
@@ -197,10 +208,19 @@ namespace mb {
         if (type.empty())
             throw MbException(400, "Field type is required, none provided!");
 
-        if (!isValidFieldType(type))
+        std::string resolved = type;
+        const bool legacy_files = resolved == "files";
+        if (legacy_files)
+            resolved = "file";
+
+        if (!isValidFieldType(resolved))
             throw MbException(400, "Unsupported field type `" + type + "`");
 
-        m_type = type;
+        m_type = resolved;
+        if (legacy_files)
+            m_multiple = true;
+        else if (m_type != "file")
+            m_multiple = false;
         if (m_type == "password") {
             m_hidden = true;
             if (!m_constraints.contains("validator") || m_constraints["validator"].is_null())
@@ -208,6 +228,17 @@ namespace mb {
             if (!m_constraints.contains("min_value") || m_constraints["min_value"].is_null())
                 m_constraints["min_value"] = 8;
         }
+        return *this;
+    }
+
+    bool MbEntitySchemaField::multiple() const {
+        return m_type == "file" && m_multiple;
+    }
+
+    MbEntitySchemaField &MbEntitySchemaField::setMultiple(const bool multiple) {
+        if (multiple && m_type != "file")
+            throw MbException(400, "Field property `multiple` applies only to `file` fields.");
+        m_multiple = multiple && m_type == "file";
         return *this;
     }
 
@@ -408,6 +439,10 @@ namespace mb {
             json_obj["precision"] = intPrecisionToString(m_intPrecision);
         }
 
+        if (m_type == "file") {
+            json_obj["multiple"] = m_multiple;
+        }
+
         if (isForeignKey()) {
             json_obj["foreign_key"] = m_foreignKey;
         }
@@ -435,7 +470,7 @@ namespace mb {
             return intPrecisionToSociType(precision);
         if (type == "bool")
             return soci::db_uint16;
-        if (type == "json" || type == "string" || type == "file" || type == "files" ||
+        if (type == "json" || type == "string" || type == "file" ||
             type == "password" || type == "secret")
             return soci::db_string;
 
@@ -453,12 +488,35 @@ namespace mb {
             }
         }
 
+        if (m_multiple && m_type != "file")
+            return "Field property `multiple` applies only to `file` fields.";
+
         return std::nullopt;
     }
 
     bool MbEntitySchemaField::isValidFieldType(const std::string &type) {
         const auto it = std::ranges::find(defaultEntityFieldTypes(), type);
         return it != defaultEntityFieldTypes().end();
+    }
+
+    void MbEntitySchemaField::coerceLegacyFilesField(nlohmann::json &field) {
+        if (!field.is_object())
+            return;
+        if (field.value("type", "") != "files")
+            return;
+        field["type"] = "file";
+        field["multiple"] = true;
+    }
+
+    bool MbEntitySchemaField::isFileField(const nlohmann::json &field) {
+        const auto type = field.value("type", "");
+        return type == "file" || type == "files";
+    }
+
+    bool MbEntitySchemaField::allowsMultipleFiles(const nlohmann::json &field) {
+        if (field.value("type", "") == "files")
+            return true;
+        return field.value("type", "") == "file" && field.value("multiple", false);
     }
 
     std::string MbEntitySchemaField::genFieldId(const std::string &id) {

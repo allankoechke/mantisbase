@@ -22,7 +22,7 @@ namespace mb {
     /**
      * @brief File management for entity file assets.
      *
-     * Handles file storage and retrieval for entities with `file` or `files` field types.
+     * Handles file storage and retrieval for entities with `file` field types.
      * Files are stored on disk in entity-specific directories, with filenames saved to the database.
      *
      * Security features:

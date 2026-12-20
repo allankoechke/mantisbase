@@ -3,7 +3,8 @@
   "type": "base",
   "fields": [
     {"name": "title", "type": "string", "required": true},
-    {"name": "attachment", "type": "file"}
+    {"name": "attachment", "type": "file"},
+    {"name": "gallery", "type": "file", "multiple": true}
   ],
   "rules": {
     "list": {"mode": "public", "expr": ""},

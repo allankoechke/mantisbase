@@ -137,6 +137,7 @@ namespace mb {
             for (const auto &field: entity_schema["fields"]) {
                 // logEntry::trace("Field\n\t- {}", field.dump());
                 auto field_json = field;
+                MbEntitySchemaField::coerceLegacyFilesField(field_json);
                 auto field_name = field_json["name"].get<std::string>();
                 if (_type == "auth" && field_name == "password" && field_json.value("type", "") == "string") {
                     field_json["type"] = "password";
@@ -665,6 +666,16 @@ namespace mb {
 
         if (type == "string" || type == "file" || type == "files" ||
             type == "password" || type == "secret") {
+            if ((type == "file" || type == "files") && (v.is_array() || v.is_object())) {
+                std::string raw = v.dump();
+                std::string escaped;
+                escaped.reserve(raw.size() + 2);
+                for (char c : raw) {
+                    if (c == '\'') escaped += "''";
+                    else escaped += c;
+                }
+                return "'" + escaped + "'";
+            }
             if (!v.is_string())
                 throw std::invalid_argument("Expected a string default value for type `" + type + "`.");
             std::string raw = v.get<std::string>();

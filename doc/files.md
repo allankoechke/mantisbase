@@ -1,6 +1,6 @@
 @page docs_file Handling Files
 
-MantisBase supports file uploads and management for database records. Files can be associated with records through `file` or `files` field types and are stored on disk with references in the database.
+MantisBase supports file uploads and management for database records. Files can be associated with records through `file` fields and are stored on disk with references in the database. Set `"multiple": true` on the field when a record should keep more than one file.
 
 ---
 
@@ -77,7 +77,7 @@ curl -X PATCH http://localhost:7070/api/v1/entities/posts/123 \
   -F "image=@/path/to/new-image.jpg"
 ```
 
-**Important:** For fields that accept multiple files (`files` type), include all files you want to keep. Any files not included in the update will be deleted from both the database record and the filesystem.
+**Important:** For `file` fields with `"multiple": true`, include all files you want to keep. Any files not included in the update will be deleted from both the database record and the filesystem.
 
 ---
 
@@ -152,10 +152,10 @@ MantisBase uses multi-layered path traversal prevention on all file operations. 
 
 ## Field Types
 
-MantisBase supports two file field types:
+File uploads use the `file` field type. Whether a field stores one file or many is a schema setting:
 
-- **`file`** - Single file field
-- **`files`** - Multiple files field (stored as JSON array of filenames)
+- **`{"type": "file"}`** — one filename string. `"multiple"` defaults to `false`.
+- **`{"type": "file", "multiple": true}`** — JSON array of filenames.
 
 When defining your schema:
 
@@ -165,17 +165,19 @@ When defining your schema:
   "fields": [
     {"name": "title", "type": "string"},
     {"name": "image", "type": "file"},
-    {"name": "attachments", "type": "files"}
+    {"name": "attachments", "type": "file", "multiple": true}
   ]
 }
 ```
+
+Existing schemas that still use type `files` are rewritten on startup to `file` with `"multiple": true`. Incoming schema writes that send type `files` are accepted and stored in the new shape.
 
 ---
 
 ## Important Notes
 
 - Always use the correct entity name and field names as defined in your schema
-- For `files` type fields, include all files you want to retain in update requests
+- For `file` fields with `"multiple": true`, include all files you want to retain in update requests
 - File operations are transactional with record creation/updates
 - Files are automatically deleted when records are deleted
 - File names are sanitized to ensure filesystem safety

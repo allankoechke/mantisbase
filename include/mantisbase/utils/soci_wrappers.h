@@ -73,8 +73,17 @@ namespace mb {
             }
 
             // For non-null values, set the value accordingly
-            if (field_type == "string" || field_type == "file") {
+            if (field_type == "string" ||
+                (MbEntitySchemaField::isFileField(field) && !MbEntitySchemaField::allowsMultipleFiles(field))) {
+                if (MbEntitySchemaField::isFileField(field) && !entity[field_name].is_string()) {
+                    throw MbException(400, std::format("Field `{}` must be a filename string.", field_name));
+                }
                 vals.set(field_name, entity.value(field_name, ""));
+            } else if (MbEntitySchemaField::allowsMultipleFiles(field)) {
+                if (!entity[field_name].is_array()) {
+                    throw MbException(400, std::format("Field `{}` must be an array of filenames.", field_name));
+                }
+                vals.set(field_name, entity.value(field_name, json::array()));
             } else if (field_type == "double") {
                 vals.set(field_name, entity.value(field_name, 0.0));
             } else if (field_type == "date") {
@@ -94,8 +103,6 @@ namespace mb {
                 vals.set(field_name, entity.value(field_name, json::object()));
             } else if (field_type == "bool") {
                 vals.set(field_name, entity.value(field_name, false));
-            } else if (field_type == "files") {
-                vals.set(field_name, entity.value(field_name, json::array()));
             }
         }
 
@@ -119,6 +126,18 @@ namespace mb {
         for (const auto &field: fields) {
             if (field.value("name", "") == column_name)
                 return field.at("type").get<std::string>();
+        }
+
+        throw std::runtime_error("No field type found matching column `" + column_name + "'");
+    }
+
+    /** Look up the schema field JSON for a column name. @throws on unknown column. */
+    MANTISBASE_API inline const json &getColumnField(const std::string &column_name, const std::vector<json> &fields) {
+        if (column_name.empty()) throw std::invalid_argument("Column name can't be empty!");
+
+        for (const auto &field: fields) {
+            if (field.value("name", "") == column_name)
+                return field;
         }
 
         throw std::runtime_error("No field type found matching column `" + column_name + "'");
@@ -180,10 +199,13 @@ namespace mb {
         json res_json;
         for (size_t i = 0; i < row.size(); i++) {
             const auto colName = row.get_properties(i).get_name();
-            const auto colType = getColumnType(colName, entity_fields);
+            const auto &colField = getColumnField(colName, entity_fields);
+            const auto colType = colField.at("type").get<std::string>();
 
-            // Check column type is valid type
-            if (colType.empty() || !MbEntitySchemaField::isValidFieldType(colType)) // Or not in expected types
+            // Check column type is valid type. Legacy `files` is accepted so
+            // rows can still be read before the stored schema is rewritten.
+            if (colType.empty() ||
+                (!MbEntitySchemaField::isValidFieldType(colType) && colType != "files"))
             {
                 // Throw an error for unknown types
                 throw std::runtime_error(std::format("Unknown column type `{}` for column `{}`", colType, colName));
@@ -209,10 +231,21 @@ namespace mb {
                 res_json[colName] = row.get<json>(i);
             } else if (colType == "bool") {
                 res_json[colName] = row.get<bool>(i);
-            } else if (colType == "file") {
-                res_json[colName] = row.get<std::string>(i);
-            } else if (colType == "files") {
-                res_json[colName] = row.get<json>(i);
+            } else if (colType == "file" || colType == "files") {
+                if (MbEntitySchemaField::allowsMultipleFiles(colField)) {
+                    try {
+                        auto parsed = row.get<json>(i);
+                        if (parsed.is_string())
+                            parsed = json::array({parsed});
+                        else if (!parsed.is_array() && !parsed.is_null())
+                            parsed = json::array({parsed});
+                        res_json[colName] = std::move(parsed);
+                    } catch (const std::exception &) {
+                        res_json[colName] = json::array({row.get<std::string>(i, "")});
+                    }
+                } else {
+                    res_json[colName] = row.get<std::string>(i);
+                }
             } else if (colType == "password" || colType == "secret") {
                 res_json[colName] = row.get<std::string>(i, "");
             }

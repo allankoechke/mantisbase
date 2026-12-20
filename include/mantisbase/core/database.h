@@ -156,6 +156,12 @@ namespace mb {
          */
         void migrateAuthPasswordType(soci::session &sql) const;
 
+        /**
+         * Rewrite stored schemas so a `files` field becomes `file` with `multiple: true`.
+         * Column storage stays text; existing JSON arrays of filenames are left unchanged.
+         */
+        void migrateFilesFieldType(soci::session &sql) const;
+
 #ifdef MB_SCRIPTING_ENABLED
         duk_ret_t runScriptQuery(duk_context *ctx, const std::shared_ptr<soci::session> &sql, int sql_arg) const;
 #endif

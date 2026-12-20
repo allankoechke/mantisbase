@@ -351,6 +351,9 @@ namespace mb {
             // Existing auth schemas stored the login field as type string.
             migrateAuthPasswordType(*sql);
 
+            // Existing schemas stored multi-file fields as type `files`.
+            migrateFilesFieldType(*sql);
+
             // Commit changes
             tr.commit();
 
@@ -530,6 +533,42 @@ namespace mb {
                     soci::use(schema), soci::use(item.id);
             mbApp.logger().info("MbDatabase", "Auth schema updated",
                                 fmt::format("Typed password field on `{}` as `password`.",
+                                            schema.value("name", "")));
+        }
+    }
+
+    void MbDatabase::migrateFilesFieldType(soci::session &sql) const {
+        struct Pending {
+            std::string id;
+            json schema;
+        };
+        std::vector<Pending> pending;
+        {
+            const soci::rowset<soci::row> rows = (sql.prepare << "SELECT id, schema FROM mb_tables");
+            for (const auto &row: rows)
+                pending.push_back({row.get<std::string>(0), row.get<json>(1)});
+        }
+
+        for (auto &item: pending) {
+            auto &schema = item.schema;
+            if (!schema.is_object() || !schema.contains("fields") || !schema["fields"].is_array())
+                continue;
+
+            bool changed = false;
+            for (auto &field: schema["fields"]) {
+                if (!field.is_object() || field.value("type", "") != "files")
+                    continue;
+                field["type"] = "file";
+                field["multiple"] = true;
+                changed = true;
+            }
+            if (!changed)
+                continue;
+
+            sql << "UPDATE mb_tables SET schema = :schema WHERE id = :id",
+                    soci::use(schema), soci::use(item.id);
+            mbApp.logger().info("MbDatabase", "Schema updated",
+                                fmt::format("Rewrote `files` fields on `{}` to `file` with `multiple`.",
                                             schema.value("name", "")));
         }
     }

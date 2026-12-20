@@ -1,4 +1,5 @@
 #include <gtest/gtest.h>
+#include <nlohmann/json.hpp>
 
 #include "mantisbase/core/models/entity.h"
 #include "mantisbase/core/models/entity_schema.h"
@@ -195,7 +196,6 @@ TEST(MbEntitySchemaField, ValidFieldTypes) {
     EXPECT_TRUE(mb::MbEntitySchemaField::isValidFieldType("date"));
     EXPECT_TRUE(mb::MbEntitySchemaField::isValidFieldType("bool"));
     EXPECT_TRUE(mb::MbEntitySchemaField::isValidFieldType("file"));
-    EXPECT_TRUE(mb::MbEntitySchemaField::isValidFieldType("files"));
     EXPECT_TRUE(mb::MbEntitySchemaField::isValidFieldType("int"));
     EXPECT_TRUE(mb::MbEntitySchemaField::isValidFieldType("json"));
     EXPECT_TRUE(mb::MbEntitySchemaField::isValidFieldType("password"));
@@ -205,6 +205,36 @@ TEST(MbEntitySchemaField, ValidFieldTypes) {
     EXPECT_FALSE(mb::MbEntitySchemaField::isValidFieldType("number"));
     EXPECT_FALSE(mb::MbEntitySchemaField::isValidFieldType("xml"));
     EXPECT_FALSE(mb::MbEntitySchemaField::isValidFieldType("blob"));
+    EXPECT_FALSE(mb::MbEntitySchemaField::isValidFieldType("files"));
     EXPECT_FALSE(mb::MbEntitySchemaField::isValidFieldType(""));
+}
+
+TEST(MbEntitySchemaField, FileMultipleFlag) {
+    mb::MbEntitySchemaField single("attachment", "file");
+    EXPECT_FALSE(single.multiple());
+    EXPECT_FALSE(single.toJSON().value("multiple", true));
+
+    single.setMultiple(true);
+    EXPECT_TRUE(single.multiple());
+    EXPECT_TRUE(single.toJSON()["multiple"].get<bool>());
+
+    mb::MbEntitySchemaField gallery(nlohmann::json{
+        {"name", "gallery"},
+        {"type", "file"},
+        {"multiple", true}
+    });
+    EXPECT_EQ(gallery.type(), "file");
+    EXPECT_TRUE(gallery.multiple());
+
+    mb::MbEntitySchemaField legacy(nlohmann::json{
+        {"name", "photos"},
+        {"type", "files"}
+    });
+    EXPECT_EQ(legacy.type(), "file");
+    EXPECT_TRUE(legacy.multiple());
+    EXPECT_EQ(legacy.toJSON()["type"], "file");
+    EXPECT_TRUE(legacy.toJSON()["multiple"].get<bool>());
+
+    EXPECT_THROW(mb::MbEntitySchemaField("title", "string").setMultiple(true), mb::MbException);
 }
 
