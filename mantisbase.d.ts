@@ -181,7 +181,7 @@ interface MbResponse {
     setFileContent(path: string): void;
     /** Send a response with `status`, `data`, and `contentType`. */
     send(status: number, data?: string, contentType?: string): void;
-    /** Send the standard `{ status, error, data }` JSON envelope. */
+    /** Encode `data` as JSON and send it. Pass an object or array, not a pre-encoded string. */
     json(status: number, data: any): void;
     /** Send an HTML body. */
     html(status?: number, data?: string): void;
@@ -475,7 +475,7 @@ interface MbHttpOptions {
     form?: Record<string, string | number | boolean>;
     /** Raw request body. */
     body?: string;
-    /** Milliseconds to wait. Default `30000`. `0` waits without a limit. */
+    /** Milliseconds to wait. Default `30000`. `0` waits without a limit. Maximum `600000`. */
     timeout?: number;
     /** Redirects to follow, from 0 to 10. Default `5`. */
     redirects?: number;
@@ -541,7 +541,10 @@ interface MbWebSocket {
     send(data: string): boolean;
     /** Send a JSON text frame. */
     sendJson(value: any): boolean;
-    /** Next frame, or `null` on timeout. `timeoutMs` defaults to `30000`. */
+    /**
+     * Next queued frame, or `null` on timeout. `timeoutMs` defaults to `30000`.
+     * Blocks the script. Frames are not delivered through a callback.
+     */
     receive(timeoutMs?: number): MbWebSocketMessage | null;
     /** Close the socket. */
     close(): void;
@@ -565,7 +568,11 @@ interface MbSseEvent {
 interface MbEventSource {
     /** Empty while the stream is usable. */
     error(): string;
-    /** Next event, or `null` on timeout. `timeoutMs` defaults to `30000`. */
+    /**
+     * Next queued event, or `null` on timeout. `timeoutMs` defaults to `30000`.
+     * Returns `{ closed: true, error }` when the stream has ended.
+     * Blocks the script. Events are not delivered through a callback.
+     */
     next(timeoutMs?: number): MbSseEvent | null;
     /** Close the stream. */
     close(): void;
@@ -573,7 +580,9 @@ interface MbEventSource {
 
 /**
  * Outbound client available as the global `requests`.
- * Calls block the script. A script route must not request another script route.
+ * Each call is independent and blocks the script until it finishes.
+ * A transport failure returns `status` 0 and a non-empty `error`.
+ * A script route must not request another script route.
  */
 interface MbHttp {
     /** Send a request. `options.method` defaults to `GET`. */
@@ -608,18 +617,29 @@ interface MbHttp {
 
 /** Console output (goes to the server stdout). */
 interface MbConsole {
-    (...args: any[]): void;
-    /** Alias of `info`. */
+    /** Alias of `info`. Writes an `[INFO]` line. */
     log(...args: any[]): void;
+    /** Writes an `[INFO]` line. */
     info(...args: any[]): void;
+    /** Writes a `[TRACE]` line. */
     trace(...args: any[]): void;
 }
 
 /**
  * Load a CommonJS module from the scripts directory or `scripts/node_modules`.
- * Throws when the module cannot be found.
+ * Relative ids resolve from the current module. Throws when the module cannot be found
+ * or the resolved path is outside the scripts directory.
  */
 declare function require(id: string): any;
+
+/**
+ * CommonJS locals, defined only inside a file loaded by `require`.
+ * `main.mb.js` is a global script and does not define these.
+ */
+declare var module: { id: string; filename: string; loaded: boolean; exports: any } | undefined;
+declare var exports: any;
+declare var __filename: string | undefined;
+declare var __dirname: string | undefined;
 
 declare const app: MantisBaseApp;
 declare const requests: MbHttp;

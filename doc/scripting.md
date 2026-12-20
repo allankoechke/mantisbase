@@ -12,24 +12,60 @@ The scripts directory is resolved as follows:
 
 ### Modules
 
-`require(id)` loads a CommonJS module and returns `module.exports`. A missing module throws `Cannot find module '<id>'`.
+`require(id)` loads a CommonJS module and returns `module.exports`. Call it from `main.mb.js` or from another module. A missing module throws `Cannot find module '<id>'`. A non-string argument throws a type error.
 
-- `require("messaging")` looks for `messaging`, `messaging.js`, or `messaging/index.js` in the scripts directory, then in `scripts/node_modules`.
-- `require("./helper")` is resolved from the file that called `require`.
+Resolution stays inside the scripts directory. A path that leaves that directory, including through `..` or a symlink, is treated as missing and is not executed.
+
+- `require("messaging")` looks for `messaging`, `messaging.js`, or `messaging/index.js` in the scripts directory, then in `node_modules` folders from the current file up to the scripts directory, including `scripts/node_modules`.
+- `require("./helper")` and `require("../helper")` resolve from the file that called `require`. From `main.mb.js`, that directory is the scripts directory.
+- An absolute path is accepted only when it stays inside the scripts directory.
 - A package directory may set `"main"` in `package.json`. Otherwise `index.js` is used.
-- Loaded modules are cached. A module can assign `module.exports` or add properties to `exports`.
+- Only JavaScript files are loaded. `.json` files are not modules.
+- The first successful `require` of a file runs it once. Later calls return the cached `module.exports`. A circular `require` returns the exports object as it stands at that moment.
+- If the module throws while loading, it is removed from the cache and the error is thrown to the caller.
+
+Inside a required module, CommonJS locals are available:
+
+| Name | Meaning |
+|---|---|
+| `module` | `{ id, filename, loaded, exports }` |
+| `exports` | The initial `module.exports` object |
+| `require` | The same loader, with relative paths resolved from this file |
+| `__filename` | Absolute path of this module |
+| `__dirname` | Directory of this module |
+
+Assign `module.exports` to export one value. Add properties to `exports` to export several names. Replacing `module.exports` after other code has kept a reference to `exports` does not update that earlier reference.
+
+`main.mb.js` itself is a global script, not a module. `module`, `exports`, `__filename`, and `__dirname` are defined only inside files loaded by `require`.
+
+`app.loadScript(path)` runs another file as a global script. It does not return `module.exports` and it does not use the module cache.
 
 ```js
 const ms = require("messaging");
 ms.call_func();
-ms.ClassDef();
+const item = new ms.ClassDef();
 ```
 
 ```js
 // scripts/messaging.js
-function call_func() {}
-function ClassDef() {}
+const helper = require("./messaging-helper");
+
+function call_func() {
+    return helper.prefix() + "called";
+}
+
+function ClassDef() {
+    this.ok = true;
+}
+
 module.exports = { call_func: call_func, ClassDef: ClassDef };
+```
+
+```js
+// scripts/node_modules/greeter/index.js
+exports.hello = function () {
+    return "hi";
+};
 ```
 
 ### Type hinting
@@ -52,7 +88,11 @@ It covers the whole JS surface: `app` (router, db, settings, auth, API keys, OAu
 
 ### Thread safety
 
-All JavaScript execution uses a **single Duktape context** guarded by a mutex. JavaScript routes run on a worker thread, not the server event loop, so a script can call back into this server with `requests`. Keep handlers fast. A script route must not request another script route, because the script lock is held until the call returns.
+All JavaScript execution uses a **single Duktape context** guarded by a mutex. One script runs at a time. JavaScript routes run on a worker thread, not the server event loop, so a script can call back into this server's C++ routes with `requests`. Keep handlers fast.
+
+A script route holds the script lock until the handler returns. That includes time spent blocked in `requests.get`, `receive`, or `next`. Another script route waits for the lock before any of its JavaScript runs. A script route must not request another script route: the first call holds the lock, and the second call waits for it.
+
+There are no script workers and no shared JavaScript threads. Incoming WebSocket frames and SSE events are queued by the network thread. They reach JavaScript only when the script calls `receive` or `next`.
 
 ## Application
 Mantis exposes a global object `app` that provides access to the following properties. Despite them being both `READ` and `WRITE`, note that some of these properties are evaluated only once when initializing, as such, update to the values will not have any impact.
@@ -275,13 +315,13 @@ Let's add a `/test` route.
 ```js
 app.router().addRoute("GET", "/test", function (req, res){
     // Request Handler Method
-    res.json(200, JSON.stringify({a: 5, b: 4}))
+    res.json(200, { a: 5, b: 4 })
 }) 
 
 // With one or more middlewares
 app.router().addRoute("GET", "/test", function (req, res){
     // Request Handler Method
-    res.json(200, JSON.stringify({a: 5, b: 4}))
+    res.json(200, { a: 5, b: 4 })
 }, function (req, res){
     // Handler Body
     
@@ -354,7 +394,7 @@ app.router().addRoute("POST", "/foo/bar", function (req, res) {}, checkIfAuthent
 - `res.setContent(content, content_type)`: i.e. `res.setContent("<html>...</html>", "text/html")`
 - `res.setFileContent("/foo/file_path")`
 - `res.send(200, "some data here", "text/plain")`
-- `res.json(200, "{\"a\": 5}")`
+- `res.json(200, { a: 5 })`: encode a value as JSON. Pass an object or array, not a pre-encoded string.
 - `res.html(200, "<html> ... </html>")`
 - `res.text(200, "some text response")`
 - `res.empty(204)`
@@ -416,9 +456,38 @@ Mantis exposes an object `utils` which has the following utility functions.
 
 `app.rt().notifyChange()` wakes the worker. `addDbHooks(entity)` and `dropDbHooks(entity)` install or remove the database triggers for one entity. Fan-out of a single event uses `app.router().broadcastChange(eventJson)`.
 
+### Console
+
+`console.log` and `console.info` write `[INFO]` lines to the server stdout. `console.trace` writes `[TRACE]` lines. These calls do not go through `app.logs()`.
+
+### Lifecycle hooks
+
+Define any of these functions in `main.mb.js`. A missing hook is ignored. An error inside a hook is printed and does not stop the server.
+
+- `onServerStart()`: runs after scripts load, before the server listens.
+- `onServerShutdown()`: runs before the scripting engine is destroyed.
+- `onRecordCreated(entity, recordId)`: runs after a record is created.
+- `onRecordUpdated(entity, recordId)`: runs after a record is updated.
+
+```js
+function onServerStart() {
+    console.log("scripts ready");
+}
+
+function onRecordCreated(entity, recordId) {
+    console.log(entity + " " + recordId);
+}
+```
+
 ### HTTP client
 
-The global `requests` object is a blocking client with a `fetch`-shaped response. It is separate from `app.router()`, whose `get`, `post`, `put`, `patch`, and `delete` methods register routes. It does not expose the server's HTTP library. Calls run on a separate network thread, so a script can request this same server. A script route holds the script lock until the call returns, so it must not request another route that also runs JavaScript.
+The global `requests` object is a blocking client with a `fetch`-shaped response. It is separate from `app.router()`, whose `get`, `post`, `put`, `patch`, and `delete` methods register routes. It does not expose the server's HTTP library.
+
+Each call is independent. `requests.get(url, options)` builds one request from that URL and those options, then returns a new response object. Headers, cookies, and timeouts from one call are not reused by the next call. The shared piece is the network thread, not request state.
+
+Calls block the script until the response completes or the timeout expires. Network I/O runs on a separate thread, so a script can request this same server's C++ routes, including `/api/v1/health` and `/api/v1/realtime`. A script route holds the script lock until the call returns, so it must not request another route that also runs JavaScript.
+
+A transport failure, a bad URL, or a timeout does not throw. The response has `status` `0` and a non-empty `error`. HTTP error statuses such as `404` or `405` still complete: `ok` is `false`, `status` is the HTTP code, and `error` is empty.
 
 `fetch(url, options)` and the `get`, `post`, `put`, `patch`, and `delete` helpers (`del` is the same as `delete`) return:
 
@@ -441,9 +510,11 @@ The global `requests` object is a blocking client with a `fetch`-shaped response
 - `json`: encoded as JSON and sent as `application/json`.
 - `form`: object encoded as `application/x-www-form-urlencoded`.
 - `body`: raw string.
-- `timeout`: milliseconds. The default is 30 seconds. `0` waits without a limit.
+- `timeout`: milliseconds. The default is 30 seconds. `0` waits without a limit. The maximum is 600000 (10 minutes). A negative value is treated as `0`.
 - `redirects`: how many redirects to follow, from 0 to 10. The default is 5. `301`, `302`, and `303` continue as `GET`. `307` and `308` keep the method and body.
 - `insecure`: `true` skips TLS certificate checks.
+
+`json`, `form`, and `body` are alternatives. When more than one is set, `json` wins, then `form`, then `body`. A response body larger than 8 MB is rejected with an error. `download` allows up to 32 MB.
 
 ```js
 const health = requests.get("http://127.0.0.1:" + app.port + "/api/v1/health");
@@ -455,11 +526,13 @@ const created = requests.post("https://example.com/api/v1/entities/notes", {
 const note = JSON.parse(created.body);
 ```
 
-`download(url, path, options)` writes the response body to `path` and returns the same object plus `path`, without copying the body into the script. `upload(url, path, options)` sends `path` as `multipart/form-data`. `field` defaults to `"file"`. `filename` and `contentType` override the file part. `fields` is an object of extra form fields. `sent` is the number of file bytes read.
+`download(url, path, options)` writes the response body to `path` and returns the same object plus `path`, without copying the body into the script. Parent directories are created. The body is written when the transport succeeds, including for a non-2xx status. `upload(url, path, options)` sends `path` as `multipart/form-data`. The default method is `POST`. `field` defaults to `"file"`. `filename` and `contentType` override the file part. `fields` is an object of extra form fields. `sent` is the number of file bytes read. A missing file returns `error` and does not throw.
 
-`webSocket(url, options)` accepts `ws`, `wss`, `http`, or `https`. `http` is opened as `ws`, and `https` as `wss`. `connected()` is `true` after the handshake. `send(text)` and `sendJson(value)` write a text frame. `receive(timeoutMs)` returns `{ type, data }` or `null` on timeout. `type` is `text`, `binary`, `ping`, `pong`, or `close`. Binary frames set `encoding` to `"base64"`. `close()` ends the socket. `error()` is empty after a successful handshake.
+`webSocket(url, options)` accepts `ws`, `wss`, `http`, or `https`. `http` is opened as `ws`, and `https` as `wss`. The call blocks until the handshake finishes or `options.timeout` expires. The handshake default is 10 seconds. `connected()` is `true` after the handshake. `send(text)` and `sendJson(value)` write a text frame and return `false` when the socket is not open. `receive(timeoutMs)` returns `{ type, data }` or `null` on timeout. The default receive timeout is 30 seconds. `type` is `text`, `binary`, `ping`, `pong`, or `close`. Binary frames set `encoding` to `"base64"`. `close()` ends the socket. `error()` is empty after a successful handshake.
 
-`eventSource(url, options)` reads a Server-Sent Events stream. `next(timeoutMs)` returns `{ event, data, id }` or `null` on timeout. `event` defaults to `"message"`. `close()` ends the stream. `error()` is set when the connection fails.
+Incoming frames are queued on the network thread, up to 256 messages. The oldest frame is dropped when the queue is full. JavaScript has no `onmessage` callback. Call `receive` to take the next frame. While `receive` waits, the script lock stays held and no other JavaScript runs. Frames that arrive during the wait are returned by that call or by a later `receive`.
+
+`eventSource(url, options)` reads a Server-Sent Events stream over `http` or `https`. The call blocks until response headers arrive or `options.timeout` expires. The header default is 10 seconds. `next(timeoutMs)` returns `{ event, data, id }` or `null` on timeout. The default `next` timeout is 30 seconds. `event` defaults to `"message"`. When the stream ends or fails, `next` returns `{ closed: true, error }`. `close()` ends the stream. `error()` is set when the connection fails. As with WebSocket, events are queued and delivered only when the script calls `next`.
 
 ```js
 const ws = requests.webSocket("ws://127.0.0.1:" + app.port + "/api/v1/realtime/ws");
