@@ -2,7 +2,7 @@
  * @file http_client.h
  * @brief Script-facing HTTP, file, WebSocket, and SSE client.
  *
- * JavaScript sees `app.http()`. The implementation uses Drogon on a private
+ * JavaScript sees the global `http` object. The implementation uses Drogon on a private
  * event loop and does not expose that client to scripts.
  */
 
@@ -69,7 +69,7 @@ namespace mb {
     };
 
     /**
-     * @brief Synchronous client used by `app.http()`.
+     * @brief Synchronous client exposed to scripts as the global `http`.
      *
      * Calls block the script thread. The network runs on a separate loop, so a
      * request to this process does not deadlock the server. A script route must

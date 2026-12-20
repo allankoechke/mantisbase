@@ -40,7 +40,7 @@ Copy `mantisbase.d.ts` (repo root) next to your scripts for autocompletion and i
 cp mantisbase.d.ts ./scripts/
 ```
 
-It covers the whole JS surface: `app` (router, db, settings, auth, API keys, OAuth, mailer, files, logs, realtime, http), `require`, `middlewares`, `utils`, `console`, request/response objects, and the `onServerStart` / `onRecordCreated` / `onRecordUpdated` lifecycle hooks.
+It covers the whole JS surface: `app` (router, db, settings, auth, API keys, OAuth, mailer, files, logs, realtime), `http`, `require`, `middlewares`, `utils`, `console`, request/response objects, and the `onServerStart` / `onRecordCreated` / `onRecordUpdated` lifecycle hooks.
 
 ### Build and runtime switches
 
@@ -52,7 +52,7 @@ It covers the whole JS surface: `app` (router, db, settings, auth, API keys, OAu
 
 ### Thread safety
 
-All JavaScript execution uses a **single Duktape context** guarded by a mutex. JavaScript routes run on a worker thread, not the server event loop, so a script can call back into this server with `app.http()`. Keep handlers fast. A script route must not request another script route, because the script lock is held until the call returns.
+All JavaScript execution uses a **single Duktape context** guarded by a mutex. JavaScript routes run on a worker thread, not the server event loop, so a script can call back into this server with `http`. Keep handlers fast. A script route must not request another script route, because the script lock is held until the call returns.
 
 ## Application
 Mantis exposes a global object `app` that provides access to the following properties. Despite them being both `READ` and `WRITE`, note that some of these properties are evaluated only once when initializing, as such, update to the values will not have any impact.
@@ -78,7 +78,6 @@ Additionally, some methods are exposed on the `app` object:
 - `app.logs()`: Structured logging (`info`, `warn`, `error`, `critical`, `debug`, `trace`). `error` and `critical` both record a critical log. `info`, `warn`, and `critical` are queued into the log database. `debug` and `trace` stay on the console unless `databaseDebugLogs` is true.
 - `app.rt()`: Realtime change notifications (`notifyChange`, `addDbHooks`, `dropDbHooks`).
 - `app.loadScript(path)`: Load an additional script relative to `scriptsDir`.
-- `app.http()`: Outbound HTTP, file upload and download, WebSocket, and Server-Sent Events. See [HTTP client](#http-client).
 
 ### Settings
 
@@ -419,7 +418,7 @@ Mantis exposes an object `utils` which has the following utility functions.
 
 ### HTTP client
 
-`app.http()` is a blocking client with a `fetch`-shaped response. It does not expose the server's HTTP library. Calls run on a separate network thread, so a script can request this same server. A script route holds the script lock until the call returns, so it must not request another route that also runs JavaScript.
+The global `http` object is a blocking client with a `fetch`-shaped response. It is not tied to `app`. It does not expose the server's HTTP library. Calls run on a separate network thread, so a script can request this same server. A script route holds the script lock until the call returns, so it must not request another route that also runs JavaScript.
 
 `fetch(url, options)` and the `get`, `post`, `put`, `patch`, and `delete` helpers (`del` is the same as `delete`) return:
 
@@ -447,7 +446,6 @@ Mantis exposes an object `utils` which has the following utility functions.
 - `insecure`: `true` skips TLS certificate checks.
 
 ```js
-const http = app.http();
 const health = http.get("http://127.0.0.1:" + app.port + "/api/v1/health");
 const created = http.post("https://example.com/api/v1/entities/notes", {
     headers: { Authorization: "Bearer " + token },

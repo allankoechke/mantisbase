@@ -9,6 +9,7 @@
 #ifdef MB_SCRIPTING_ENABLED
 
 #include <dukglue/dukglue.h>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <mantisbase/core/types.h>
@@ -18,6 +19,7 @@ typedef struct duk_hthread duk_context;
 
 namespace mb {
     class MantisBase;
+    class MbHttp;
     class MbRequest;
     class MbResponse;
 
@@ -73,6 +75,7 @@ namespace mb {
 
         MantisBase &m_app;
         duk_context *m_ctx = nullptr;
+        std::unique_ptr<MbHttp> m_http;
         mutable std::mutex m_mutex;
         static MbScriptingEngine *s_active;
     };

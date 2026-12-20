@@ -84,8 +84,6 @@ interface MantisBaseApp {
     rt(): MbRealtime;
     /** Outbound SMTP mailer. */
     mailer(): MbMailer;
-    /** Outbound HTTP, files, WebSocket, and Server-Sent Events. */
-    http(): MbHttp;
     /** Load an additional script relative to `scriptsDir`. */
     loadScript(path: string): void;
 }
@@ -485,7 +483,7 @@ interface MbHttpOptions {
     insecure?: boolean;
 }
 
-/** Completed HTTP call returned by `app.http()`. */
+/** Completed HTTP call returned by `http`. */
 interface MbHttpResponse {
     /** `true` when `status` is 2xx and `error` is empty. */
     ok: boolean;
@@ -574,7 +572,7 @@ interface MbEventSource {
 }
 
 /**
- * Outbound client returned by `app.http()`.
+ * Outbound client available as the global `http`.
  * Calls block the script. A script route must not request another script route.
  */
 interface MbHttp {
@@ -624,6 +622,7 @@ interface MbConsole {
 declare function require(id: string): any;
 
 declare const app: MantisBaseApp;
+declare const http: MbHttp;
 declare const middlewares: MbMiddlewares;
 declare const utils: MbUtils;
 declare const console: MbConsole;

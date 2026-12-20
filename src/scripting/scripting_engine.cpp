@@ -7,6 +7,7 @@
 
 #include "../../include/mantisbase/mantisbase.h"
 #include "../../include/mantisbase/scripting/bindings.h"
+#include "../../include/mantisbase/scripting/http_client.h"
 #include "../../include/mantisbase/core/http.h"
 
 #include <filesystem>
@@ -28,6 +29,7 @@ namespace mb {
             duk_destroy_heap(m_ctx);
             m_ctx = nullptr;
         }
+        m_http.reset();
     }
 
     MbScriptingEngine *MbScriptingEngine::active() {
@@ -59,11 +61,12 @@ namespace mb {
         }
 
         s_active = this;
+        m_http = std::make_unique<MbHttp>();
         registerBindings();
     }
 
     void MbScriptingEngine::registerBindings() const {
-        registerHttpBindings(m_ctx);
+        registerHttpBindings(m_ctx, m_http.get());
         registerAppBindings(m_ctx, &m_app);
         registerRequestBindings(m_ctx);
         registerResponseBindings(m_ctx);

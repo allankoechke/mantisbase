@@ -320,7 +320,6 @@ app.router().get("/api/v1/test/scripting/require", function (req, res) {
 app.router().get("/api/v1/test/scripting/http", function (req, res) {
     var base = "http://127.0.0.1:" + app.port;
     try {
-        var http = app.http();
         var fetched = http.get(base + "/api/v1/health");
         // /api/v1/health accepts GET only. POST and upload still complete; 405 means the body was delivered.
         var posted = http.post(base + "/api/v1/health", {

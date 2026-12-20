@@ -4,7 +4,6 @@
 
 #include "../../../include/mantisbase/mantisbase.h"
 #include "../../../include/mantisbase/scripting/scripting_engine.h"
-#include "../../../include/mantisbase/scripting/http_client.h"
 
 #include <dukglue/dukglue.h>
 
@@ -32,7 +31,6 @@ namespace mb {
         dukglue_register_method(ctx, &MantisBase::duk_logs, "logs");
         dukglue_register_method(ctx, &MantisBase::duk_rt, "rt");
         dukglue_register_method(ctx, &MantisBase::duk_mailer, "mailer");
-        dukglue_register_method(ctx, &MantisBase::duk_http, "http");
         dukglue_register_method(ctx, &MantisBase::loadScriptJs, "loadScript");
     }
 }
