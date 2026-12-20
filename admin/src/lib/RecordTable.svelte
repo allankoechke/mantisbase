@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { apiGet, apiPost, apiRequest, ApiError } from './api'
+  import { apiDelete, apiGet, apiPatch, apiPost, apiRequest, ApiError } from './api'
   import RecordForm from './RecordForm.svelte'
   import { canFilterField, type EntitySchema, type ListPage, type SchemaField } from './types'
 
@@ -25,6 +25,9 @@
   let columnsOpen = $state(false)
   let hiddenColumns = $state<string[]>([])
   let createOpen = $state(false)
+  let editing = $state<Record<string, unknown> | null>(null)
+  let pendingDelete = $state<string[] | null>(null)
+  let selected = $state<string[]>([])
   const readOnly = $derived(schema?.type === 'view')
 
   const allColumns = $derived(schema?.fields?.filter((field) => !field.hidden) ?? [])
@@ -110,6 +113,9 @@
     columnsOpen = false
     hiddenColumns = readHiddenColumns(entity)
     createOpen = false
+    editing = null
+    pendingDelete = null
+    selected = []
     filterValue = ''
     void (async () => {
       try {
@@ -168,7 +174,27 @@
   })
 
   async function createRecord(payload: { json: Record<string, unknown>; files: Record<string, File[]> }) {
+    await savePayload(null, payload)
+    createOpen = false
+    cursorStack = []
+    await loadPage('')
+  }
+
+  async function openEdit(row: Record<string, unknown>) {
+    try {
+      editing = await apiGet<Record<string, unknown>>(
+        `/api/v1/entities/${encodeURIComponent(entity)}/${encodeURIComponent(String(row.id))}?decrypt_secrets=1`,
+      )
+    } catch (err) {
+      error = err instanceof ApiError ? err.message : 'Could not load record.'
+    }
+  }
+
+  async function savePayload(id: string | null, payload: { json: Record<string, unknown>; files: Record<string, File[]> }) {
     const hasFiles = Object.keys(payload.files).length > 0
+    const path = id
+      ? `/api/v1/entities/${encodeURIComponent(entity)}/${encodeURIComponent(id)}`
+      : `/api/v1/entities/${encodeURIComponent(entity)}`
     if (hasFiles) {
       const form = new FormData()
       for (const [key, value] of Object.entries(payload.json)) {
@@ -178,13 +204,38 @@
       for (const [key, list] of Object.entries(payload.files)) {
         for (const file of list) form.append(key, file)
       }
-      await apiRequest(`/api/v1/entities/${encodeURIComponent(entity)}`, { method: 'POST', body: form })
+      await apiRequest(path, { method: id ? 'PATCH' : 'POST', body: form })
+    } else if (id) {
+      await apiPatch(path, payload.json)
     } else {
-      await apiPost(`/api/v1/entities/${encodeURIComponent(entity)}`, payload.json)
+      await apiPost(path, payload.json)
     }
-    createOpen = false
-    cursorStack = []
-    await loadPage('')
+  }
+
+  async function updateRecord(payload: { json: Record<string, unknown>; files: Record<string, File[]> }) {
+    if (!editing) return
+    await savePayload(String(editing.id), payload)
+    editing = null
+    await loadPage(after)
+  }
+
+  async function confirmDelete() {
+    if (!pendingDelete?.length) return
+    try {
+      for (const id of pendingDelete) {
+        await apiDelete(`/api/v1/entities/${encodeURIComponent(entity)}/${encodeURIComponent(id)}`)
+      }
+      pendingDelete = null
+      selected = []
+      cursorStack = []
+      await loadPage('')
+    } catch (err) {
+      error = err instanceof ApiError ? err.message : 'Could not delete records.'
+    }
+  }
+
+  function toggleSelected(id: string) {
+    selected = selected.includes(id) ? selected.filter((item) => item !== id) : [...selected, id]
   }
 
   function cellValue(row: Record<string, unknown>, name: string): string {
@@ -205,6 +256,9 @@
     </button>
     {#if !readOnly}
       <button class="primary" type="button" onclick={() => (createOpen = true)}>New Record</button>
+      <button class="danger" type="button" disabled={selected.length === 0} onclick={() => (pendingDelete = selected)}>
+        Delete selected
+      </button>
     {/if}
     {#if appliedFilter}
       <span class="muted">
@@ -275,22 +329,43 @@
       <table>
         <thead>
           <tr>
+            {#if !readOnly}
+              <th></th>
+            {/if}
             {#each columns as column (column.id)}
               <th>{column.name}</th>
             {/each}
+            {#if !readOnly}
+              <th>Actions</th>
+            {/if}
           </tr>
         </thead>
         <tbody>
           {#if !page || page.items.length === 0}
             <tr>
-              <td colspan={Math.max(columns.length, 1)}>No records.</td>
+              <td colspan={Math.max(columns.length + (readOnly ? 0 : 2), 1)}>No records.</td>
             </tr>
           {:else}
             {#each page.items as row (String(row.id))}
               <tr>
+                {#if !readOnly}
+                  <td>
+                    <input
+                      type="checkbox"
+                      checked={selected.includes(String(row.id))}
+                      onchange={() => toggleSelected(String(row.id))}
+                    />
+                  </td>
+                {/if}
                 {#each columns as column (column.id)}
                   <td>{cellValue(row, column.name)}</td>
                 {/each}
+                {#if !readOnly}
+                  <td class="row-actions">
+                    <button class="ghost" type="button" onclick={() => openEdit(row)}>Edit</button>
+                    <button class="danger" type="button" onclick={() => (pendingDelete = [String(row.id)])}>Delete</button>
+                  </td>
+                {/if}
               </tr>
             {/each}
           {/if}
@@ -304,6 +379,34 @@
         {#if page?.has_more}· more available{/if}
       </span>
       <button class="ghost" type="button" onclick={nextPage} disabled={!page?.has_more}>Next</button>
+    </div>
+  {/if}
+
+  {#if editing && schema}
+    <div class="dialog-backdrop">
+      <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="edit-record-title">
+        <h2 id="edit-record-title">Edit {entity} record</h2>
+        <RecordForm
+          {schema}
+          record={editing}
+          submitLabel="Save changes"
+          onSubmit={updateRecord}
+          onCancel={() => (editing = null)}
+        />
+      </div>
+    </div>
+  {/if}
+
+  {#if pendingDelete}
+    <div class="dialog-backdrop">
+      <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="delete-record-title">
+        <h2 id="delete-record-title">Delete {pendingDelete.length} record{pendingDelete.length === 1 ? '' : 's'}?</h2>
+        <p class="muted">This cannot be undone.</p>
+        <div class="dialog-actions">
+          <button class="ghost" type="button" onclick={() => (pendingDelete = null)}>Cancel</button>
+          <button class="danger" type="button" onclick={confirmDelete}>Delete</button>
+        </div>
+      </div>
     </div>
   {/if}
 
@@ -339,5 +442,10 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
+  }
+
+  .row-actions {
+    display: flex;
+    gap: 0.35rem;
   }
 </style>
