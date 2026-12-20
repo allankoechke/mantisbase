@@ -15,10 +15,46 @@
   let filterValue = $state('')
   let filterBool = $state('true')
   let appliedFilter = $state<Record<string, unknown> | null>(null)
+  let columnsOpen = $state(false)
+  let hiddenColumns = $state<string[]>([])
 
-  const columns = $derived(schema?.fields?.filter((field) => !field.hidden) ?? [])
+  const allColumns = $derived(schema?.fields?.filter((field) => !field.hidden) ?? [])
+  const columns = $derived(allColumns.filter((field) => !hiddenColumns.includes(field.name)))
   const filterable = $derived(schema?.fields?.filter(canFilterField) ?? [])
   const selectedFilterField = $derived(filterable.find((field) => field.name === filterField) ?? null)
+
+  function columnStorageKey(name: string): string {
+    return `mb-admin-columns:${name}`
+  }
+
+  function readHiddenColumns(name: string): string[] {
+    try {
+      const raw = sessionStorage.getItem(columnStorageKey(name))
+      if (!raw) return []
+      const parsed = JSON.parse(raw) as unknown
+      return Array.isArray(parsed) ? parsed.filter((item) => typeof item === 'string') : []
+    } catch {
+      return []
+    }
+  }
+
+  function writeHiddenColumns(name: string, next: string[]) {
+    hiddenColumns = next
+    try {
+      sessionStorage.setItem(columnStorageKey(name), JSON.stringify(next))
+    } catch {
+      // Column choices still apply for this visit if storage is unavailable.
+    }
+  }
+
+  function toggleColumn(name: string) {
+    const next = hiddenColumns.includes(name)
+      ? hiddenColumns.filter((item) => item !== name)
+      : [...hiddenColumns, name]
+    const visibleCount = allColumns.filter((field) => !next.includes(field.name)).length
+    if (visibleCount === 0) return
+    writeHiddenColumns(entity, next)
+  }
 
   function parseFilterValue(field: SchemaField, raw: string): unknown {
     if (field.type === 'bool') return filterBool === 'true'
@@ -62,6 +98,8 @@
     after = ''
     appliedFilter = null
     filtersOpen = false
+    columnsOpen = false
+    hiddenColumns = readHiddenColumns(entity)
     filterValue = ''
     void (async () => {
       try {
@@ -125,6 +163,9 @@
     <button class="ghost" type="button" onclick={() => (filtersOpen = !filtersOpen)}>
       Filters{appliedFilter ? ' · on' : ''}
     </button>
+    <button class="ghost" type="button" onclick={() => (columnsOpen = !columnsOpen)}>
+      Columns
+    </button>
     {#if appliedFilter}
       <span class="muted">
         {Object.entries(appliedFilter)
@@ -134,6 +175,21 @@
       <button class="ghost" type="button" onclick={clearFilter}>Clear</button>
     {/if}
   </div>
+
+  {#if columnsOpen}
+    <div class="card filter-drawer">
+      {#each allColumns as column (column.id)}
+        <label class="column-toggle">
+          <input
+            type="checkbox"
+            checked={!hiddenColumns.includes(column.name)}
+            onchange={() => toggleColumn(column.name)}
+          />
+          {column.name}
+        </label>
+      {/each}
+    </div>
+  {/if}
 
   {#if filtersOpen}
     <form class="card filter-drawer" onsubmit={applyFilter}>
@@ -223,5 +279,11 @@
     display: grid;
     gap: 0.7rem;
     max-width: 420px;
+  }
+
+  .column-toggle {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
   }
 </style>
