@@ -29,7 +29,7 @@ namespace mb {
                     return;
                 if (known) {
                     auto entity = app.entity(entity_name);
-                    entity.omitHiddenFields(event[key]);
+                    entity.redactSensitiveFields(event[key]);
                 } else {
                     event[key].erase("password");
                 }

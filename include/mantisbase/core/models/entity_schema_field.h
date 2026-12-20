@@ -148,11 +148,11 @@ namespace mb {
         /**
          * @brief Check if the field is omitted from API and realtime responses.
          *
-         * A field named `password` is always hidden.
+         * A field named `password` or typed `password` is always hidden.
          */
         [[nodiscard]] bool hidden() const;
 
-        /** Set the hidden flag (fluent). `password` stays hidden. */
+        /** Set the hidden flag (fluent). Password fields stay hidden. */
         MbEntitySchemaField &setHidden(bool hidden);
 
         /**

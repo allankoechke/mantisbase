@@ -223,7 +223,8 @@ namespace mb {
         /**
          * @brief Read a single record by ID.
          * @param id Record identifier
-         * @param opts `keep_passwords` (bool) includes `password`. Other hidden fields stay omitted.
+         * @param opts `keep_passwords` (bool) includes password-typed fields.
+         *        `decrypt_secrets` (bool) returns decrypted `secret` values instead of the mask.
          * @return Optional record JSON if found, nullopt otherwise
          */
         [[nodiscard]] std::optional<Record> read(const std::string &id, const json &opts = json::object()) const;
@@ -281,9 +282,26 @@ namespace mb {
         /**
          * @brief Whether a field is left out of API and realtime payloads.
          *
-         * True when `hidden` is true, and always true for a field named `password`.
+         * True when `hidden` is true, and always true for password-typed fields
+         * and the legacy field named `password`.
          */
         [[nodiscard]] static bool fieldIsHidden(const nlohmann::json &field);
+
+        /**
+         * @brief Whether a field is left out of realtime change-log payloads.
+         *
+         * Hidden fields, password fields, and `secret` fields are omitted so
+         * `mb_change_log` never stores hashes, masks, or plaintext secrets.
+         */
+        [[nodiscard]] static bool fieldIsOmittedFromRealtime(const nlohmann::json &field);
+
+        /**
+         * @brief Name of the auth password field.
+         *
+         * Prefers a field typed `password`, then the legacy field named `password`.
+         * Empty when the entity has no password field.
+         */
+        [[nodiscard]] std::string authPasswordFieldName() const;
 
         /**
          * @brief Whether a caller who passes the add or update rule may write the field.
@@ -295,9 +313,16 @@ namespace mb {
         /**
          * @brief Remove hidden fields from a record before it is returned or broadcast.
          * @param record Row JSON. Unchanged when it is not an object.
-         * @param keep_password When true, leave `password` in place. Other hidden fields are still removed.
+         * @param keep_password When true, leave password-typed fields in place. Other hidden fields are still removed.
          */
         void omitHiddenFields(nlohmann::json &record, bool keep_password = false) const;
+
+        /**
+         * @brief Omit hidden fields and mask `secret` values for API and realtime payloads.
+         * @param decrypt_secrets When true, decrypt stored secrets instead of masking them.
+         */
+        void redactSensitiveFields(nlohmann::json &record, bool keep_password = false,
+                                   bool decrypt_secrets = false) const;
 
         /**
          * @brief Query records by searching across multiple columns.

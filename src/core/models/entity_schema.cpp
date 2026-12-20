@@ -136,12 +136,17 @@ namespace mb {
             // For each defined field, create the field schema and push to the fields array ...
             for (const auto &field: entity_schema["fields"]) {
                 // logEntry::trace("Field\n\t- {}", field.dump());
-                auto field_name = field["name"].get<std::string>();
+                auto field_json = field;
+                auto field_name = field_json["name"].get<std::string>();
+                if (_type == "auth" && field_name == "password" && field_json.value("type", "") == "string") {
+                    field_json["type"] = "password";
+                    field_json["hidden"] = true;
+                }
                 if (!eSchema.hasField(field_name)) {
-                    // logEntry::trace("Adding entity field: {}", field.dump());
-                    eSchema.addField(MbEntitySchemaField(field));
+                    // logEntry::trace("Adding entity field: {}", field_json.dump());
+                    eSchema.addField(MbEntitySchemaField(field_json));
                 } else {
-                    eSchema.field(field_name).updateWith(field);
+                    eSchema.field(field_name).updateWith(field_json);
                 }
             }
         }
@@ -658,7 +663,8 @@ namespace mb {
 
         if (v.is_null()) return "NULL";
 
-        if (type == "string" || type == "file" || type == "files") {
+        if (type == "string" || type == "file" || type == "files" ||
+            type == "password" || type == "secret") {
             if (!v.is_string())
                 throw std::invalid_argument("Expected a string default value for type `" + type + "`.");
             std::string raw = v.get<std::string>();

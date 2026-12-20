@@ -18,6 +18,7 @@ protected:
 
     void TearDown() override {
         TestHelpers::cleanupTestEntity(*client, "test_users", adminToken);
+        TestHelpers::cleanupTestEntity(*client, "typed_users", adminToken);
         MbServerFixture::TearDown();
     }
 
@@ -64,6 +65,49 @@ protected:
     std::unique_ptr<TestHttp::Client> client;
     std::string adminToken;
 };
+
+TEST_F(IntegrationAuthTest, LoginWithTypedPasswordField) {
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+    nlohmann::json schema = {
+        {"name", "typed_users"},
+        {"type", "auth"},
+        {"fields", nlohmann::json::array({
+            {{"name", "name"}, {"type", "string"}, {"required", true}},
+            {{"name", "email"}, {"type", "string"}, {"required", true}, {"unique", true}},
+            {{"name", "password"}, {"type", "password"}, {"required", true}}
+        })},
+        {"rules", {
+            {"list", {{"mode", "auth"}}},
+            {"get", {{"mode", "auth"}}},
+            {"add", {{"mode", "public"}}},
+            {"update", {{"mode", "auth"}}},
+            {"delete", {{"mode", ""}}}
+        }}
+    };
+    auto schema_res = client->Post("/api/v1/schemas", headers, schema.dump(), "application/json");
+    ASSERT_TRUE(schema_res != nullptr);
+    ASSERT_EQ(schema_res->status, 201) << schema_res->body;
+
+    nlohmann::json user = {
+        {"name", "Typed User"},
+        {"email", "typeduser@example.com"},
+        {"password", TestConfig::getTestPassword()}
+    };
+    auto created = client->Post("/api/v1/entities/typed_users", headers, user.dump(), "application/json");
+    ASSERT_TRUE(created != nullptr);
+    ASSERT_EQ(created->status, 201) << created->body;
+    EXPECT_FALSE(nlohmann::json::parse(created->body)["data"].contains("password"));
+
+    nlohmann::json login = {
+        {"identity", "typeduser@example.com"},
+        {"password", TestConfig::getTestPassword()}
+    };
+    auto res = client->Post("/api/v1/auth/typed_users/login", login.dump(), "application/json");
+    ASSERT_TRUE(res != nullptr);
+    EXPECT_EQ(res->status, 200) << res->body;
+    auto response = nlohmann::json::parse(res->body);
+    EXPECT_FALSE(response["data"]["user"].contains("password"));
+}
 
 TEST_F(IntegrationAuthTest, LoginWithValidCredentials) {
     nlohmann::json login = {

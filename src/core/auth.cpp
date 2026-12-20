@@ -754,7 +754,7 @@ namespace mb {
             return {{"sent", true}};
 
         const auto entity = mApp.entity(entity_name);
-        if (!entity.field("password").has_value())
+        if (entity.authPasswordFieldName().empty())
             return {{"sent", true}};
 
         deliverPasswordReset(entity_name, account->id, account->email, base);
@@ -789,7 +789,8 @@ namespace mb {
             throw MbException(400, "Invalid or expired password reset link.");
 
         const auto entity = mApp.entity(entity_name);
-        if (!entity.field("password").has_value())
+        const auto password_field = entity.authPasswordFieldName();
+        if (password_field.empty())
             throw MbException(400, "This account cannot reset a password.");
 
         const auto user = entity.read(user_id);
@@ -800,7 +801,7 @@ namespace mb {
         if (current != normalizeEmail(email))
             throw MbException(400, "Invalid or expired password reset link.");
 
-        [[maybe_unused]] auto _ = entity.update(user_id, {{"password", new_password}});
+        [[maybe_unused]] auto _ = entity.update(user_id, {{password_field, new_password}});
         *sql << "DELETE FROM mb_password_resets WHERE entity_name = :entity AND user_id = :uid",
                 soci::use(entity_name), soci::use(user_id);
         *sql << "DELETE FROM mb_sessions WHERE entity_name = :entity AND user_id = :uid",

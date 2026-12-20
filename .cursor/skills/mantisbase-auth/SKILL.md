@@ -16,7 +16,7 @@ description: >-
   "fields": [
     {"name": "name", "type": "string", "required": true},
     {"name": "email", "type": "string", "required": true, "unique": true},
-    {"name": "password", "type": "string", "required": true}
+    {"name": "password", "type": "password", "required": true}
   ],
   "rules": {
     "add": {"mode": "public", "expr": ""},

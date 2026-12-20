@@ -6,6 +6,7 @@
 #include "../../../include/mantisbase/utils/utils.h"
 #include "../../../include/mantisbase/utils/uuidv7.h"
 #include "mantisbase/utils/soci_wrappers.h"
+#include "mantisbase/utils/field_crypto.h"
 #include "mantisbase/core/realtime.h"
 
 #include <sstream>
@@ -148,6 +149,29 @@ namespace mb {
                 }
             }
         }
+
+        json stripSensitiveKeepMasks(const MbEntity &entity, const json &data) {
+            json out = data;
+            if (!out.is_object())
+                return out;
+            std::vector<std::string> drop;
+            for (const auto &[key, val]: data.items()) {
+                const auto field = entity.findField(key);
+                if (!field.has_value())
+                    continue;
+                if (!isPasswordField(*field) && !isSecretField(*field))
+                    continue;
+                if (val.is_string() && isSensitiveKeepMask(val.get<std::string>()))
+                    drop.push_back(key);
+            }
+            for (const auto &key: drop)
+                out.erase(key);
+            return out;
+        }
+
+        bool optsFlag(const json &opts, const char *key) {
+            return opts.contains(key) && opts[key].is_boolean() && opts[key].get<bool>();
+        }
     }
 
     Record MbEntity::create(const json &record, const json &opts) const {
@@ -188,7 +212,7 @@ namespace mb {
                 const std::time_t current_t = time(nullptr);
                 std::tm created_tm = toUtcTime(current_t);
 
-                auto vals = json2SociValue(new_record, fields());
+                auto vals = json2SociValue(new_record, fields(), mbApp().isDevMode());
                 vals.set("id", id, soci::i_ok);
                 vals.set("created", created_tm, soci::i_ok);
                 vals.set("updated", created_tm, soci::i_ok);
@@ -200,7 +224,7 @@ namespace mb {
                 mbApp().rt().notifyChange();
 
                 auto added_row = sociRow2Json(mbApp().dbType(), r, fields());
-                omitHiddenFields(added_row);
+                redactSensitiveFields(added_row);
 #ifdef MB_SCRIPTING_ENABLED
                 mbApp().notifyScriptRecordCreated(name(), added_row.value("id", std::string{}));
 #endif
@@ -261,7 +285,7 @@ namespace mb {
             auto row_json = sociRow2Json(mbApp().dbType(), row, fields());
             // Drop hidden columns after the row is built so a fields projection
             // cannot add them back into the response.
-            omitHiddenFields(row_json);
+            redactSensitiveFields(row_json, false, optsFlag(opts, "decrypt_secrets"));
             page.items.push_back(std::move(row_json));
         }
 
@@ -290,15 +314,31 @@ namespace mb {
         // Parse returned record to JSON
         auto record = sociRow2Json(mbApp().dbType(), r, fields());
 
-        const bool keep_password = opts.contains("keep_passwords") &&
-                                   opts["keep_passwords"].is_boolean() &&
-                                   opts["keep_passwords"].get<bool>();
-        omitHiddenFields(record, keep_password);
+        const bool keep_password = optsFlag(opts, "keep_passwords");
+        redactSensitiveFields(record, keep_password, optsFlag(opts, "decrypt_secrets"));
         return record;
     }
 
     Record MbEntity::update(const std::string &id, const json &data, const json &opts) const {
-        rejectNonWritableFields(*this, data);
+        (void)opts;
+        const json write_data = stripSensitiveKeepMasks(*this, data);
+        rejectNonWritableFields(*this, write_data);
+
+        bool has_writable_field = false;
+        for (const auto &[key, _]: write_data.items()) {
+            if (key == "id" || key == "created" || key == "updated")
+                continue;
+            if (findField(key).has_value()) {
+                has_writable_field = true;
+                break;
+            }
+        }
+        if (!has_writable_field) {
+            auto current = read(id);
+            if (!current.has_value())
+                throw MbException(404, "Resource not found!");
+            return *current;
+        }
 
         // MbDatabase session & transaction instance
         auto sql = mbApp().db().session();
@@ -321,7 +361,7 @@ namespace mb {
             updateFields.reserve(data.size());
 
             // Create the field cols and value cols as concatenated strings
-            for (const auto &[key, val]: data.items()) {
+            for (const auto &[key, val]: write_data.items()) {
                 // For system fields, let's ignore them for now.
                 if (key == "id" || key == "created" || key == "updated") continue;
 
@@ -421,7 +461,7 @@ namespace mb {
                                                 sqlIdentifier(name()), columns);
 
             // Bind soci::values to entity values, throws an error if it fails
-            auto vals = json2SociValue(data, fields());
+            auto vals = json2SociValue(write_data, fields(), mbApp().isDevMode());
             vals.set("old_id", id);
             vals.set("updated", created_tm);
 
@@ -437,7 +477,7 @@ namespace mb {
             mbApp().files().removeFiles(name(), files_to_delete);
 
             Record new_record = sociRow2Json(mbApp().dbType(), r, fields());
-            omitHiddenFields(new_record);
+            redactSensitiveFields(new_record);
 #ifdef MB_SCRIPTING_ENABLED
             mbApp().notifyScriptRecordUpdated(name(), new_record.value("id", std::string{}));
 #endif

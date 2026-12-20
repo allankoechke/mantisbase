@@ -10,9 +10,11 @@
 #define MANTISAPP_SOCI_WRAPPERS_H
 
 #include "utils.h"
+#include "field_crypto.h"
 #include "../mantisbase.h"
 #include "mantisbase/core/models/entity_schema_field.h"
 #include "mantisbase/core/models/int_precision.h"
+#include "mantisbase/core/exceptions.h"
 #include "soci/values.h"
 
 namespace mb {
@@ -20,9 +22,11 @@ namespace mb {
      * @brief Bind a JSON entity payload to SOCI values using field metadata.
      * @param entity Record JSON keyed by field name.
      * @param fields Schema field array (`name`, `type`, constraints, …).
+     * @param allow_dev_key When true, secret encryption may use the local-dev key fallback.
      * @throws std::invalid_argument if `fields` is not an array.
      */
-    MANTISBASE_API inline soci::values json2SociValue(const json &entity, const json &fields) {
+    MANTISBASE_API inline soci::values json2SociValue(const json &entity, const json &fields,
+                                                      const bool allow_dev_key = false) {
         if (!fields.is_array()) throw std::invalid_argument("Fields must be an array");
 
         soci::values vals;
@@ -36,15 +40,28 @@ namespace mb {
             // Skip fields that are not in the JSON object
             if (!entity.contains(field_name)) continue;
 
-            // For password types, hash before binding (null password = OAuth-only user)
-            if (field_name == "password") {
-                if (entity[field_name].is_null() || (entity[field_name].is_string() && entity[field_name].get<std::string>().empty())) {
+            const auto field_type = field.at("type").get<std::string>();
+            const bool password_field = isPasswordField(field);
+            const bool secret_field = isSecretField(field);
+
+            // Hash password fields and encrypt secret fields before binding.
+            // Null or empty clears the stored value (OAuth-only users, optional secrets).
+            if (password_field || secret_field) {
+                if (entity[field_name].is_null() ||
+                    (entity[field_name].is_string() && entity[field_name].get<std::string>().empty())) {
                     std::optional<int> val;
                     vals.set(field_name, val, soci::i_null);
                     continue;
                 }
-                auto hashed_password = hashPassword(entity.at(field_name).get<std::string>());
-                vals.set(field_name, hashed_password);
+                if (!entity[field_name].is_string()) {
+                    throw MbException(400, std::format("Field `{}` must be a string.", field_name));
+                }
+                const auto raw = entity.at(field_name).get<std::string>();
+                if (password_field) {
+                    vals.set(field_name, hashPasswordField(raw));
+                } else {
+                    vals.set(field_name, encryptSecretField(raw, allow_dev_key));
+                }
                 continue;
             }
 
@@ -56,7 +73,6 @@ namespace mb {
             }
 
             // For non-null values, set the value accordingly
-            const auto field_type = field.at("type").get<std::string>();
             if (field_type == "string" || field_type == "file") {
                 vals.set(field_name, entity.value(field_name, ""));
             } else if (field_type == "double") {
@@ -197,6 +213,8 @@ namespace mb {
                 res_json[colName] = row.get<std::string>(i);
             } else if (colType == "files") {
                 res_json[colName] = row.get<json>(i);
+            } else if (colType == "password" || colType == "secret") {
+                res_json[colName] = row.get<std::string>(i, "");
             }
         }
 

@@ -26,7 +26,7 @@ namespace mb {
           m_constraints(defaultConstraints()) {
         if (!isValidFieldName(m_name))
             throw MbException(400, "Invalid field name: expected 1-64 alphanumeric or underscore characters.");
-        if (m_name == "password") {
+        if (m_name == "password" || m_type == "password") {
             m_hidden = true;
             m_constraints["validator"] = "@password";
             m_constraints["min_value"] = 8;
@@ -184,7 +184,7 @@ namespace mb {
             throw MbException(400, "Invalid field name: expected 1-64 alphanumeric or underscore characters.");
 
         m_name = trimmed;
-        if (m_name == "password")
+        if (m_name == "password" || m_type == "password")
             m_hidden = true;
         return *this;
     }
@@ -201,6 +201,13 @@ namespace mb {
             throw MbException(400, "Unsupported field type `" + type + "`");
 
         m_type = type;
+        if (m_type == "password") {
+            m_hidden = true;
+            if (!m_constraints.contains("validator") || m_constraints["validator"].is_null())
+                m_constraints["validator"] = "@password";
+            if (!m_constraints.contains("min_value") || m_constraints["min_value"].is_null())
+                m_constraints["min_value"] = 8;
+        }
         return *this;
     }
 
@@ -255,11 +262,11 @@ namespace mb {
     }
 
     bool MbEntitySchemaField::hidden() const {
-        return m_hidden || m_name == "password";
+        return m_hidden || m_name == "password" || m_type == "password";
     }
 
     MbEntitySchemaField &MbEntitySchemaField::setHidden(const bool hidden) {
-        m_hidden = hidden || m_name == "password";
+        m_hidden = hidden || m_name == "password" || m_type == "password";
         return *this;
     }
 
@@ -428,7 +435,8 @@ namespace mb {
             return intPrecisionToSociType(precision);
         if (type == "bool")
             return soci::db_uint16;
-        if (type == "json" || type == "string" || type == "file" || type == "files")
+        if (type == "json" || type == "string" || type == "file" || type == "files" ||
+            type == "password" || type == "secret")
             return soci::db_string;
 
         throw MbException(400, "Unsupported field type `" + type + "`");

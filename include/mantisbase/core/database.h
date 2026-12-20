@@ -150,6 +150,12 @@ namespace mb {
          */
         void migrateAuthEmailVerified(soci::session &sql) const;
 
+        /**
+         * Rewrite stored auth schemas so a `password` field typed `string` becomes
+         * type `password`. Existing bcrypt hashes are left unchanged.
+         */
+        void migrateAuthPasswordType(soci::session &sql) const;
+
 #ifdef MB_SCRIPTING_ENABLED
         duk_ret_t runScriptQuery(duk_context *ctx, const std::shared_ptr<soci::session> &sql, int sql_arg) const;
 #endif

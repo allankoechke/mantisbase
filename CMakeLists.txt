@@ -86,6 +86,7 @@ set( MB_SOURCES
         src/utils/string_utils.cpp
         src/utils/path_utils.cpp
         src/utils/date_utils.cpp
+        src/utils/field_crypto.cpp
 
         include/mantisbase/core/private-impl/soci_custom_types.hpp
         include/mantisbase/config.hpp.in

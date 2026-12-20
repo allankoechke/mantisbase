@@ -285,7 +285,7 @@ std::string mb::MbRealtimeDB::buildTriggerObject(const MbEntity &entity, const s
     bool first = true;
     for (const auto &field: entity.fields()) {
         auto field_name = field["name"].get<std::string>();
-        if (MbEntity::fieldIsHidden(field))
+        if (MbEntity::fieldIsOmittedFromRealtime(field))
             continue;
 
         auto name = sqlIdentifier(field_name);

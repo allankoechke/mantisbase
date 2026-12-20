@@ -3,6 +3,7 @@
 #include "../../../include/mantisbase/core/models/entity_schema_field.h"
 #include "../../../include/mantisbase/utils/uuidv7.h"
 #include "mantisbase/utils/soci_wrappers.h"
+#include "mantisbase/utils/field_crypto.h"
 
 namespace mb {
     MbEntity::MbEntity(const MantisBase &app, const nlohmann::json &schema)
@@ -57,6 +58,16 @@ namespace mb {
         } else {
             if (!s.contains("fields"))
                 s["fields"] = json::array();
+            // Existing auth schemas stored the login field as type string.
+            if (s.at("type").get<std::string>() == "auth" && s["fields"].is_array()) {
+                for (auto &field: s["fields"]) {
+                    if (field.is_object() && field.value("name", "") == "password" &&
+                        field.value("type", "") == "string") {
+                        field["type"] = "password";
+                        field["hidden"] = true;
+                    }
+                }
+            }
         }
 
         m_schema = std::make_shared<const json>(std::move(s));
@@ -190,12 +201,31 @@ namespace mb {
     }
 
     bool MbEntity::fieldIsHidden(const nlohmann::json &field) {
-        std::string name;
-        if (field.contains("name") && field["name"].is_string())
-            name = field["name"].get<std::string>();
-        if (name == "password")
+        if (isPasswordField(field))
             return true;
         return field.contains("hidden") && field["hidden"].is_boolean() && field["hidden"].get<bool>();
+    }
+
+    bool MbEntity::fieldIsOmittedFromRealtime(const nlohmann::json &field) {
+        return fieldIsHidden(field) || isSecretField(field);
+    }
+
+    std::string MbEntity::authPasswordFieldName() const {
+        std::string typed;
+        for (const auto &field: fields()) {
+            if (field.value("type", "") != "password")
+                continue;
+            const auto name = field.value("name", "");
+            if (name == "password")
+                return name;
+            if (typed.empty())
+                typed = name;
+        }
+        if (!typed.empty())
+            return typed;
+        if (field("password").has_value())
+            return "password";
+        return {};
     }
 
     bool MbEntity::fieldIsWritable(const nlohmann::json &field) {
@@ -215,7 +245,7 @@ namespace mb {
             if (!field.contains("name") || !field["name"].is_string())
                 continue;
             const auto name = field["name"].get<std::string>();
-            if (keep_password && name == "password")
+            if (keep_password && isPasswordField(field))
                 continue;
             drop.push_back(name);
         }
@@ -223,5 +253,32 @@ namespace mb {
             record.erase(name);
         if (!keep_password)
             record.erase("password");
+    }
+
+    void MbEntity::redactSensitiveFields(nlohmann::json &record, const bool keep_password,
+                                         const bool decrypt_secrets) const {
+        omitHiddenFields(record, keep_password);
+        if (!record.is_object())
+            return;
+
+        for (const auto &field: fields()) {
+            if (!isSecretField(field))
+                continue;
+            if (!field.contains("name") || !field["name"].is_string())
+                continue;
+            const auto name = field["name"].get<std::string>();
+            if (!record.contains(name) || record[name].is_null())
+                continue;
+            if (!record[name].is_string())
+                continue;
+            const auto stored = record[name].get<std::string>();
+            if (stored.empty())
+                continue;
+            if (decrypt_secrets) {
+                record[name] = decryptSecretField(stored, mbApp().isDevMode());
+            } else {
+                record[name] = kSensitiveKeepMask;
+            }
+        }
     }
 } // mantis

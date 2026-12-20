@@ -80,7 +80,7 @@ TEST_F(DatabaseTest, CheckSystemSchemaMigrated) {
     EXPECT_EQ(admin_schema.field("email").type(), "string");
 
     EXPECT_TRUE(admin_schema.hasField("password"));
-    EXPECT_EQ(admin_schema.field("password").type(), "string");
+    EXPECT_EQ(admin_schema.field("password").type(), "password");
     auto c = admin_schema.field("password").constraints();
     EXPECT_EQ(c["validator"].get<std::string>(), "@password");
 }

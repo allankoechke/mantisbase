@@ -67,7 +67,7 @@ MantisBase automatically exposes CRUD endpoints for each entity (table or view):
 | PATCH  | `/api/v1/entities/<entity>/:id`       | Update partial fields |
 | DELETE | `/api/v1/entities/<entity>/:id`       | Delete a record       |
 
-List, get, create, and update responses omit `password` and any field marked `"hidden": true`. Realtime change payloads omit those fields too. `password` stays hidden even when the flag is left off. Hidden fields are omitted for every caller, including admins. A `fields` projection cannot add them back.
+List, get, create, and update responses omit password fields and any field marked `"hidden": true`. `secret` fields are returned as `********`. Realtime change payloads omit password, secret, and hidden fields. Hidden fields are omitted for every caller, including admins. A `fields` projection cannot add them back. Admins can pass `decrypt_secrets=1` on GET to read decrypted secret values.
 
 ### Example Requests
 
@@ -365,12 +365,23 @@ Invalid field names are rejected with a **400** error when creating or updating 
 
 A hidden field stays writable for a caller who passes the `add` or `update` rule. Set `"writable": false` when the value must not be sent by clients.
 
-A field named `password` is always hidden. Setting `"hidden": false` on it has no effect.
+A field named `password`, or any field typed `password`, is always hidden. Setting `"hidden": false` on it has no effect.
 
 ```json
 {"name": "api_token", "type": "string", "hidden": true}
 {"name": "legacy_code", "type": "string", "writable": false}
+{"name": "pin", "type": "password"}
+{"name": "smtp_key", "type": "secret"}
 ```
+
+### Password and secret fields
+
+| Type | Storage | Default API read | Notes |
+|------|---------|------------------|-------|
+| `password` | bcrypt hash | omitted | `@password` is applied from the type. Updates that send `********` leave the hash unchanged. Login and password reset use the password-typed field. |
+| `secret` | AES-256-GCM (`MB_FIELD_ENCRYPTION_KEY`) | `********` | Plaintext is capped at 4096 characters. Missing key fails writes except the `--dev` fallback. Do not reuse `MB_JWT_SECRET`. |
+
+Existing auth schemas that stored `password` as `string` are rewritten to type `password` on startup. Stored bcrypt hashes are not re-hashed. To turn a plaintext `string` into `secret`, change the type and write the value again, or run a controlled migration that encrypts existing rows. Until that write, server-side decrypt treats unprefixed values as legacy plaintext.
 
 ### View Query Validation
 

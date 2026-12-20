@@ -348,6 +348,9 @@ namespace mb {
             // Existing auth entities predate email_verified. Add the column in place.
             migrateAuthEmailVerified(*sql);
 
+            // Existing auth schemas stored the login field as type string.
+            migrateAuthPasswordType(*sql);
+
             // Commit changes
             tr.commit();
 
@@ -486,6 +489,48 @@ namespace mb {
             schema["fields"].push_back(field_json);
             sql << "UPDATE mb_tables SET schema = :schema WHERE id = :id",
                     soci::use(schema), soci::use(item.id);
+        }
+    }
+
+    void MbDatabase::migrateAuthPasswordType(soci::session &sql) const {
+        struct Pending {
+            std::string id;
+            json schema;
+        };
+        std::vector<Pending> pending;
+        {
+            const soci::rowset<soci::row> rows = (sql.prepare << "SELECT id, schema FROM mb_tables");
+            for (const auto &row: rows)
+                pending.push_back({row.get<std::string>(0), row.get<json>(1)});
+        }
+
+        for (auto &item: pending) {
+            auto &schema = item.schema;
+            if (!schema.is_object() || schema.value("type", "") != "auth")
+                continue;
+            if (!schema.contains("fields") || !schema["fields"].is_array())
+                continue;
+
+            bool changed = false;
+            for (auto &field: schema["fields"]) {
+                if (!field.is_object())
+                    continue;
+                if (field.value("name", "") != "password")
+                    continue;
+                if (field.value("type", "") != "string")
+                    continue;
+                field["type"] = "password";
+                field["hidden"] = true;
+                changed = true;
+            }
+            if (!changed)
+                continue;
+
+            sql << "UPDATE mb_tables SET schema = :schema WHERE id = :id",
+                    soci::use(schema), soci::use(item.id);
+            mbApp.logger().info("MbDatabase", "Auth schema updated",
+                                fmt::format("Typed password field on `{}` as `password`.",
+                                            schema.value("name", "")));
         }
     }
 

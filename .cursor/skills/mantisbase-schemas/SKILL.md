@@ -36,21 +36,25 @@ description: >-
 
 ## Common field types
 
-`string`, `int`, `double`, `bool`, `date`, `json`, `file`, `files`, `relation`
+`string`, `int`, `double`, `bool`, `date`, `json`, `file`, `files`, `password`, `secret`
+
+`password` hashes with bcrypt on write and is always omitted from API and realtime payloads. `secret` encrypts with AES-256-GCM using `MB_FIELD_ENCRYPTION_KEY` (32+ chars). Default reads return `********`. Admin GET/list may pass `decrypt_secrets=1`. `--dev` uses a documented insecure key when the env var is unset. Do not reuse `MB_JWT_SECRET`.
 
 ## Hidden fields
 
-`"hidden": true` stores the value and omits it from list, get, create, update, and realtime payloads. `password` is always hidden. Hidden fields stay writable unless `"writable": false`, which rejects create and update with **400**.
+`"hidden": true` stores the value and omits it from list, get, create, update, and realtime payloads. Password fields are always hidden. Hidden fields stay writable unless `"writable": false`, which rejects create and update with **400**. Send `********` on update to leave a stored password or secret unchanged.
 
 ```json
 {"name": "api_token", "type": "string", "hidden": true}
+{"name": "pin", "type": "password"}
+{"name": "smtp_key", "type": "secret"}
 ```
 
 ## MbValidators (constraints)
 
 ```json
 {"name": "email", "type": "string", "constraints": {"validator": "@email"}}
-{"name": "password", "type": "string", "constraints": {"validator": "@password"}}
+{"name": "password", "type": "password"}
 ```
 
 ## Foreign keys

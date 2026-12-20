@@ -176,9 +176,16 @@ TEST(MbEntitySchemaField, PasswordStaysHidden) {
     EXPECT_TRUE(field.hidden());
     EXPECT_TRUE(field.toJSON()["hidden"].get<bool>());
 
+    mb::MbEntitySchemaField pin("pin", "password");
+    EXPECT_TRUE(pin.hidden());
+    EXPECT_EQ(pin.constraints()["validator"], "@password");
+
     EXPECT_TRUE(mb::MbEntity::fieldIsHidden({{"name", "password"}, {"type", "string"}}));
+    EXPECT_TRUE(mb::MbEntity::fieldIsHidden({{"name", "pin"}, {"type", "password"}}));
     EXPECT_TRUE(mb::MbEntity::fieldIsHidden({{"name", "api_token"}, {"hidden", true}}));
     EXPECT_FALSE(mb::MbEntity::fieldIsHidden({{"name", "title"}, {"type", "string"}}));
+    EXPECT_FALSE(mb::MbEntity::fieldIsHidden({{"name", "smtp_key"}, {"type", "secret"}}));
+    EXPECT_TRUE(mb::MbEntity::fieldIsOmittedFromRealtime({{"name", "smtp_key"}, {"type", "secret"}}));
     EXPECT_TRUE(mb::MbEntity::fieldIsWritable({{"name", "api_token"}, {"hidden", true}}));
     EXPECT_FALSE(mb::MbEntity::fieldIsWritable({{"name", "legacy"}, {"writable", false}}));
 }
@@ -191,6 +198,8 @@ TEST(MbEntitySchemaField, ValidFieldTypes) {
     EXPECT_TRUE(mb::MbEntitySchemaField::isValidFieldType("files"));
     EXPECT_TRUE(mb::MbEntitySchemaField::isValidFieldType("int"));
     EXPECT_TRUE(mb::MbEntitySchemaField::isValidFieldType("json"));
+    EXPECT_TRUE(mb::MbEntitySchemaField::isValidFieldType("password"));
+    EXPECT_TRUE(mb::MbEntitySchemaField::isValidFieldType("secret"));
     
     EXPECT_FALSE(mb::MbEntitySchemaField::isValidFieldType("invalid"));
     EXPECT_FALSE(mb::MbEntitySchemaField::isValidFieldType("number"));

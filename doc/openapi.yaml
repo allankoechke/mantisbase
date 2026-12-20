@@ -1263,8 +1263,8 @@ paths:
         for auth upgrade). Topics replace the current set. `{ "type": "auth", "token": "..." }` upgrades
         auth only. Acknowledgement includes granted `topics` and `denied` failures.
 
-        Change events use the same payload shape as SSE `change` events. `password` and
-        fields marked `hidden` are omitted from the payload.
+        Change events use the same payload shape as SSE `change` events. Password fields,
+        `secret` fields, and fields marked `hidden` are omitted from the payload.
 
         Connect-only sessions close after 60s; idle subscribed sessions after 10 minutes; expired auth closes with error.
 
@@ -2431,7 +2431,11 @@ components:
           items:
             type: object
             additionalProperties: true
-            description: Field `name` must match `^[A-Za-z0-9_]{1,64}$`.
+            description: >
+              Field `name` must match `^[A-Za-z0-9_]{1,64}$`.
+              `type` is one of string, int, double, bool, date, json, file, files, password, secret.
+              `password` is hashed and omitted from responses. `secret` is encrypted at rest and
+              returned as `********` unless an admin sets `decrypt_secrets=1`.
         rules:
           type: object
           additionalProperties:

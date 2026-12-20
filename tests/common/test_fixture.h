@@ -37,10 +37,12 @@ inline void setTestEnvVars() {
     _putenv_s("MB_DISABLE_RATE_LIMIT", "1");
     _putenv_s("MB_DISABLE_ADMIN_ON_FIRST_BOOT", "1");
     _putenv_s("MB_JWT_SECRET", "mantisbase-test-jwt-secret-do-not-use-in-production");
+    _putenv_s("MB_FIELD_ENCRYPTION_KEY", "mantisbase-test-field-encryption-key-32b");
 #else
     setenv("MB_DISABLE_RATE_LIMIT", "1", 1);
     setenv("MB_DISABLE_ADMIN_ON_FIRST_BOOT", "1", 1);
     setenv("MB_JWT_SECRET", "mantisbase-test-jwt-secret-do-not-use-in-production", 1);
+    setenv("MB_FIELD_ENCRYPTION_KEY", "mantisbase-test-field-encryption-key-32b", 1);
 #endif
 }
 

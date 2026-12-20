@@ -59,7 +59,7 @@ TEST_F(ModelsAppTest, EntitySchemaAuthType) {
     EXPECT_EQ(auth.field("email").type(), "string");
 
     EXPECT_TRUE(auth.hasField("password"));
-    EXPECT_EQ(auth.field("password").type(), "string");
+    EXPECT_EQ(auth.field("password").type(), "password");
     auto c = auth.field("password").constraints();
     EXPECT_EQ(c["validator"].get<std::string>(), "@password");
 }

@@ -286,8 +286,18 @@ namespace mb {
 
                 auto &user = opt_user.value();
 
+                const auto password_field = entity.authPasswordFieldName();
+                if (password_field.empty() || !user.contains(password_field)) {
+                    res.sendJSON(404, {
+                                     {"status", 404},
+                                     {"data", json::object()},
+                                     {"error", "Invalid identity, password or entity combination."}
+                                 });
+                    return;
+                }
+
                 // OAuth-only users have no password
-                if (user["password"].is_null()) {
+                if (user[password_field].is_null()) {
                     res.sendJSON(400, {
                                      {"status", 400},
                                      {"data", json::object()},
@@ -299,7 +309,7 @@ namespace mb {
                     return;
                 }
 
-                if (!verifyPassword(body["password"].get<std::string>(), user["password"].get<std::string>())) {
+                if (!verifyPassword(body["password"].get<std::string>(), user[password_field].get<std::string>())) {
                     res.sendJSON(404, {
                                      {"status", 404},
                                      {"data", json::object()},
@@ -781,7 +791,9 @@ namespace mb {
 
                 auto &user = opt_user.value();
 
-                if (!verifyPassword(body["password"].get<std::string>(), user["password"].get<std::string>())) {
+                const auto password_field = entity.authPasswordFieldName();
+                if (password_field.empty() || !user.contains(password_field) || user[password_field].is_null() ||
+                    !verifyPassword(body["password"].get<std::string>(), user[password_field].get<std::string>())) {
                     res.sendJSON(404, {
                                      {"status", 404},
                                      {"data", json::object()},
