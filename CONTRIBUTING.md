@@ -81,9 +81,24 @@ mantisbase/
 ├── .cursor/skills/       # Cursor skills for vibecoding on MantisBase
 ├── cmake/                # Dependency and build modules
 ├── 3rdParty/             # Git submodules (Drogon, SOCI, etc.)
+├── admin/                # Svelte admin dashboard source (Vite)
 ├── libs/                 # Additional bundled libraries
 └── docker/               # Container deployment
 ```
+
+### Admin dashboard
+
+C++ builds stay Node-free: `3rdParty/mb-admin/public` already contains the production SPA. To change the UI:
+
+```bash
+cd admin
+npm install
+npm run dev          # http://127.0.0.1:5173/mb/ with API proxy to :7070
+npm run build        # write admin/dist
+```
+
+Copy `admin/dist/` into `3rdParty/mb-admin/public/` before committing UI changes so `cmake --build` still embeds the dashboard without npm.
+
 
 Key dependencies are managed as git submodules under `3rdParty/` and wired in through `cmake/`.
 

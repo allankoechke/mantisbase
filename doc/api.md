@@ -1350,10 +1350,9 @@ The MantisBase Admin Dashboard is a comprehensive web-based interface accessible
 - **View MbEntity Support** - Create and manage SQL view entities
 
 #### Data Exploration
-- **Search & Filter** - Quickly find records with built-in search
-- **Pagination** - Navigate through large datasets
-- **Sorting** - Sort records by any column
-- **Real-time Updates** - See changes reflected immediately
+- **Search & Filter** - Filter records by exact field equality
+- **Pagination** - Cursor pagination with `limit` and `after`
+- **Real-time Updates** - The open table refreshes on insert, update, and delete
 
 #### User Management
 - **Authentication Entities** - Manage auth-type entities

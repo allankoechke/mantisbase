@@ -61,6 +61,7 @@ file(GLOB TEST_FILES
         integration/test_integration_scripting.cpp
         integration/test_integration_redirect.cpp
         integration/test_integration_migrations.cpp
+        integration/test_integration_dashboard.cpp
 )
 
 add_executable(mantisbase_tests ${TEST_FILES})
