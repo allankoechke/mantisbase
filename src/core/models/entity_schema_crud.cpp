@@ -12,6 +12,7 @@
 #include <unordered_set>
 
 #include "mantisbase/core/exceptions.h"
+#include "mantisbase/core/migrations.h"
 #include "mantisbase/core/realtime.h"
 #include "mantisbase/core/database.h"
 #include "mantisbase/mantisbase.h"
@@ -488,6 +489,7 @@ namespace mb {
                                                                 e.what()));
             }
 
+            maybeAutomigrateSchemaChange(new_table.mbApp(), new_table.name(), new_table.isSystem());
             return obj;
         } catch (const MbException &) {
             tx.rollback();
@@ -979,6 +981,7 @@ namespace mb {
                                       fmt::format("Error updating entity schema cache\n\t- {}", e.what()));
             }
 
+            maybeAutomigrateSchemaChange(app, new_entity.name(), new_entity.isSystem());
             return record;
         } catch (const MbException &e) {
             tx.rollback();
@@ -1017,6 +1020,7 @@ namespace mb {
             }
 
             const auto entity_name = schema.at("name").get<std::string>();
+            const bool is_system = schema.value("system", false);
 
             const auto entity_type = schema.value("type", "base");
 
@@ -1039,6 +1043,7 @@ namespace mb {
             app.router().removeSchemaCache(entity_name);
 
             tx.commit();
+            maybeAutomigrateSchemaChange(app, entity_name, is_system);
         } catch (const MbException &e) {
             tx.rollback();
             app.logger().critical("MbEntitySchema", "Drop Error",

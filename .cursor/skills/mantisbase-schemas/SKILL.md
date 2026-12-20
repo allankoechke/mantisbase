@@ -77,7 +77,7 @@ See [`examples/03-ecommerce/schemas/`](../../examples/03-ecommerce/schemas/).
 
 **CLI migration:** numbered `*.js` in migrations dir. Pending files apply on app start, or run `mantisbase migrate apply --up`.
 
-Each file calls `migrate(function (app) { app.schemas.create({...}); }, function (app) { app.schemas.drop("name"); })`. Use `app.schemas.update` for field changes and `app.db().query` for data SQL. Applied filenames are recorded in `mb_migrations`. Roll back the last applied file with `mantisbase migrate apply --down` (optional `--id`). `--down` needs a `down` function. JSON schemas are still used by `POST /api/v1/schemas` and `migrate schema`.
+Each file calls `migrate(function (app) { app.schemas.create({...}); }, function (app) { app.schemas.drop("name"); })`. Use `app.schemas.update` for field changes and `app.db().query` for data SQL. Applied filenames are recorded in `mb_migrations`. Roll back the last applied file with `mantisbase migrate apply --down` (optional `--id`). `--down` needs a `down` function. `mantisbase migrate diff` writes the next JS file from the live schema. `--automigrate` (default on with `--dev`) writes that file after each schema change; the `automigrate` setting can override it. JSON schemas are still used by `POST /api/v1/schemas` and `migrate schema`.
 
 On SQLite, `required`, `unique`, `primary_key`, foreign key, and default changes rebuild the table. A rebuild that would drop data returns **400** and names the column.
 

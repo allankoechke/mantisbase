@@ -582,7 +582,7 @@ migrate(function (app) {
 });
 ```
 
-`app.schemas.create(schema)`, `app.schemas.update(name, patch)`, and `app.schemas.drop(name)` write entity tables, `mb_tables`, and API routes. `app.db().query` runs on the same transaction as the rest of that file. Pending files apply automatically on app start. See [CLI migrate](cmd.md#migrate).
+`app.schemas.create(schema)`, `app.schemas.update(name, patch)`, and `app.schemas.drop(name)` write entity tables, `mb_tables`, and API routes. `app.db().query` runs on the same transaction as the rest of that file. Pending files apply automatically on app start. `mantisbase migrate diff` writes the next file from the live schema. With `--automigrate`, or when debug/`--dev` is on, each schema change writes that file automatically. See [CLI migrate](cmd.md#migrate).
 
 `download(url, path, options)` writes the response body to `path` and returns the same object plus `path`, without copying the body into the script. Parent directories are created. The body is written when the transport succeeds, including for a non-2xx status. `upload(url, path, options)` sends `path` as `multipart/form-data`. The default method is `POST`. `field` defaults to `"file"`. `filename` and `contentType` override the file part. `fields` is an object of extra form fields. `sent` is the number of file bytes read. A missing file returns `error` and does not throw.
 

@@ -2529,6 +2529,12 @@ components:
             (POST/PATCH/DELETE /api/v1/schemas/*) with HTTP 503.
             GET schema endpoints remain available. Does not affect mantisbase schema CLI.
           default: false
+        automigrate:
+          type: boolean
+          description: >-
+            When true, each schema create, update, or drop writes the next JS
+            migration. Defaults to on when the process is in debug/--dev mode.
+            GET returns the effective value after CLI flags and this setting.
         emailVerificationRequired:
           type: boolean
         sessionTimeout:
@@ -2569,6 +2575,8 @@ components:
         disableAdminRegistration:
           type: boolean
         disableSchemaMutations:
+          type: boolean
+        automigrate:
           type: boolean
         emailVerificationRequired:
           type: boolean

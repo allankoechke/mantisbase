@@ -137,6 +137,12 @@ namespace mb {
             app->m_cmdArgs.emplace_back("--dev");
         }
 
+        if (config.contains("automigrate")) {
+            app->m_cmdArgs.emplace_back(config.at("automigrate").get<bool>()
+                                            ? "--automigrate"
+                                            : "--no-automigrate");
+        }
+
         if (config.contains("serve")) {
             app->m_cmdArgs.emplace_back("serve");
             const auto &serve = config["serve"];
@@ -534,6 +540,23 @@ namespace mb {
 
     bool MantisBase::isDevMode() const {
         return m_isDevMode;
+    }
+
+    bool MantisBase::automigrateEnabled() const {
+        if (m_automigrateOverride.has_value())
+            return m_automigrateOverride.value();
+
+        if (m_kvStore) {
+            const auto &cfg = m_kvStore->configs();
+            if (cfg.contains("automigrate") && cfg["automigrate"].is_boolean())
+                return cfg["automigrate"].get<bool>();
+        }
+
+        return m_isDevMode;
+    }
+
+    void MantisBase::setAutomigrateOverride(const std::optional<bool> enabled) {
+        m_automigrateOverride = enabled;
     }
 
     void MantisBase::setDbType(const std::string &dbType) {

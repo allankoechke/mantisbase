@@ -24,10 +24,12 @@ These options can appear before the subcommand:
 | `--scripts-dir <path>` | `--scriptsDir` | JavaScript extensions directory | `./scripts` | — |
 | `--disable-scripting` | `--no-scripting` | Skip JavaScript VM init and script load at runtime | off | `MB_SCRIPTING_DISABLED=1` |
 | `--dev` | | Enable verbose development logging | off | `MB_LOG_LEVEL` |
+| `--automigrate` | | Write a JS migration after each schema change | on when `--dev` is set | `automigrate` setting |
+| `--no-automigrate` | | Do not write migrations after schema changes | off | `automigrate` setting |
 | `--db <type>` | | MbDatabase type (`sqlite3`, `postgresql`) | `sqlite3` | `MB_DATABASE_TYPE` |
 | `--db_url <url>` | | MbDatabase connection string | *(empty)* | `MB_DATABASE_URL` |
 
-When an environment variable is set, it overrides the matching CLI option. For logging, `MB_LOG_LEVEL` (`trace`, `debug`, `info`, `warn`, `critical`) overrides `--dev`.
+When an environment variable is set, it overrides the matching CLI option. For logging, `MB_LOG_LEVEL` (`trace`, `debug`, `info`, `warn`, `critical`) overrides `--dev`. `--dev` and a `debug`/`trace` `MB_LOG_LEVEL` also turn automigrate on unless `--no-automigrate` or the `automigrate` setting overrides it.
 
 ---
 
@@ -125,11 +127,12 @@ mantisbase schema --rm posts
 
 ## migrate
 
-Exactly **one** of `apply` or `schema` is required.
+Exactly **one** of `apply`, `schema`, or `diff` is required.
 
 ```bash
-mantisbase apply [options]
-mantisbase schema [options]
+mantisbase migrate apply [options]
+mantisbase migrate schema [options]
+mantisbase migrate diff [options]
 ```
 
 ### apply
@@ -203,6 +206,41 @@ mantisbase migrate apply  --from <file.json>
 ```bash
 mantisbase migrate schema --to 123.json
 mantisbase migrate schema --from /path/to/123.json
+```
+
+### diff
+
+Compare the live non-system schemas with the previous snapshot and write the next numbered `*.js` migration.
+
+```bash
+mantisbase migrate diff
+mantisbase migrate diff --name add_posts_body
+mantisbase migrate diff --from ./previous-schemas.json --allow-destructive
+```
+
+| Option | Description |
+|--------|-------------|
+| `--name <stem>` | Filename stem after the numeric prefix (default: `diff`) |
+| `--from <file>` | Previous schema JSON. Accepts a `migrate schema --to` dump or a raw schema array |
+| `--allow-destructive` | Write the file even when an entity or field was dropped |
+
+The previous snapshot defaults to `migrations/.mb_schema_snapshot.json`. The first run treats every current entity as a create. After a successful write, that snapshot is updated and the new filename is recorded in `mb_migrations`, because the source database already matches the generated schema.
+
+Copy the `.js` file to another deployment and run `migrate apply --up` there. Dropping an entity or a field fails unless `--allow-destructive` is set.
+
+When automigrate is on, each schema create, update, or drop writes that next file automatically. Automigrate defaults to on in debug/`--dev` mode and can also be set with `PATCH /api/v1/sys/settings/config` `{ "automigrate": true }`. Applying a JS migration does not write a second file. The generated file is recorded as applied on the source database.
+
+**Example:**
+
+```bash
+# On the source instance, after creating or editing schemas
+mantisbase migrate diff --name posts
+
+# Or keep writing those files as schemas change
+mantisbase --automigrate serve
+
+# On another instance that still has the old tables
+mantisbase migrate apply --up
 ```
 
 ---

@@ -263,6 +263,12 @@ namespace mb {
         program.add_argument("--dev")
                 .flag()
                 .help("Enable verbose development logging (overridden by MB_LOG_LEVEL)");
+        program.add_argument("--automigrate")
+                .flag()
+                .help("Write a JS migration after each schema change (default on with --dev)");
+        program.add_argument("--no-automigrate")
+                .flag()
+                .help("Disable writing migrations after schema changes");
 #ifdef MB_SCRIPTING_ENABLED
         program.add_argument("--disable-scripting", "--no-scripting")
                 .flag()
@@ -341,6 +347,20 @@ namespace mb {
                 .metavar("FILE")
                 .help("Restore entity schemas from a JSON dump file");
 
+        argparse::ArgumentParser migrate_diff_command("diff");
+        migrate_diff_command.add_description("Write the next JS migration from the live schema");
+        migrate_diff_command.add_argument("--name")
+                .nargs(1)
+                .metavar("STEM")
+                .help("Filename stem after the numeric prefix (default: diff)");
+        migrate_diff_command.add_argument("--from")
+                .nargs(1)
+                .metavar("FILE")
+                .help("Previous schema snapshot JSON (default: migrations/.mb_schema_snapshot.json)");
+        migrate_diff_command.add_argument("--allow-destructive")
+                .flag()
+                .help("Allow dropping entities or fields in the generated migration");
+
         // `mantisbase migrate apply [--up/--down]`
         argparse::ArgumentParser migrations_command("apply");
         migrations_command.add_description("Apply or rollback database migrations");
@@ -362,6 +382,7 @@ namespace mb {
         // Migrate subcommand parsers
         migrate_command.add_subparser(migrations_command);
         migrate_command.add_subparser(migrate_schema_command);
+        migrate_command.add_subparser(migrate_diff_command);
 
         argparse::ArgumentParser backup_command("backup");
         backup_command.add_description("Write a consistent snapshot of the data directory");
@@ -451,6 +472,14 @@ namespace mb {
         const auto _migrationsDir = program.present<std::string>("--migrations-dir").value_or("migrations");
         const auto _templatesDir = program.present<std::string>("--templates-dir").value_or("templates");
         const auto dev_flag = program.get<bool>("--dev");
+        const auto automigrate_on = program.get<bool>("--automigrate");
+        const auto automigrate_off = program.get<bool>("--no-automigrate");
+        if (automigrate_on && automigrate_off)
+            quit(400, "Use only one of --automigrate or --no-automigrate.");
+        if (automigrate_on)
+            setAutomigrateOverride(true);
+        else if (automigrate_off)
+            setAutomigrateOverride(false);
 #ifdef MB_SCRIPTING_ENABLED
         m_scriptingDisabled = program.get<bool>("--disable-scripting");
 #endif
@@ -537,6 +566,16 @@ namespace mb {
         if (!migrate_down) {
             try {
                 applyMigrationsUp(*this);
+            } catch (const MbException &e) {
+                quit(e.code(), e.what());
+            } catch (const std::exception &e) {
+                quit(500, e.what());
+            }
+        }
+
+        if (automigrateEnabled()) {
+            try {
+                syncMigrationSnapshot(*this);
             } catch (const MbException &e) {
                 quit(e.code(), e.what());
             } catch (const std::exception &e) {
@@ -709,7 +748,7 @@ namespace mb {
             }
         }
 
-        // `migrate` takes either `migrate apply` or `migrate schema`
+        // `migrate` takes `apply`, `schema`, or `diff`
         if (program.is_subcommand_used("migrate")) {
             //Check if `apply` subcommand was invoked
             if (migrate_command.is_subcommand_used("apply")) {
@@ -766,8 +805,29 @@ namespace mb {
                 }
             }
 
+            if (migrate_command.is_subcommand_used("diff")) {
+                try {
+                    MigrationDiffOptions options;
+                    options.name = migrate_diff_command.present<std::string>("--name").value_or("diff");
+                    if (migrate_diff_command.is_used("--from"))
+                        options.from_path = migrate_diff_command.get<std::string>("--from");
+                    options.allow_destructive = migrate_diff_command.get<bool>("--allow-destructive");
+                    const auto result = generateMigrationDiff(*this, options);
+                    if (!result.changed) {
+                        logger().info("Migrate", "No schema changes to write.");
+                    } else {
+                        logger().info("Migrate", fmt::format("Wrote `{}`", result.path.string()));
+                    }
+                    quit(0);
+                } catch (const MbException &e) {
+                    quit(e.code(), e.what());
+                } catch (const std::exception &e) {
+                    quit(500, e.what());
+                }
+            }
+
             else {
-                throw MbException(400, "`migrate` command expected `apply` or `schema` subcommand!");
+                throw MbException(400, "`migrate` command expected `apply`, `schema`, or `diff` subcommand!");
             }
         }
 

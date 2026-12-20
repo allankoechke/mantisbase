@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cctype>
 #include <cstdio>
@@ -7,6 +8,7 @@
 #include <filesystem>
 #include <sys/wait.h>
 #include <fstream>
+#include <iterator>
 #include <nlohmann/json.hpp>
 #include <soci/soci.h>
 #include <string>
@@ -44,6 +46,28 @@ namespace {
                 return true;
         }
         return false;
+    }
+
+    fs::path writeCurrentSchemaDump(mb::MantisBase &app, const fs::path &path) {
+        nlohmann::json dump = nlohmann::json::array();
+        for (const auto &row: mb::MbEntitySchema::listTables(app)) {
+            const auto &schema = row.at("schema");
+            if (schema.value("system", false))
+                continue;
+            dump.push_back(schema);
+        }
+        writeText(path, dump.dump(2));
+        return path;
+    }
+
+    std::string schemaFieldId(const nlohmann::json &schema, const std::string &name) {
+        if (!schema.contains("fields") || !schema["fields"].is_array())
+            return {};
+        for (const auto &field: schema["fields"]) {
+            if (field.value("name", "") == name)
+                return field.value("id", "");
+        }
+        return {};
     }
 
     std::string jsString(const std::string &value) {
@@ -103,6 +127,11 @@ protected:
     }
 
     void TearDown() override {
+        try {
+            mantis().settings().configs().erase("automigrate");
+        } catch (const std::exception &) {
+        }
+
         try {
             if (mb::MbEntitySchema::tableExists(mantis(), entity))
                 mb::MbEntitySchema::dropTable(mantis(), mb::MbEntitySchema::genEntityId(entity));
@@ -302,4 +331,232 @@ TEST_F(IntegrationMigrationsTest, AutoApplyOnStartAppliesPendingFiles) {
     EXPECT_NE(output.find("001_create_" + suffix + ".js"), std::string::npos) << output;
 
     TestFixture::removeTestDir(base);
+}
+
+TEST_F(IntegrationMigrationsTest, DiffWritesCreateAndApplyRestoresEntity) {
+    const auto previous = writeCurrentSchemaDump(mantis(), migrationsDir / "previous.json");
+    nlohmann::json schema = {
+        {"name", entity},
+        {"type", "base"},
+        {"fields", nlohmann::json::array({
+            {{"name", "title"}, {"type", "string"}, {"required", true}}
+        })},
+        {"rules", baseRules()}
+    };
+    auto created = mb::MbEntitySchema::fromSchema(mantis(), schema);
+    ASSERT_FALSE(created.validate().has_value());
+    mb::MbEntitySchema::createTable(created);
+
+    mb::MigrationDiffOptions options;
+    options.name = "diff_" + suffix;
+    options.from_path = previous;
+    const auto first = mb::generateMigrationDiff(mantis(), options);
+    ASSERT_TRUE(first.changed);
+    ASSERT_TRUE(fs::exists(first.path));
+
+    std::ifstream in(first.path);
+    std::string body((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    EXPECT_NE(body.find("app.schemas.create"), std::string::npos);
+    EXPECT_NE(body.find(entity), std::string::npos);
+
+    mb::MbEntitySchema::dropTable(mantis(), mb::MbEntitySchema::genEntityId(entity));
+    {
+        const auto sql = mantis().db().session();
+        *sql << "DELETE FROM mb_migrations WHERE id = :id", soci::use(first.id);
+    }
+    ASSERT_NO_THROW(mb::applyMigrationsUp(mantis()));
+    EXPECT_TRUE(mb::MbEntitySchema::tableExists(mantis(), entity));
+}
+
+TEST_F(IntegrationMigrationsTest, DiffWritesUpdateForNewColumn) {
+    const auto previous = writeCurrentSchemaDump(mantis(), migrationsDir / "previous.json");
+    nlohmann::json schema = {
+        {"name", entity},
+        {"type", "base"},
+        {"fields", nlohmann::json::array({
+            {{"name", "title"}, {"type", "string"}, {"required", true}}
+        })},
+        {"rules", baseRules()}
+    };
+    auto created = mb::MbEntitySchema::fromSchema(mantis(), schema);
+    ASSERT_FALSE(created.validate().has_value());
+    mb::MbEntitySchema::createTable(created);
+
+    mb::MigrationDiffOptions first_opts;
+    first_opts.name = "base_" + suffix;
+    first_opts.from_path = previous;
+    const auto baseline = mb::generateMigrationDiff(mantis(), first_opts);
+    ASSERT_TRUE(baseline.changed);
+
+    mb::MbEntitySchema::updateTable(mantis(), mb::MbEntitySchema::genEntityId(entity), {
+        {"fields", nlohmann::json::array({
+            {{"name", "body"}, {"type", "string"}}
+        })}
+    });
+
+    mb::MigrationDiffOptions second_opts;
+    second_opts.name = "body_" + suffix;
+    const auto diff = mb::generateMigrationDiff(mantis(), second_opts);
+    ASSERT_TRUE(diff.changed);
+
+    std::ifstream in(diff.path);
+    std::string body((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    EXPECT_NE(body.find("app.schemas.update"), std::string::npos);
+    EXPECT_NE(body.find("body"), std::string::npos);
+
+    auto current = mb::MbEntitySchema::getTable(mantis(), mb::MbEntitySchema::genEntityId(entity));
+    mb::MbEntitySchema::updateTable(mantis(), mb::MbEntitySchema::genEntityId(entity), {
+        {"fields", nlohmann::json::array({
+            {{"id", schemaFieldId(current["schema"], "body")}, {"name", "body"}, {"op", "delete"}}
+        })}
+    });
+    auto before = mb::MbEntitySchema::getTable(mantis(), mb::MbEntitySchema::genEntityId(entity));
+    ASSERT_FALSE(schemaHasField(before["schema"], "body"));
+
+    {
+        const auto sql = mantis().db().session();
+        *sql << "DELETE FROM mb_migrations WHERE id = :id", soci::use(diff.id);
+    }
+    ASSERT_NO_THROW(mb::applyMigrationsUp(mantis()));
+    auto after = mb::MbEntitySchema::getTable(mantis(), mb::MbEntitySchema::genEntityId(entity));
+    EXPECT_TRUE(schemaHasField(after["schema"], "body"));
+}
+
+TEST_F(IntegrationMigrationsTest, DiffRefusesDroppedFieldWithoutFlag) {
+    const auto previous = writeCurrentSchemaDump(mantis(), migrationsDir / "previous.json");
+    nlohmann::json schema = {
+        {"name", entity},
+        {"type", "base"},
+        {"fields", nlohmann::json::array({
+            {{"name", "title"}, {"type", "string"}, {"required", true}},
+            {{"name", "body"}, {"type", "string"}}
+        })},
+        {"rules", baseRules()}
+    };
+    auto created = mb::MbEntitySchema::fromSchema(mantis(), schema);
+    ASSERT_FALSE(created.validate().has_value());
+    mb::MbEntitySchema::createTable(created);
+
+    mb::MigrationDiffOptions baseline_opts;
+    baseline_opts.name = "keep_" + suffix;
+    baseline_opts.from_path = previous;
+    ASSERT_TRUE(mb::generateMigrationDiff(mantis(), baseline_opts).changed);
+
+    auto current = mb::MbEntitySchema::getTable(mantis(), mb::MbEntitySchema::genEntityId(entity));
+    mb::MbEntitySchema::updateTable(mantis(), mb::MbEntitySchema::genEntityId(entity), {
+        {"fields", nlohmann::json::array({
+            {{"id", schemaFieldId(current["schema"], "body")}, {"name", "body"}, {"op", "delete"}}
+        })}
+    });
+
+    mb::MigrationDiffOptions drop_opts;
+    drop_opts.name = "drop_" + suffix;
+    try {
+        mb::generateMigrationDiff(mantis(), drop_opts);
+        FAIL() << "Expected destructive diff to fail";
+    } catch (const mb::MbException &e) {
+        EXPECT_EQ(e.code(), 400);
+        EXPECT_NE(std::string(e.what()).find("destructive"), std::string::npos);
+    }
+
+    drop_opts.allow_destructive = true;
+    const auto allowed = mb::generateMigrationDiff(mantis(), drop_opts);
+    EXPECT_TRUE(allowed.changed);
+    EXPECT_TRUE(allowed.destructive);
+}
+
+namespace {
+    std::vector<fs::path> jsFiles(const fs::path &dir) {
+        std::vector<fs::path> files;
+        if (!fs::exists(dir))
+            return files;
+        for (const auto &entry: fs::directory_iterator(dir)) {
+            if (entry.is_regular_file() && entry.path().extension() == ".js")
+                files.push_back(entry.path());
+        }
+        std::sort(files.begin(), files.end());
+        return files;
+    }
+
+    std::string readFile(const fs::path &path) {
+        std::ifstream in(path);
+        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    }
+}
+
+TEST_F(IntegrationMigrationsTest, AutomigrateWritesDiffOnSchemaChange) {
+    writeCurrentSchemaDump(mantis(), migrationsDir / ".mb_schema_snapshot.json");
+    mantis().settings().configs()["automigrate"] = true;
+
+    nlohmann::json schema = {
+        {"name", entity},
+        {"type", "base"},
+        {"fields", nlohmann::json::array({
+            {{"name", "title"}, {"type", "string"}, {"required", true}}
+        })},
+        {"rules", baseRules()}
+    };
+    auto created = mb::MbEntitySchema::fromSchema(mantis(), schema);
+    ASSERT_FALSE(created.validate().has_value());
+    mb::MbEntitySchema::createTable(created);
+
+    auto files = jsFiles(migrationsDir);
+    ASSERT_EQ(files.size(), 1u);
+    const auto created_body = readFile(files.front());
+    EXPECT_NE(created_body.find("app.schemas.create"), std::string::npos);
+    EXPECT_NE(created_body.find(entity), std::string::npos);
+
+    mb::MbEntitySchema::updateTable(mantis(), mb::MbEntitySchema::genEntityId(entity), {
+        {"fields", nlohmann::json::array({
+            {{"name", "body"}, {"type", "string"}}
+        })}
+    });
+
+    files = jsFiles(migrationsDir);
+    ASSERT_EQ(files.size(), 2u);
+    const auto updated_body = readFile(files.back());
+    EXPECT_NE(updated_body.find("app.schemas.update"), std::string::npos);
+    EXPECT_NE(updated_body.find("body"), std::string::npos);
+
+    mb::MbEntitySchema::dropTable(mantis(), mb::MbEntitySchema::genEntityId(entity));
+    files = jsFiles(migrationsDir);
+    ASSERT_EQ(files.size(), 3u);
+    const auto dropped_body = readFile(files.back());
+    EXPECT_NE(dropped_body.find("app.schemas.drop"), std::string::npos);
+    EXPECT_NE(dropped_body.find(entity), std::string::npos);
+}
+
+TEST_F(IntegrationMigrationsTest, AutomigrateOffLeavesSchemaUntracked) {
+    writeCurrentSchemaDump(mantis(), migrationsDir / ".mb_schema_snapshot.json");
+    mantis().settings().configs()["automigrate"] = false;
+
+    nlohmann::json schema = {
+        {"name", entity},
+        {"type", "base"},
+        {"fields", nlohmann::json::array({
+            {{"name", "title"}, {"type", "string"}, {"required", true}}
+        })},
+        {"rules", baseRules()}
+    };
+    auto created = mb::MbEntitySchema::fromSchema(mantis(), schema);
+    ASSERT_FALSE(created.validate().has_value());
+    mb::MbEntitySchema::createTable(created);
+
+    EXPECT_TRUE(jsFiles(migrationsDir).empty());
+}
+
+TEST_F(IntegrationMigrationsTest, AutomigrateDoesNotRewriteAppliedMigrations) {
+    writeCurrentSchemaDump(mantis(), migrationsDir / ".mb_schema_snapshot.json");
+    mantis().settings().configs()["automigrate"] = true;
+
+    writeText(migrationFile("001_create"),
+              "migrate(function (app) {\n"
+              "  app.schemas.create(" + createSchemaJs() + ");\n"
+              "}, function (app) {\n"
+              "  app.schemas.drop(" + jsString(entity) + ");\n"
+              "});\n");
+
+    ASSERT_NO_THROW(mb::applyMigrationsUp(mantis()));
+    ASSERT_TRUE(mb::MbEntitySchema::tableExists(mantis(), entity));
+    EXPECT_EQ(jsFiles(migrationsDir).size(), 1u);
 }

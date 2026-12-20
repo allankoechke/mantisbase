@@ -8,6 +8,7 @@
 #include "../../include/mantisbase/core/middlewares.h"
 #include "../../include/mantisbase/core/router.h"
 #include "../../include/mantisbase/core/email.h"
+#include "../../include/mantisbase/core/migrations.h"
 
 #include <soci/soci.h>
 
@@ -114,6 +115,11 @@ namespace mb
     }
 
     json &MbKVStore::configs()
+    {
+        return m_configs;
+    }
+
+    const json &MbKVStore::configs() const
     {
         return m_configs;
     }
@@ -228,6 +234,17 @@ namespace mb
         merge_scalar("siteDomain", std::string{});
         merge_scalar("disableAdminRegistration", false);
         merge_scalar("disableSchemaMutations", false);
+
+        if (body.contains("automigrate"))
+        {
+            if (!body["automigrate"].is_boolean())
+            {
+                throw MbException(400, "automigrate must be a boolean.");
+            }
+            m_configs["automigrate"] = body["automigrate"].get<bool>();
+            if (mApp.automigrateEnabled())
+                syncMigrationSnapshot(mApp);
+        }
         merge_scalar("emailVerificationRequired", false);
         merge_scalar("sessionTimeout", 24 * 60 * 60);
         merge_scalar("adminSessionTimeout", 1 * 60 * 60);
@@ -343,6 +360,7 @@ namespace mb
 
                 auto data = redactForResponse(settings);
                 data["mantisVersion"] = MantisBase::appVersion();
+                data["automigrate"] = mApp.automigrateEnabled();
 
                 res.sendJSON(200, {
                                  {"status", 200},
@@ -375,6 +393,7 @@ namespace mb
 
                     auto data = redactForResponse(m_configs);
                     data["mantisVersion"] = MantisBase::appVersion();
+                    data["automigrate"] = mApp.automigrateEnabled();
 
                     res.sendJSON(200, {
                                      {"status", 200},

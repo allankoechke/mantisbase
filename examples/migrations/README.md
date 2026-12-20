@@ -13,6 +13,14 @@ Inside `up` and `down`, `app.schemas.create`, `app.schemas.update`, and `app.sch
 
 JSON remains the format for `POST /api/v1/schemas` and `migrate schema` dump/restore.
 
+To capture live schema edits as the next JS file:
+
+```bash
+mantisbase --migrations-dir=./migrations migrate diff --name posts
+```
+
+That writes `NNN_posts.js` with matching `up` and `down` callbacks. Copy the file to another deployment and apply it there. With `--automigrate` (on by default in debug/`--dev`), schema create/update/drop writes that file automatically. The `automigrate` setting can turn this on or off. See [CLI migrate](../../doc/cmd.md#diff).
+
 JavaScript migrations require a build with scripting enabled. `--disable-scripting` makes `migrate` fail.
 
 After `--down`, the next normal start reapplies the file unless you remove it.

@@ -177,6 +177,7 @@ The JSON configuration supports the following options:
   "scripts-dir": "./scripts",
   "migrations-dir": "./migrations",
   "dev": true,
+  "automigrate": true,
   "serve": {
     "port": 7070,
     "host": "127.0.0.1",
