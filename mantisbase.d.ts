@@ -483,7 +483,7 @@ interface MbHttpOptions {
     insecure?: boolean;
 }
 
-/** Completed HTTP call returned by `http`. */
+/** Completed HTTP call returned by `requests`. */
 interface MbHttpResponse {
     /** `true` when `status` is 2xx and `error` is empty. */
     ok: boolean;
@@ -572,7 +572,7 @@ interface MbEventSource {
 }
 
 /**
- * Outbound client available as the global `http`.
+ * Outbound client available as the global `requests`.
  * Calls block the script. A script route must not request another script route.
  */
 interface MbHttp {
@@ -622,7 +622,7 @@ interface MbConsole {
 declare function require(id: string): any;
 
 declare const app: MantisBaseApp;
-declare const http: MbHttp;
+declare const requests: MbHttp;
 declare const middlewares: MbMiddlewares;
 declare const utils: MbUtils;
 declare const console: MbConsole;

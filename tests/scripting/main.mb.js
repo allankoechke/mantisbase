@@ -320,9 +320,9 @@ app.router().get("/api/v1/test/scripting/require", function (req, res) {
 app.router().get("/api/v1/test/scripting/http", function (req, res) {
     var base = "http://127.0.0.1:" + app.port;
     try {
-        var fetched = http.get(base + "/api/v1/health");
+        var fetched = requests.get(base + "/api/v1/health");
         // /api/v1/health accepts GET only. POST and upload still complete; 405 means the body was delivered.
-        var posted = http.post(base + "/api/v1/health", {
+        var posted = requests.post(base + "/api/v1/health", {
             json: { ping: true },
             headers: { "X-Script-Client": "mantis" }
         });
@@ -330,21 +330,21 @@ app.router().get("/api/v1/test/scripting/http", function (req, res) {
         if (dir.charAt(dir.length - 1) !== "/")
             dir += "/";
         var path = dir + "script-http-health.txt";
-        var saved = http.download(base + "/api/v1/health", path);
-        var uploaded = http.upload(base + "/api/v1/health", path, {
+        var saved = requests.download(base + "/api/v1/health", path);
+        var uploaded = requests.upload(base + "/api/v1/health", path, {
             field: "file",
             filename: "health.txt",
             contentType: "text/plain"
         });
-        var bad = http.get("not-a-url");
-        var removed = http.del(base + "/api/v1/health");
+        var bad = requests.get("not-a-url");
+        var removed = requests.del(base + "/api/v1/health");
 
-        var ws = http.webSocket("ws://127.0.0.1:" + app.port + "/api/v1/realtime/ws", { timeout: 5000 });
+        var ws = requests.webSocket("ws://127.0.0.1:" + app.port + "/api/v1/realtime/ws", { timeout: 5000 });
         var msg = ws.error() ? null : ws.receive(5000);
         ws.close();
         var welcome = msg && msg.type === "text" ? JSON.parse(msg.data) : null;
 
-        var es = http.eventSource(base + "/api/v1/realtime", { timeout: 5000 });
+        var es = requests.eventSource(base + "/api/v1/realtime", { timeout: 5000 });
         var ev = es.error() ? null : es.next(5000);
         var streamError = es.error();
         es.close();

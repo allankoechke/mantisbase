@@ -9,7 +9,7 @@
 
 namespace mb {
     void registerHttpBindings(duk_context *ctx, MbHttp *http) {
-        dukglue_register_global(ctx, http, "http");
+        dukglue_register_global(ctx, http, "requests");
 
         dukglue_register_method(ctx, &MbScriptWebSocket::connected, "connected");
         dukglue_register_method(ctx, &MbScriptWebSocket::error, "error");
