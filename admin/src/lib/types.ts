@@ -97,9 +97,12 @@ export const INT_PRECISIONS = ['i8', 'i16', 'i32', 'i64', 'u8', 'u16', 'u32', 'u
 export const FILTERABLE_TYPES = new Set(['string', 'int', 'double', 'bool', 'date', 'json', 'file'])
 
 export function isWritableField(field: SchemaField): boolean {
-  if (field.system) return false
   if (field.writable === false) return false
   if (field.primary_key) return false
+  if (field.name === 'created' || field.name === 'updated') return false
+  if (field.system && !['email', 'password', 'name', 'avatar_url', 'email_verified'].includes(field.name)) {
+    return false
+  }
   return true
 }
 
