@@ -2,6 +2,7 @@
   import { onMount } from 'svelte'
   import DashboardLayout from './lib/DashboardLayout.svelte'
   import EntityList from './lib/EntityList.svelte'
+  import RecordTable from './lib/RecordTable.svelte'
   import LoginPage from './pages/LoginPage.svelte'
   import SetupPage from './pages/SetupPage.svelte'
   import { authState, logout, refreshSession } from './lib/auth.svelte'
@@ -83,7 +84,7 @@
       <div class="title-block">
         <h1>
           {#if route.name === 'entity'}
-            Entity '{route.params.name}'
+            Entity '{route.params.name}' data
           {:else if route.name === 'logs'}
             Logs
           {:else if route.name === 'admins'}
@@ -99,15 +100,13 @@
       <button class="primary" type="button" disabled>New Record</button>
     {/snippet}
 
-    <div class="empty-table">
-      <p>
-        {#if route.name === 'entity'}
-          Records for {route.params.name} will appear here.
-        {:else}
-          No entity selected.
-        {/if}
-      </p>
-    </div>
+    {#if route.name === 'entity'}
+      <RecordTable entity={route.params.name} />
+    {:else}
+      <div class="empty-table">
+        <p>No entity selected.</p>
+      </div>
+    {/if}
   </DashboardLayout>
 {/if}
 
