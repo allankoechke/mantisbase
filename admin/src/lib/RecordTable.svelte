@@ -1,8 +1,15 @@
 <script lang="ts">
-  import { apiGet, ApiError } from './api'
+  import { apiGet, apiPost, apiRequest, ApiError } from './api'
+  import RecordForm from './RecordForm.svelte'
   import { canFilterField, type EntitySchema, type ListPage, type SchemaField } from './types'
 
-  let { entity }: { entity: string } = $props()
+  let {
+    entity,
+    createTick = 0,
+  }: {
+    entity: string
+    createTick?: number
+  } = $props()
 
   let schema = $state<EntitySchema | null>(null)
   let page = $state<ListPage<Record<string, unknown>> | null>(null)
@@ -17,6 +24,8 @@
   let appliedFilter = $state<Record<string, unknown> | null>(null)
   let columnsOpen = $state(false)
   let hiddenColumns = $state<string[]>([])
+  let createOpen = $state(false)
+  const readOnly = $derived(schema?.type === 'view')
 
   const allColumns = $derived(schema?.fields?.filter((field) => !field.hidden) ?? [])
   const columns = $derived(allColumns.filter((field) => !hiddenColumns.includes(field.name)))
@@ -100,6 +109,7 @@
     filtersOpen = false
     columnsOpen = false
     hiddenColumns = readHiddenColumns(entity)
+    createOpen = false
     filterValue = ''
     void (async () => {
       try {
@@ -150,6 +160,33 @@
     void loadPage('')
   }
 
+  let handledCreateTick = 0
+  $effect(() => {
+    if (createTick === handledCreateTick) return
+    handledCreateTick = createTick
+    if (createTick > 0 && schema?.type !== 'view') createOpen = true
+  })
+
+  async function createRecord(payload: { json: Record<string, unknown>; files: Record<string, File[]> }) {
+    const hasFiles = Object.keys(payload.files).length > 0
+    if (hasFiles) {
+      const form = new FormData()
+      for (const [key, value] of Object.entries(payload.json)) {
+        if (value === null || value === undefined) continue
+        form.append(key, typeof value === 'object' ? JSON.stringify(value) : String(value))
+      }
+      for (const [key, list] of Object.entries(payload.files)) {
+        for (const file of list) form.append(key, file)
+      }
+      await apiRequest(`/api/v1/entities/${encodeURIComponent(entity)}`, { method: 'POST', body: form })
+    } else {
+      await apiPost(`/api/v1/entities/${encodeURIComponent(entity)}`, payload.json)
+    }
+    createOpen = false
+    cursorStack = []
+    await loadPage('')
+  }
+
   function cellValue(row: Record<string, unknown>, name: string): string {
     const value = row[name]
     if (value === null || value === undefined || value === '') return '—'
@@ -166,6 +203,9 @@
     <button class="ghost" type="button" onclick={() => (columnsOpen = !columnsOpen)}>
       Columns
     </button>
+    {#if !readOnly}
+      <button class="primary" type="button" onclick={() => (createOpen = true)}>New Record</button>
+    {/if}
     {#if appliedFilter}
       <span class="muted">
         {Object.entries(appliedFilter)
@@ -264,6 +304,20 @@
         {#if page?.has_more}· more available{/if}
       </span>
       <button class="ghost" type="button" onclick={nextPage} disabled={!page?.has_more}>Next</button>
+    </div>
+  {/if}
+
+  {#if createOpen && schema}
+    <div class="dialog-backdrop">
+      <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="create-record-title">
+        <h2 id="create-record-title">New {entity} record</h2>
+        <RecordForm
+          {schema}
+          submitLabel="Create record"
+          onSubmit={createRecord}
+          onCancel={() => (createOpen = false)}
+        />
+      </div>
     </div>
   {/if}
 </div>

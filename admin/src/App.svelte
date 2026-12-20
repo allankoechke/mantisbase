@@ -13,6 +13,7 @@
   let theme = $state<ThemeName>(readStoredTheme())
   let healthLabel = $state('Checking API…')
   let route = $state<RouteMatch>(matchRoute())
+  let createTick = $state(0)
 
   $effect(() => {
     applyTheme(theme)
@@ -97,11 +98,13 @@
         </h1>
         <p>{healthLabel}</p>
       </div>
-      <button class="primary" type="button" disabled>New Record</button>
+      {#if route.name === 'entity'}
+        <button class="primary" type="button" onclick={() => (createTick += 1)}>New Record</button>
+      {/if}
     {/snippet}
 
     {#if route.name === 'entity'}
-      <RecordTable entity={route.params.name} />
+      <RecordTable entity={route.params.name} {createTick} />
     {:else}
       <div class="empty-table">
         <p>No entity selected.</p>
