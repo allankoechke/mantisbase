@@ -1,6 +1,6 @@
 /**
  * @file migrations.h
- * @brief Apply and roll back JSON schema migrations.
+ * @brief Apply and roll back JavaScript schema migrations.
  */
 
 #ifndef MANTISBASE_MIGRATIONS_H
@@ -14,20 +14,30 @@ namespace mb {
     class MantisBase;
 
     /**
-     * @brief Apply pending `*.json` migrations from `migrationsDir()`.
+     * @brief Apply pending `*.js` migrations from `migrationsDir()`.
      *
-     * Already-applied ids are skipped. Each successful step is recorded in
-     * `mb_migrations`. Irreversible steps fail before they run unless the
-     * file declares a `down` section.
+     * Already-applied filenames are skipped. Each successful step is recorded
+     * in `mb_migrations`. Requires JavaScript scripting.
      */
     MANTISBASE_API void applyMigrationsUp(MantisBase &app);
 
     /**
      * @brief Reverse the last applied migration, or `id` when provided.
      *
-     * `id` may be the filename (`001_users.json`) or the stem (`001_users`).
-     * A missing or unapplied id is an error and does not drop tables.
+     * `id` may be the filename (`001_users.js`) or the stem (`001_users`).
+     * A missing or unapplied id is an error and does not change the database.
+     * The migration file must declare a `down` function.
      */
     MANTISBASE_API void applyMigrationsDown(MantisBase &app, const std::string &id = "");
+
+    /** @return true when the migrations directory contains at least one `.js` file. */
+    MANTISBASE_API bool hasJsMigrations(const MantisBase &app);
+
+    /**
+     * @brief Fail when JavaScript migrations cannot run.
+     *
+     * Used by `migrate apply` and by auto-apply when `.js` files are present.
+     */
+    MANTISBASE_API void requireJsMigrations(MantisBase &app);
 }
 #endif // MANTISBASE_MIGRATIONS_H

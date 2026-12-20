@@ -117,6 +117,7 @@ Additionally, some methods are exposed on the `app` object:
 - `app.files()`: Entity upload directories (`createDir`, `dirPath`, `filePath`, `removeFile`, `fileExists`).
 - `app.logs()`: Structured logging (`info`, `warn`, `error`, `critical`, `debug`, `trace`). `error` and `critical` both record a critical log. `info`, `warn`, and `critical` are queued into the log database. `debug` and `trace` stay on the console unless `databaseDebugLogs` is true.
 - `app.rt()`: Realtime change notifications (`notifyChange`, `addDbHooks`, `dropDbHooks`).
+- `app.schemas`: Migration-only helpers (`create`, `update`, `drop`) for entity tables. Available while a `*.js` migration runs.
 - `app.loadScript(path)`: Load an additional script relative to `scriptsDir`.
 
 ### Settings
@@ -216,8 +217,8 @@ const db = app.db() // Get db unit instance
 ```
 - `db.connected`: Property to read the connection state to the database.
 - `db.session()`: Request a database session object which is used for executing SQL queries and other database operations. Returns an instance of `soci::session` object.
-- `db.query(sql_query, [bind objects])`: Execute SQL on a newly leased session. The first argument is the SQL, followed by optional bind objects.
-- `db.queryOn(session, sql_query, [bind objects])`: Execute SQL on a session you already leased. Use this inside `begin` / `commit` / `rollback`. `db.query` cannot see that transaction, because it leases a different connection.
+- `db.query(sql_query, [bind objects])`: Execute SQL on a newly leased session. The first argument is the SQL, followed by optional bind objects. During a JS migration, `query` uses the migration transaction session.
+- `db.queryOn(session, sql_query, [bind objects])`: Execute SQL on a session you already leased. Use this inside `begin` / `commit` / `rollback`. Outside a migration, `db.query` cannot see that transaction, because it leases a different connection.
 
 ```js
 const db = app.db();
@@ -562,6 +563,26 @@ const created = requests.post("https://example.com/api/v1/entities/notes", {
 });
 const note = JSON.parse(created.body);
 ```
+
+## Migrations
+
+CLI migrations are JavaScript files in the migrations directory. Each file calls `migrate(up, down?)` once. Use `function` callbacks; Duktape does not parse arrow functions.
+
+```js
+migrate(function (app) {
+    app.schemas.create({
+        name: "posts",
+        type: "base",
+        fields: [{ name: "title", type: "string", required: true }],
+        rules: { list: { mode: "public" }, get: { mode: "public" }, add: { mode: "auth" }, update: { mode: "auth" }, delete: { mode: "auth" } }
+    });
+    app.db().query("UPDATE posts SET title = 'untitled' WHERE title = ''");
+}, function (app) {
+    app.schemas.drop("posts");
+});
+```
+
+`app.schemas.create(schema)`, `app.schemas.update(name, patch)`, and `app.schemas.drop(name)` write entity tables, `mb_tables`, and API routes. `app.db().query` runs on the same transaction as the rest of that file. Pending files apply automatically on app start. See [CLI migrate](cmd.md#migrate).
 
 `download(url, path, options)` writes the response body to `path` and returns the same object plus `path`, without copying the body into the script. Parent directories are created. The body is written when the transport succeeds, including for a non-2xx status. `upload(url, path, options)` sends `path` as `multipart/form-data`. The default method is `POST`. `field` defaults to `"file"`. `filename` and `contentType` override the file part. `fields` is an object of extra form fields. `sent` is the number of file bytes read. A missing file returns `error` and does not throw.
 

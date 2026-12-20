@@ -84,6 +84,8 @@ interface MantisBaseApp {
     rt(): MbRealtime;
     /** Outbound SMTP mailer. */
     mailer(): MbMailer;
+    /** Migration-only schema helpers. Present while a JS migration callback runs. */
+    schemas: MbMigrationSchemas;
     /** Load an additional script relative to `scriptsDir`. */
     loadScript(path: string): void;
 }
@@ -191,6 +193,25 @@ interface MbResponse {
     empty(status?: number): void;
 }
 
+/** Schema helpers exposed as `app.schemas` during JS migrations. */
+interface MbMigrationSchemas {
+    /** Create an entity from a schema object. */
+    create(schema: object): object;
+    /** Patch an existing entity by name. Field ids are filled in from the current schema when omitted. */
+    update(name: string, patch: object): object;
+    /** Drop an entity by name. */
+    drop(name: string): void;
+}
+
+/**
+ * Register a migration. Call once per `*.js` file in the migrations directory.
+ * `up` is required. `down` is required only to roll the file back.
+ */
+declare function migrate(
+    up: (app: MantisBaseApp) => void,
+    down?: (app: MantisBaseApp) => void
+): void;
+
 /** Database unit returned by `app.db()`. */
 interface MbDatabase {
     /** `true` when connected to the database. Read-only. */
@@ -205,7 +226,8 @@ interface MbDatabase {
     /**
      * Execute `sql` on a session from `session()`.
      * `begin` / `commit` / `rollback` apply to this call.
-     * `query` leases a different connection and stays outside that transaction.
+     * Outside a migration, `query` leases a different connection and stays outside that transaction.
+     * During a JS migration, `query` uses the migration transaction session.
      */
     queryOn(session: MbDbSession, sql: string, ...binds: MbDbBinds[]): MbQueryResult;
 }

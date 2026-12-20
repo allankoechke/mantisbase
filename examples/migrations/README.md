@@ -1,15 +1,21 @@
 # Schema migrations
 
-MantisBase migration files are **entity schema JSON** applied in sorted filename order from a migrations directory.
+MantisBase migration files are PocketBase-style JavaScript applied in sorted filename order from a migrations directory.
 
 ## How it works
 
-1. Place numbered `*.json` files in a directory (e.g. `001_users.json`, `002_posts.json`).
-2. Run `mantisbase --migrations-dir=./migrations migrate apply --up`.
-3. Each pending file is validated and applied. Applied ids are recorded so a later `--up` skips them.
+1. Place numbered `*.js` files in a directory (e.g. `001_users.js`, `002_posts.js`).
+2. Each file calls `migrate(up, down?)` once. Use `function (app)` callbacks. `up` is required. `down` is required only to roll back.
+3. Pending files apply automatically when the app starts. You can also run `mantisbase --migrations-dir=./migrations migrate apply --up`.
 4. Run `mantisbase --migrations-dir=./migrations migrate apply --down` to reverse the last applied file.
 
-A create rolls back by dropping the entity. An additive column change rolls back by restoring the previous schema. If a step is not automatically reversible, add a `down` section or `--up` fails before applying it. Data migrations that delete rows are not restored automatically.
+Inside `up` and `down`, `app.schemas.create`, `app.schemas.update`, and `app.schemas.drop` change entity tables, stored schema JSON, and API routes. Use `app.db().query(...)` for data SQL. Each file runs in one database transaction.
+
+JSON remains the format for `POST /api/v1/schemas` and `migrate schema` dump/restore.
+
+JavaScript migrations require a build with scripting enabled. `--disable-scripting` makes `migrate` fail.
+
+After `--down`, the next normal start reapplies the file unless you remove it.
 
 ## Apply bundled migrations
 
@@ -20,7 +26,7 @@ From this directory:
 mantisbase --migrations-dir=./examples/migrations migrate apply --up
 ```
 
-Apply order: `001_users.json` → `002_posts.json`.
+Apply order: `001_users.js` → `002_posts.js`. Starting `mantisbase serve` with that directory also applies pending files.
 
 ## Dump and restore
 
@@ -48,4 +54,5 @@ volumes:
 ## Next steps
 
 - [CLI Reference](../../doc/cmd.md#migrate)
+- [Scripting](../../doc/scripting.md)
 - [Deployment](../deployment/) — production setup with migrations volume

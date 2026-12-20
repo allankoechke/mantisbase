@@ -22,7 +22,10 @@
 #include "utils/snowflake.hpp"
 #ifdef MB_SCRIPTING_ENABLED
 #include <dukglue/dukglue.h>
-namespace mb { class MbScriptingEngine; }
+namespace mb {
+    class MbScriptingEngine;
+    class MbMigrationSchemas;
+}
 #endif
 
 #include "core/types.h"
@@ -376,6 +379,8 @@ namespace mb
         [[nodiscard]] MbLogger *duk_logs() const;
         [[nodiscard]] MbRealtimeDB *duk_rt() const;
         [[nodiscard]] MbMailer *duk_mailer() const;
+        [[nodiscard]] MbMigrationSchemas *duk_schemas() const;
+        [[nodiscard]] MbScriptingEngine *scripting() const { return m_scripting.get(); }
 #endif
 
     private:
@@ -468,6 +473,7 @@ namespace mb
         mutable Snowflake<1534832906275L> m_snowflakeId{};
 #ifdef MB_SCRIPTING_ENABLED
         std::unique_ptr<MbScriptingEngine> m_scripting;
+        std::unique_ptr<MbMigrationSchemas> m_migrationSchemas;
 #endif
     };
 }

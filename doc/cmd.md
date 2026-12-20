@@ -134,7 +134,9 @@ mantisbase schema [options]
 
 ### apply
 
-Apply or rollback migrations from the migrations directory. Exactly **one** of `--up` or `--down` is required.
+Apply or rollback JavaScript migrations from the migrations directory. Exactly **one** of `--up` or `--down` is required.
+
+Pending `*.js` files also apply automatically whenever the app starts, except during `migrate apply --down`. Each applied filename is logged.
 
 ```bash
 mantisbase migrate apply --up
@@ -144,26 +146,33 @@ mantisbase migrate apply --down --id 001_users
 
 | Option | Description |
 |--------|-------------|
-| `--up` | Apply pending sorted `*.json` migration files from `--migrations-dir` |
+| `--up` | Apply pending sorted `*.js` migration files from `--migrations-dir` |
 | `--down` | Roll back the last applied migration |
 | `--id <id>` | With `--down`, roll back this migration id (filename or stem). It must be the last applied migration. |
 
-Applied ids are stored in the `mb_migrations` system table. Re-running `--up` skips ids that already ran.
+Applied filenames are stored in the `mb_migrations` system table. Re-running `--up` skips files that already ran.
 
-A create is reversed by dropping the entity. An additive column change is reversed by restoring the previous schema (dropping the added column). If a step drops a column, changes a field type, or otherwise cannot be undone from the schema alone, the file must declare a `down` section or `--up` fails before applying it.
+Each file calls `migrate(up, down?)`. Use `app.schemas.create` / `update` / `drop` for entity tables and `app.db().query` for data SQL. If `down` is omitted, `--down` fails and does not change the database.
 
-```json
-{
-  "name": "posts",
-  "type": "base",
-  "fields": [{"name": "title", "type": "string", "required": true}],
-  "down": {"drop": true}
-}
+```js
+migrate(function (app) {
+    app.schemas.create({
+        name: "posts",
+        type: "base",
+        fields: [{ name: "title", type: "string", required: true }],
+        rules: { list: { mode: "public" }, get: { mode: "public" }, add: { mode: "auth" }, update: { mode: "auth" }, delete: { mode: "auth" } }
+    });
+    app.db().query("UPDATE posts SET title = 'untitled' WHERE title = ''");
+}, function (app) {
+    app.schemas.drop("posts");
+});
 ```
 
-Data migrations that delete rows are not automatically reversible. Restore those rows from a backup if you need them back.
+JavaScript migrations require scripting. If Duktape is compiled out or disabled at runtime, `migrate` fails.
 
-`--down` of an id that was not applied is an error and does not drop tables.
+`--down` of an id that was not applied is an error and does not drop tables. After `--down`, the next normal start reapplies the file unless it is removed.
+
+JSON remains the format for `POST /api/v1/schemas` and `migrate schema` dump/restore.
 
 **Example:**
 

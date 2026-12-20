@@ -74,6 +74,17 @@ namespace mb {
         bool pcallBool(const DukValue &fn, MbRequest &req, MbResponse &res);
         void pcallVoid(const DukValue &fn, MbRequest &req, MbResponse &res);
 
+        /** Evaluate a migration file; throws if the script fails or does not call migrate(). */
+        void evalMigrationFile(const std::string &filePath);
+        void setMigrationUp(DukValue up);
+        void setMigrationDown(DukValue down);
+        void clearMigrationDown();
+        void clearMigrationHandlers();
+        [[nodiscard]] bool hasMigrationUp() const;
+        [[nodiscard]] bool hasMigrationDown() const;
+        void callMigrationUp(MantisBase *app);
+        void callMigrationDown(MantisBase *app);
+
     private:
         void registerBindings() const;
         void evalFile(const std::string &filePath);
@@ -86,6 +97,10 @@ namespace mb {
         std::unique_ptr<MbScriptWorkers> m_workers;
         mutable std::mutex m_mutex;
         static MbScriptingEngine *s_active;
+        DukValue m_migrationUp;
+        DukValue m_migrationDown;
+        bool m_hasMigrationUp = false;
+        bool m_hasMigrationDown = false;
     };
 }
 

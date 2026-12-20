@@ -91,6 +91,9 @@ namespace mb {
 
         void removeSchemaCache(const std::string &entity_name) const;
 
+        /** Rebuild the user-entity cache from `mb_tables` after a rolled-back migration. */
+        void reloadSchemaCache() const;
+
         /** Like @ref addSchemaCache but assumes the caller already holds the schema mutex. */
         void addSchemaCacheLocked(const nlohmann::json &entity_schema) const;
 

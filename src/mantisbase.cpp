@@ -7,6 +7,7 @@
 
 #ifdef MB_SCRIPTING_ENABLED
 #include "../include/mantisbase/scripting/scripting_engine.h"
+#include "../include/mantisbase/scripting/migration_schemas.h"
 #endif
 
 #include <cmrc/cmrc.hpp>
@@ -68,7 +69,7 @@ namespace mb {
         parseArgs(); // Parse args & start units
 
 #ifdef MB_SCRIPTING_ENABLED
-        initJSEngine(); // Initialize JS engine
+        initJSEngine(); // No-op if parseArgs already started the engine
 #endif
     }
 
@@ -712,6 +713,9 @@ namespace mb {
 
 #ifdef MB_SCRIPTING_ENABLED
     void MantisBase::initJSEngine() {
+        if (m_scripting)
+            return;
+        m_migrationSchemas = std::make_unique<MbMigrationSchemas>(*this);
         m_scripting = std::make_unique<MbScriptingEngine>(*this);
         m_scripting->init();
     }
@@ -768,6 +772,10 @@ namespace mb {
 
     MbMailer *MantisBase::duk_mailer() const {
         return m_mailer.get();
+    }
+
+    MbMigrationSchemas *MantisBase::duk_schemas() const {
+        return m_migrationSchemas.get();
     }
 
     void MantisBase::loadScriptJs(const std::string &relativePath) const {

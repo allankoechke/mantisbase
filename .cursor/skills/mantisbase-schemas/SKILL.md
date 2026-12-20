@@ -75,9 +75,9 @@ See [`examples/03-ecommerce/schemas/`](../../examples/03-ecommerce/schemas/).
 
 **API:** `POST /api/v1/schemas` with admin Bearer token.
 
-**CLI migration:** numbered `*.json` in migrations dir → `mantisbase migrate apply --up`.
+**CLI migration:** numbered `*.js` in migrations dir. Pending files apply on app start, or run `mantisbase migrate apply --up`.
 
-Migration JSON = same schema format. Applied ids are recorded in `mb_migrations`. Roll back the last applied file with `mantisbase migrate apply --down` (optional `--id`). A create reverses by drop; an additive column reverses by restoring the previous schema. Irreversible steps need a `down` section. Data migrations that delete rows are not automatically reversible.
+Each file calls `migrate(function (app) { app.schemas.create({...}); }, function (app) { app.schemas.drop("name"); })`. Use `app.schemas.update` for field changes and `app.db().query` for data SQL. Applied filenames are recorded in `mb_migrations`. Roll back the last applied file with `mantisbase migrate apply --down` (optional `--id`). `--down` needs a `down` function. JSON schemas are still used by `POST /api/v1/schemas` and `migrate schema`.
 
 On SQLite, `required`, `unique`, `primary_key`, foreign key, and default changes rebuild the table. A rebuild that would drop data returns **400** and names the column.
 

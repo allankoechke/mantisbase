@@ -345,7 +345,7 @@ namespace mb {
         migrations_command.add_description("Apply or rollback database migrations");
         migrations_command.add_argument("--up")
                 .flag()
-                .help("Apply migrations from the migrations directory");
+                .help("Apply pending JS migrations from the migrations directory");
         migrations_command.add_argument("--down")
                 .flag()
                 .help("Rollback the last applied migration, or --id when given");
@@ -484,6 +484,23 @@ namespace mb {
 
         // Run settings migrations
         settings().migrate();
+
+#ifdef MB_SCRIPTING_ENABLED
+        initJSEngine();
+#endif
+
+        const bool migrate_down = program.is_subcommand_used("migrate")
+                                  && migrate_command.is_subcommand_used("apply")
+                                  && migrations_command.get<bool>("--down");
+        if (!migrate_down) {
+            try {
+                applyMigrationsUp(*this);
+            } catch (const MbException &e) {
+                quit(e.code(), e.what());
+            } catch (const std::exception &e) {
+                quit(500, e.what());
+            }
+        }
 
         // If we passed the `serve` sub command, set its options
         if (program.is_subcommand_used("serve")) {
@@ -662,6 +679,7 @@ namespace mb {
                 }
 
                 try {
+                    requireJsMigrations(*this);
                     if (up) {
                         if (migrations_command.is_used("--id"))
                             quit(400, "`--id` is only valid with `migrate apply --down`.");

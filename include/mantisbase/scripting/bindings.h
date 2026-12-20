@@ -17,6 +17,7 @@ namespace mb {
     class MantisBase;
     class MbHttp;
     class MbScriptWorkers;
+    class MbMigrationSchemas;
 
     void registerAppBindings(duk_context *ctx, MantisBase *app);
     void registerConsoleBindings(duk_context *ctx);
@@ -35,6 +36,7 @@ namespace mb {
     void registerHttpBindings(duk_context *ctx, MbHttp *http);
     void registerRequireBindings(duk_context *ctx, const std::string &scriptsDir);
     void registerWorkerBindings(duk_context *ctx, MbScriptWorkers *workers);
+    void registerMigrationBindings(duk_context *ctx, MbMigrationSchemas *schemas);
 }
 
 #endif // MB_SCRIPTING_ENABLED

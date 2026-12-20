@@ -13,9 +13,35 @@
 
 #include "mantisbase/core/exceptions.h"
 #include "mantisbase/core/realtime.h"
+#include "mantisbase/core/database.h"
+#include "mantisbase/mantisbase.h"
+
+#include <optional>
 
 namespace mb {
     namespace {
+        struct SchemaTx {
+            std::shared_ptr<soci::session> sql;
+            std::optional<soci::transaction> tr;
+            bool joined = false;
+
+            explicit SchemaTx(const MantisBase &app)
+                : sql(app.db().session()), joined(app.db().hasMigrationSession()) {
+                if (!joined)
+                    tr.emplace(*sql);
+            }
+
+            void commit() {
+                if (tr)
+                    tr->commit();
+            }
+
+            void rollback() {
+                if (tr)
+                    tr->rollback();
+            }
+        };
+
         bool relationHasColumn(soci::session &sql, const std::string &db_type,
                                const std::string &relation, const std::string &column) {
             std::string wanted = column;
@@ -396,8 +422,8 @@ namespace mb {
 
     nlohmann::json MbEntitySchema::createTable(const MbEntitySchema &new_table) {
         // MbDatabase session & transaction instance
-        const auto sql = new_table.mbApp().db().session();
-        soci::transaction tr(*sql);
+        SchemaTx tx(new_table.mbApp());
+        const auto sql = tx.sql;
 
         try {
             if (const auto err = new_table.validate(); err.has_value())
@@ -438,7 +464,7 @@ namespace mb {
             }
 
             // Commit changes
-            tr.commit();
+            tx.commit();
 
             // Create response object
             json obj;
@@ -464,13 +490,13 @@ namespace mb {
 
             return obj;
         } catch (const MbException &) {
-            tr.rollback();
+            tx.rollback();
             throw;
         } catch (const soci::soci_error &e) {
-            tr.rollback();
+            tx.rollback();
             throw MbException(400, e.what());
         } catch (const std::exception &e) {
-            tr.rollback();
+            tx.rollback();
             throw MbException(500, e.what());
         }
     }
@@ -480,8 +506,8 @@ namespace mb {
         if (new_schema.empty())
             throw MbException(400, "Schema body is empty!");
 
-        const auto sql = app.db().session();
-        soci::transaction tr(*sql);
+        SchemaTx tx(app);
+        const auto sql = tx.sql;
 
         try {
             // Get saved database record
@@ -923,7 +949,7 @@ namespace mb {
                     soci::use(updated_tm), soci::use(old_id);
 
             // Write out any pending changes ...
-            tr.commit();
+            tx.commit();
 
 
             json record;
@@ -955,17 +981,17 @@ namespace mb {
 
             return record;
         } catch (const MbException &e) {
-            tr.rollback();
+            tx.rollback();
             app.logger().critical("MbEntitySchema", "Update Error",
                                   fmt::format("Error Updating MbEntitySchema\n\t- {}", e.what()));
             throw;
         } catch (const soci::soci_error &e) {
-            tr.rollback();
+            tx.rollback();
             app.logger().critical("MbEntitySchema", "Update Error",
                                   fmt::format("Error Updating MbEntitySchema\n\t- {}", e.what()));
             throw MbException(400, e.what());
         } catch (const std::exception &e) {
-            tr.rollback();
+            tx.rollback();
             app.logger().critical("MbEntitySchema", "Update Error",
                                   fmt::format("Error Updating MbEntitySchema\n\t- {}", e.what()));
             throw MbException(500, e.what());
@@ -977,8 +1003,8 @@ namespace mb {
     }
 
     void MbEntitySchema::dropTable(const MantisBase &app, const std::string &table_id) {
-        const auto &sql = app.db().session();
-        soci::transaction tr(*sql);
+        SchemaTx tx(app);
+        const auto sql = tx.sql;
 
         try {
             // Check if item exists of given id
@@ -1012,14 +1038,14 @@ namespace mb {
             // Remove route for this MbEntity
             app.router().removeSchemaCache(entity_name);
 
-            tr.commit();
+            tx.commit();
         } catch (const MbException &e) {
-            tr.rollback();
+            tx.rollback();
             app.logger().critical("MbEntitySchema", "Drop Error",
                                   fmt::format("Error dropping table schema: {}", e.what()));
             throw;
         } catch (const std::exception &e) {
-            tr.rollback();
+            tx.rollback();
             app.logger().critical("MbEntitySchema", "Drop Error",
                                   fmt::format("Error dropping table schema: {}", e.what()));
             throw MbException(500, e.what());

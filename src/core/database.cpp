@@ -2,6 +2,7 @@
 #include "../../include/mantisbase/mantisbase.h"
 #include "../../include/mantisbase/core/logger/logger.h"
 #include "../../include/mantisbase/core/kv_store.h"
+#include "../../include/mantisbase/core/exceptions.h"
 #include "../../include/mantisbase/utils/utils.h"
 
 #include <private/soci-mktime.h>
@@ -195,13 +196,41 @@ namespace mb {
             }));
             *sql << store_schema.toDDL();
 
-            // Applied CLI schema migrations, used by `migrate apply --down`.
+            // Applied JS migration filenames, used by `migrate apply --down`.
             *sql << "CREATE TABLE IF NOT EXISTS mb_migrations ("
                     "id TEXT PRIMARY KEY, "
-                    "entity_name TEXT NOT NULL, "
-                    "applied_at TEXT NOT NULL, "
-                    "previous_schema TEXT"
+                    "applied_at TEXT NOT NULL"
                     ")";
+            {
+                bool has_legacy_cols = false;
+                if (mbApp.dbType() == "sqlite3") {
+                    const soci::rowset<soci::row> cols = (sql->prepare << "PRAGMA table_info(mb_migrations)");
+                    for (const auto &col: cols) {
+                        if (col.get<std::string>(1) == "entity_name")
+                            has_legacy_cols = true;
+                    }
+                }
+#if MB_HAS_POSTGRESQL
+                else if (mbApp.dbType() == "postgresql") {
+                    int count = 0;
+                    *sql << "SELECT COUNT(*) FROM information_schema.columns "
+                            "WHERE table_schema = 'public' AND table_name = 'mb_migrations' "
+                            "AND column_name = 'entity_name'",
+                            soci::into(count);
+                    has_legacy_cols = count > 0;
+                }
+#endif
+                if (has_legacy_cols) {
+                    *sql << "CREATE TABLE mb_migrations_new ("
+                            "id TEXT PRIMARY KEY, "
+                            "applied_at TEXT NOT NULL"
+                            ")";
+                    *sql << "INSERT INTO mb_migrations_new (id, applied_at) "
+                            "SELECT id, applied_at FROM mb_migrations";
+                    *sql << "DROP TABLE mb_migrations";
+                    *sql << "ALTER TABLE mb_migrations_new RENAME TO mb_migrations";
+                }
+            }
 
             // Sessions table for JWT session tracking
             *sql << "CREATE TABLE IF NOT EXISTS mb_sessions ("
@@ -461,6 +490,9 @@ namespace mb {
     }
 
     std::shared_ptr<soci::session> MbDatabase::session() const {
+        if (m_migrationSession)
+            return m_migrationSession;
+
         const auto start = std::chrono::steady_clock::now();
         auto sql = std::make_shared<soci::session>(*m_connPool);
         const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -471,6 +503,35 @@ namespace mb {
 
     soci::connection_pool &MbDatabase::connectionPool() const {
         return *m_connPool;
+    }
+
+    void MbDatabase::beginMigrationTx() {
+        if (m_migrationSession)
+            throw MbException(500, "A migration transaction is already active.");
+
+        m_migrationSession = std::make_shared<soci::session>(*m_connPool);
+        m_migrationSession->begin();
+    }
+
+    void MbDatabase::commitMigrationTx() {
+        if (!m_migrationSession)
+            return;
+        m_migrationSession->commit();
+        m_migrationSession.reset();
+    }
+
+    void MbDatabase::rollbackMigrationTx() {
+        if (!m_migrationSession)
+            return;
+        try {
+            m_migrationSession->rollback();
+        } catch (const std::exception &) {
+        }
+        m_migrationSession.reset();
+    }
+
+    bool MbDatabase::hasMigrationSession() const {
+        return static_cast<bool>(m_migrationSession);
     }
 
     bool MbDatabase::isConnected() const {
@@ -714,31 +775,37 @@ namespace mb {
 
         mbApp.logger().trace("MbDatabase", "Value Binding", fmt::format("[JS] soci::value binding? {}", nargs - sql_arg - 1));
 
-        soci::row data_row;
-        soci::statement st = nargs < sql_arg + 2
-                                 ? (sql->prepare << query, soci::into(data_row))
-                                 : (sql->prepare << query, soci::use(vals), soci::into(data_row));
-        st.execute(); // Execute statement
+        try {
+            soci::row data_row;
+            soci::statement st = nargs < sql_arg + 2
+                                     ? (sql->prepare << query, soci::into(data_row))
+                                     : (sql->prepare << query, soci::use(vals), soci::into(data_row));
+            st.execute(); // Execute statement
 
-        json results = json::array();
-        while (st.fetch()) {
-            nlohmann::json obj = rowToJson(mbApp.dbType(), data_row);
-            results.push_back(obj);
-        }
+            json results = json::array();
+            while (st.fetch()) {
+                nlohmann::json obj = rowToJson(mbApp.dbType(), data_row);
+                results.push_back(obj);
+            }
 
-        mbApp.logger().trace("MbDatabase", "Query Results", fmt::format("[JS] Results: {}", results.dump()));
+            mbApp.logger().trace("MbDatabase", "Query Results", fmt::format("[JS] Results: {}", results.dump()));
 
-        if (results.empty()) {
-            // Return null
-            duk_push_null(ctx);
+            if (results.empty()) {
+                // Return null
+                duk_push_null(ctx);
+                return 1;
+            }
+
+            // Convert nlohmann::json to JavaScript object
+            std::string results_str = results.size() == 1 ? results[0].dump() : results.dump();
+            duk_push_string(ctx, results_str.c_str());
+            duk_json_decode(ctx, -1);
             return 1;
+        } catch (const std::exception &e) {
+            mbApp.logger().critical("MbDatabase", "Query Failed", fmt::format("[JS] {}", e.what()));
+            duk_error(ctx, DUK_ERR_ERROR, "%s", e.what());
+            return DUK_RET_TYPE_ERROR;
         }
-
-        // Convert nlohmann::json to JavaScript object
-        std::string results_str = results.size() == 1 ? results[0].dump() : results.dump();
-        duk_push_string(ctx, results_str.c_str());
-        duk_json_decode(ctx, -1);
-        return 1;
     }
 
     duk_ret_t MbDatabase::query(duk_context *ctx) const {

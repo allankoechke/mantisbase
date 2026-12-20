@@ -103,6 +103,8 @@ inline mb::json buildAppConfig(const fs::path &baseDir, const std::optional<int>
     args["dataDir"] = (baseDir / "data").string();
     args["publicDir"] = (baseDir / "www").string();
     args["scriptsDir"] = (fs::path(TEST_SOURCE_DIR) / "scripting").string();
+    args["migrationsDir"] = (baseDir / "migrations").string();
+    fs::create_directories(baseDir / "migrations");
     if (port.has_value()) {
         args["serve"] = {{"port", *port}, {"host", "127.0.0.1"}};
     }

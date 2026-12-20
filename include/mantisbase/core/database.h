@@ -95,6 +95,16 @@ namespace mb {
         [[nodiscard]] std::shared_ptr<soci::session> session() const;
 
         /**
+         * Pin one pooled session and begin a transaction for a JS migration.
+         * While active, @ref session returns that same session so schema DDL
+         * and `db.query` share the migration transaction.
+         */
+        void beginMigrationTx();
+        void commitMigrationTx();
+        void rollbackMigrationTx();
+        [[nodiscard]] bool hasMigrationSession() const;
+
+        /**
          * @brief Get access to the underlying connection pool.
          * @return Reference to soci::connection_pool
          */
@@ -147,6 +157,7 @@ namespace mb {
         std::string m_connStr;
         std::unique_ptr<soci::connection_pool> m_connPool;
         const MantisBase &mbApp;
+        mutable std::shared_ptr<soci::session> m_migrationSession;
     };
 
     /**

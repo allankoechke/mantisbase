@@ -11,6 +11,7 @@
 #include <chrono>
 #include <fstream>
 #include <thread>
+#include <unordered_map>
 #include <drogon/drogon.h>
 
 // For thread logger
@@ -295,6 +296,33 @@ namespace mb {
         }
 
         m_entityMap.erase(entity_name);
+    }
+
+    void MbRouter::reloadSchemaCache() const {
+        std::unique_lock lock(m_entityMapMutex);
+
+        std::unordered_map<std::string, nlohmann::json> stored;
+        const auto sql = mbApp().db().session();
+        const soci::rowset<soci::row> rows = (sql->prepare << "SELECT schema FROM mb_tables");
+        for (const auto &row: rows) {
+            const auto schema = row.get<nlohmann::json>("schema");
+            stored.emplace(schema.at("name").get<std::string>(), schema);
+        }
+
+        for (auto it = m_entityMap.begin(); it != m_entityMap.end();) {
+            const auto &name = it->first;
+            if (name == "mb_admins" || name == "mb_service_acc" || stored.contains(name))
+                ++it;
+            else
+                it = m_entityMap.erase(it);
+        }
+
+        for (const auto &[name, schema]: stored) {
+            if (m_entityMap.contains(name)) {
+                m_entityMap.erase(name);
+            }
+            m_entityMap.try_emplace(name, MbEntity(mbApp(), schema));
+        }
     }
 
     void MbRouter::registerAuthRoutes() {
