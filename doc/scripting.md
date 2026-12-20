@@ -10,6 +10,28 @@ The scripts directory is resolved as follows:
 - By default: a `scripts` folder next to the `mantisbase` binary
 - Override with `--scriptsDir /some/path` (see [Command-line options](@ref docs_cmd))
 
+### Modules
+
+`require(id)` loads a CommonJS module and returns `module.exports`. A missing module throws `Cannot find module '<id>'`.
+
+- `require("messaging")` looks for `messaging`, `messaging.js`, or `messaging/index.js` in the scripts directory, then in `scripts/node_modules`.
+- `require("./helper")` is resolved from the file that called `require`.
+- A package directory may set `"main"` in `package.json`. Otherwise `index.js` is used.
+- Loaded modules are cached. A module can assign `module.exports` or add properties to `exports`.
+
+```js
+const ms = require("messaging");
+ms.call_func();
+ms.ClassDef();
+```
+
+```js
+// scripts/messaging.js
+function call_func() {}
+function ClassDef() {}
+module.exports = { call_func: call_func, ClassDef: ClassDef };
+```
+
 ### Type hinting
 
 Copy `mantisbase.d.ts` (repo root) next to your scripts for autocompletion and inline docs in VS Code, Cursor, and other editors with JavaScript type checking:
@@ -18,7 +40,7 @@ Copy `mantisbase.d.ts` (repo root) next to your scripts for autocompletion and i
 cp mantisbase.d.ts ./scripts/
 ```
 
-It covers the whole JS surface: `app` (router, db, settings, auth, API keys, OAuth, mailer, files, logs, realtime, http), `middlewares`, `utils`, `console`, request/response objects, and the `onServerStart` / `onRecordCreated` / `onRecordUpdated` lifecycle hooks.
+It covers the whole JS surface: `app` (router, db, settings, auth, API keys, OAuth, mailer, files, logs, realtime, http), `require`, `middlewares`, `utils`, `console`, request/response objects, and the `onServerStart` / `onRecordCreated` / `onRecordUpdated` lifecycle hooks.
 
 ### Build and runtime switches
 

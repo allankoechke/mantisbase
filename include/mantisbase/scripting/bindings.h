@@ -8,6 +8,8 @@
 
 #ifdef MB_SCRIPTING_ENABLED
 
+#include <string>
+
 struct duk_hthread;
 typedef struct duk_hthread duk_context;
 
@@ -29,6 +31,7 @@ namespace mb {
     void registerLogsBindings(duk_context *ctx);
     void registerRealtimeBindings(duk_context *ctx);
     void registerHttpBindings(duk_context *ctx);
+    void registerRequireBindings(duk_context *ctx, const std::string &scriptsDir);
 }
 
 #endif // MB_SCRIPTING_ENABLED

@@ -157,6 +157,7 @@ if(MB_SCRIPTING_ENABLED)
         src/scripting/bindings/realtime_bindings.cpp
         src/scripting/bindings/http_bindings.cpp
         src/scripting/http_client.cpp
+        src/scripting/module_loader.cpp
     )
 endif()
 

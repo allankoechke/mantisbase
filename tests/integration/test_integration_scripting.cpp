@@ -223,6 +223,17 @@ TEST_F(IntegrationScriptingTest, HttpClientFetchesFilesAndStreams) {
     EXPECT_NE(text.find("OK"), std::string::npos) << text;
 }
 
+TEST_F(IntegrationScriptingTest, RequireLoadsScriptsAndNodeModules) {
+    const auto res = client->Get("/api/v1/test/scripting/require");
+    ASSERT_TRUE(res);
+    ASSERT_EQ(res->status, 200) << res->body;
+
+    const auto body = parseBody(*res);
+    for (const auto &key : {"called", "klass", "greet", "cached", "missing"}) {
+        EXPECT_TRUE(body.value(key, false)) << key << " " << res->body;
+    }
+}
+
 TEST_F(IntegrationScriptingTest, RateLimitBindingLetsDisabledHarnessThrough) {
     const auto res = client->Get("/api/v1/test/scripting/rate-limit");
     ASSERT_TRUE(res);

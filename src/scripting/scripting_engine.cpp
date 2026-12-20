@@ -78,6 +78,7 @@ namespace mb {
         registerFilesBindings(m_ctx);
         registerLogsBindings(m_ctx);
         registerRealtimeBindings(m_ctx);
+        registerRequireBindings(m_ctx, m_app.scriptsDir());
     }
 
     void MbScriptingEngine::loadStartScript() {

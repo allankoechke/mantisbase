@@ -617,6 +617,12 @@ interface MbConsole {
     trace(...args: any[]): void;
 }
 
+/**
+ * Load a CommonJS module from the scripts directory or `scripts/node_modules`.
+ * Throws when the module cannot be found.
+ */
+declare function require(id: string): any;
+
 declare const app: MantisBaseApp;
 declare const middlewares: MbMiddlewares;
 declare const utils: MbUtils;

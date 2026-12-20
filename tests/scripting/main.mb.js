@@ -294,6 +294,29 @@ app.router().get("/api/v1/test/scripting/rate-limit", function (req, res) {
     res.json(200, { reached: true });
 }, middlewares.rateLimit(1, 60, false));
 
+app.router().get("/api/v1/test/scripting/require", function (req, res) {
+    try {
+        var ms = require("messaging");
+        var inst = new ms.ClassDef();
+        var greet = require("greeter");
+        var missing = "";
+        try {
+            require("no-such-module");
+        } catch (err) {
+            missing = "" + err;
+        }
+        res.json(200, {
+            called: ms.call_func() === "called",
+            klass: inst.ok === true,
+            greet: greet.hello() === "hi",
+            cached: require("messaging") === ms,
+            missing: missing.indexOf("Cannot find module") >= 0
+        });
+    } catch (err) {
+        res.json(500, { error: "" + err });
+    }
+});
+
 app.router().get("/api/v1/test/scripting/http", function (req, res) {
     var base = "http://127.0.0.1:" + app.port;
     try {
