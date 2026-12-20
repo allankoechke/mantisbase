@@ -1,10 +1,15 @@
 <script lang="ts">
+  import { onMount } from 'svelte'
   import DashboardLayout from './lib/DashboardLayout.svelte'
+  import PlaceholderPage from './pages/PlaceholderPage.svelte'
+  import { authState } from './lib/auth.svelte'
   import { getHealth } from './lib/api'
   import { applyTheme, readStoredTheme, type ThemeName } from './lib/theme'
+  import { matchRoute, navigate, startRouter, subscribeRoute, type RouteMatch } from './lib/router'
 
   let theme = $state<ThemeName>(readStoredTheme())
   let healthLabel = $state('Checking API…')
+  let route = $state<RouteMatch>(matchRoute())
 
   $effect(() => {
     applyTheme(theme)
@@ -22,35 +27,86 @@
     return () => controller.abort()
   })
 
+  onMount(() => {
+    const stopRouter = startRouter()
+    const stopSub = subscribeRoute(() => {
+      route = matchRoute()
+    })
+    route = matchRoute()
+    return () => {
+      stopSub()
+      stopRouter()
+    }
+  })
+
+  $effect(() => {
+    if (!authState.ready) return
+
+    if (route.name === 'setup') return
+
+    if (!authState.authenticated && route.name !== 'login') {
+      navigate('/login', true)
+      return
+    }
+
+    if (authState.authenticated && (route.name === 'login' || route.name === 'unknown')) {
+      navigate('/entities', true)
+    }
+  })
+
   function toggleTheme() {
     theme = theme === 'dark' ? 'light' : 'dark'
   }
 </script>
 
-<DashboardLayout {theme} onToggleTheme={toggleTheme}>
-  {#snippet sidebar()}
-    <div class="pane">
-      <div class="pane-head">
-        <h2>Entities</h2>
-        <button class="ghost" type="button" disabled>+ New</button>
+{#if route.name === 'setup'}
+  <PlaceholderPage title="Setup" detail="Create the first admin account." />
+{:else if route.name === 'login' || !authState.authenticated}
+  <PlaceholderPage title="Login" detail="Admin sign-in will appear here." />
+{:else}
+  <DashboardLayout {theme} onToggleTheme={toggleTheme}>
+    {#snippet sidebar()}
+      <div class="pane">
+        <div class="pane-head">
+          <h2>Entities</h2>
+          <button class="ghost" type="button" disabled>+ New</button>
+        </div>
+        <input class="search" type="search" placeholder="Search entities..." disabled />
+        <p class="hint">Entity list will appear here.</p>
       </div>
-      <input class="search" type="search" placeholder="Search entities..." disabled />
-      <p class="hint">Entity list will appear here.</p>
-    </div>
-  {/snippet}
+    {/snippet}
 
-  {#snippet header()}
-    <div class="title-block">
-      <h1>Select an entity</h1>
-      <p>{healthLabel}</p>
-    </div>
-    <button class="primary" type="button" disabled>New Record</button>
-  {/snippet}
+    {#snippet header()}
+      <div class="title-block">
+        <h1>
+          {#if route.name === 'entity'}
+            Entity '{route.params.name}'
+          {:else if route.name === 'logs'}
+            Logs
+          {:else if route.name === 'admins'}
+            Admins
+          {:else if route.name === 'settings'}
+            Settings
+          {:else}
+            Select an entity
+          {/if}
+        </h1>
+        <p>{healthLabel}</p>
+      </div>
+      <button class="primary" type="button" disabled>New Record</button>
+    {/snippet}
 
-  <div class="empty-table">
-    <p>No entity selected.</p>
-  </div>
-</DashboardLayout>
+    <div class="empty-table">
+      <p>
+        {#if route.name === 'entity'}
+          Records for {route.params.name} will appear here.
+        {:else}
+          No entity selected.
+        {/if}
+      </p>
+    </div>
+  </DashboardLayout>
+{/if}
 
 <style>
   .pane {
@@ -89,16 +145,6 @@
   .title-block {
     flex: 1;
     min-width: 0;
-  }
-
-  @media (max-width: 860px) {
-    h1 {
-      font-size: 1rem;
-    }
-
-    .title-block p {
-      display: none;
-    }
   }
 
   .title-block p,
@@ -140,5 +186,15 @@
     display: grid;
     place-items: center;
     background: var(--mb-bg-elevated);
+  }
+
+  @media (max-width: 860px) {
+    h1 {
+      font-size: 1rem;
+    }
+
+    .title-block p {
+      display: none;
+    }
   }
 </style>
