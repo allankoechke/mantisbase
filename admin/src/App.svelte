@@ -1,9 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import DashboardLayout from './lib/DashboardLayout.svelte'
-  import PlaceholderPage from './pages/PlaceholderPage.svelte'
+  import LoginPage from './pages/LoginPage.svelte'
   import SetupPage from './pages/SetupPage.svelte'
-  import { authState } from './lib/auth.svelte'
+  import { authState, logout, refreshSession } from './lib/auth.svelte'
   import { getHealth } from './lib/api'
   import { applyTheme, readStoredTheme, type ThemeName } from './lib/theme'
   import { matchRoute, navigate, startRouter, subscribeRoute, type RouteMatch } from './lib/router'
@@ -34,6 +34,7 @@
       route = matchRoute()
     })
     route = matchRoute()
+    void refreshSession()
     return () => {
       stopSub()
       stopRouter()
@@ -58,14 +59,21 @@
   function toggleTheme() {
     theme = theme === 'dark' ? 'light' : 'dark'
   }
+
+  async function handleLogout() {
+    await logout()
+    navigate('/login', true)
+  }
 </script>
 
-{#if route.name === 'setup'}
+{#if !authState.ready && route.name !== 'setup'}
+  <main class="boot">Checking session…</main>
+{:else if route.name === 'setup'}
   <SetupPage />
 {:else if route.name === 'login' || !authState.authenticated}
-  <PlaceholderPage title="Login" detail="Admin sign-in will appear here." />
+  <LoginPage />
 {:else}
-  <DashboardLayout {theme} onToggleTheme={toggleTheme}>
+  <DashboardLayout {theme} onToggleTheme={toggleTheme} onLogout={handleLogout}>
     {#snippet sidebar()}
       <div class="pane">
         <div class="pane-head">
@@ -187,6 +195,13 @@
     display: grid;
     place-items: center;
     background: var(--mb-bg-elevated);
+  }
+
+  .boot {
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    color: var(--mb-muted);
   }
 
   @media (max-width: 860px) {

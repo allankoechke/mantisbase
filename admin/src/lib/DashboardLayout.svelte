@@ -5,12 +5,14 @@
   let {
     theme,
     onToggleTheme,
+    onLogout,
     sidebar,
     header,
     children,
   }: {
     theme: 'light' | 'dark'
     onToggleTheme: () => void
+    onLogout: () => void
     sidebar: Snippet
     header: Snippet
     children: Snippet
@@ -37,7 +39,7 @@
       <span class="icon" aria-hidden="true">{theme === 'dark' ? '☀' : '☾'}</span>
       <span class="sr-only">Toggle theme</span>
     </button>
-    <button class="rail-btn" type="button" title="Log out" disabled>
+    <button class="rail-btn" type="button" title="Log out" onclick={onLogout}>
       <span class="icon" aria-hidden="true">⎋</span>
       <span class="sr-only">Log out</span>
     </button>
