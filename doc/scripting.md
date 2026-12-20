@@ -76,7 +76,7 @@ Copy `mantisbase.d.ts` (repo root) next to your scripts for autocompletion and i
 cp mantisbase.d.ts ./scripts/
 ```
 
-It covers the whole JS surface: `app` (router, db, settings, auth, API keys, OAuth, mailer, files, logs, realtime), `requests`, `require`, `middlewares`, `utils`, `console`, request/response objects, and the `onServerStart` / `onRecordCreated` / `onRecordUpdated` lifecycle hooks.
+It covers the whole JS surface: `app` (router, db, settings, auth, API keys, OAuth, mailer, files, logs, realtime), `requests`, `require`, `workers`, `middlewares`, `utils`, `console`, request/response objects, and the `onServerStart` / `onRecordCreated` / `onRecordUpdated` lifecycle hooks.
 
 ### Build and runtime switches
 
@@ -88,11 +88,11 @@ It covers the whole JS surface: `app` (router, db, settings, auth, API keys, OAu
 
 ### Thread safety
 
-All JavaScript execution uses a **single Duktape context** guarded by a mutex. One script runs at a time. JavaScript routes run on a worker thread, not the server event loop, so a script can call back into this server's C++ routes with `requests`. Keep handlers fast.
+Main-script JavaScript uses a **single Duktape context** guarded by a mutex. One main script runs at a time. JavaScript routes run off the server event loop, so a script can call back into this server's C++ routes with `requests`. Keep handlers fast.
 
 A script route holds the script lock until the handler returns. That includes time spent blocked in `requests.get`, `receive`, or `next`. Another script route waits for the lock before any of its JavaScript runs. A script route must not request another script route: the first call holds the lock, and the second call waits for it.
 
-There are no script workers and no shared JavaScript threads. Incoming WebSocket frames and SSE events are queued by the network thread. They reach JavaScript only when the script calls `receive` or `next`.
+`workers.run(path)` starts a script on its own thread and its own Duktape heap. That worker does not share JavaScript objects with the main script, and it does not take the main script lock. Incoming WebSocket frames and SSE events are queued by the network thread. They reach JavaScript only when the script calls `receive` or `next`.
 
 ## Application
 Mantis exposes a global object `app` that provides access to the following properties. Despite them being both `READ` and `WRITE`, note that some of these properties are evaluated only once when initializing, as such, update to the values will not have any impact.
@@ -465,7 +465,7 @@ Mantis exposes an object `utils` which has the following utility functions.
 Define any of these functions in `main.mb.js`. A missing hook is ignored. An error inside a hook is printed and does not stop the server.
 
 - `onServerStart()`: runs after scripts load, before the server listens.
-- `onServerShutdown()`: runs before the scripting engine is destroyed.
+- `onServerShutdown()`: runs after script workers are stopped, and before the scripting engine is destroyed.
 - `onRecordCreated(entity, recordId)`: runs after a record is created.
 - `onRecordUpdated(entity, recordId)`: runs after a record is updated.
 
@@ -476,6 +476,43 @@ function onServerStart() {
 
 function onRecordCreated(entity, recordId) {
     console.log(entity + " " + recordId);
+}
+```
+
+### Workers
+
+`workers.run(path)` runs a script file on a background thread and returns a handle. The path is resolved from the scripts directory. A missing file, or a path that leaves that directory, throws `Cannot find script '<path>'`.
+
+Each worker gets its own heap, `require`, `requests`, `app`, `console`, and `utils`. It does not get `app.router()`, request objects, or response objects, so it cannot register routes. At most 32 workers can run at once.
+
+The handle methods are:
+
+| Method | Meaning |
+|---|---|
+| `running()` | `true` while the worker thread is still executing |
+| `error()` | Empty when the script finished cleanly, otherwise the error text |
+| `path()` | Absolute path of the script |
+| `stop()` | Asks the worker to stop. The script must check `workers.stopping()` |
+| `join()` | Waits until the worker finishes and returns `true` |
+| `join(timeoutMs)` | Waits up to `timeoutMs` and returns `false` if the worker is still running |
+
+`workers.stopping()` is `true` on a worker thread after `stop()` or server shutdown. On the main script it is `false`. A worker that loops must check `workers.stopping()` and return. The runtime cannot interrupt a tight JavaScript loop.
+
+Before the app exits, MantisBase asks every worker to stop and joins every worker thread. `onServerShutdown()` runs after that join. A worker blocked in `requests` finishes that call, then sees the stop flag on the next `workers.stopping()` check.
+
+```js
+const worker = workers.run("jobs/sync.js");
+worker.join();
+if (worker.error())
+    console.log(worker.error());
+```
+
+```js
+// scripts/jobs/sync.js
+while (!workers.stopping()) {
+    const health = requests.get("http://127.0.0.1:" + app.port + "/api/v1/health");
+    if (!health.ok)
+        console.log(health.error);
 }
 ```
 

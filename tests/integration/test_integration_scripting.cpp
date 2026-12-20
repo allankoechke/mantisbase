@@ -234,6 +234,28 @@ TEST_F(IntegrationScriptingTest, RequireLoadsScriptsAndNodeModules) {
     }
 }
 
+TEST_F(IntegrationScriptingTest, WorkerRunsScriptAndReportsErrors) {
+    const auto res = client->Get("/api/v1/test/scripting/worker");
+    ASSERT_TRUE(res);
+    ASSERT_EQ(res->status, 200) << res->body;
+
+    const auto body = parseBody(*res);
+    for (const auto &key : {"joined", "failed", "missing", "outside", "stopping", "path"}) {
+        EXPECT_TRUE(body.value(key, false)) << key << " " << res->body;
+    }
+}
+
+TEST_F(IntegrationScriptingTest, WorkerLoopIsStoppedOnShutdown) {
+    const auto started = client->Get("/api/v1/test/scripting/worker-loop");
+    ASSERT_TRUE(started);
+    ASSERT_EQ(started->status, 200) << started->body;
+    EXPECT_TRUE(parseBody(*started).value("started", false));
+
+    const auto ping = client->Get("/api/v1/test/scripting/ping");
+    ASSERT_TRUE(ping);
+    ASSERT_EQ(ping->status, 200);
+}
+
 TEST_F(IntegrationScriptingTest, RateLimitBindingLetsDisabledHarnessThrough) {
     const auto res = client->Get("/api/v1/test/scripting/rate-limit");
     ASSERT_TRUE(res);

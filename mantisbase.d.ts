@@ -615,6 +615,37 @@ interface MbHttp {
     eventSource(url: string, options?: MbHttpOptions): MbEventSource;
 }
 
+/** Handle for a script started with `workers.run`. */
+interface MbWorker {
+    /** `true` while the worker thread is still executing. */
+    running(): boolean;
+    /** Empty when the script finished cleanly, otherwise the error text. */
+    error(): string;
+    /** Absolute path of the worker script. */
+    path(): string;
+    /** Ask the worker to stop. The script must check `workers.stopping()`. */
+    stop(): void;
+    /**
+     * Wait until the worker finishes.
+     * With `timeoutMs`, returns `false` if the worker is still running.
+     */
+    join(timeoutMs?: number): boolean;
+}
+
+/** Background script workers. Each worker has its own heap and thread. */
+interface MbWorkers {
+    /**
+     * Run a script file from the scripts directory on a new thread.
+     * Throws `Cannot find script` when the file is missing or the path leaves the scripts directory.
+     */
+    run(path: string): MbWorker;
+    /**
+     * `true` on a worker thread after `stop()` or server shutdown.
+     * Always `false` on the main script.
+     */
+    stopping(): boolean;
+}
+
 /** Console output (goes to the server stdout). */
 interface MbConsole {
     /** Alias of `info`. Writes an `[INFO]` line. */
@@ -643,6 +674,7 @@ declare var __dirname: string | undefined;
 
 declare const app: MantisBaseApp;
 declare const requests: MbHttp;
+declare const workers: MbWorkers;
 declare const middlewares: MbMiddlewares;
 declare const utils: MbUtils;
 declare const console: MbConsole;

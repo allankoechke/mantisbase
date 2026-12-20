@@ -22,6 +22,7 @@ namespace mb {
     class MbHttp;
     class MbRequest;
     class MbResponse;
+    class MbScriptWorkers;
 
     /**
      * @brief Owns the Duktape heap and serializes all JS execution.
@@ -51,11 +52,17 @@ namespace mb {
         void fireOnRecordCreated(const std::string &entity, const std::string &recordId);
         void fireOnRecordUpdated(const std::string &entity, const std::string &recordId);
 
-        [[nodiscard]] duk_context *ctx() const { return m_ctx; }
+        [[nodiscard]] duk_context *ctx() const;
         [[nodiscard]] bool isActive() const { return m_ctx != nullptr; }
 
         /** Active engine for bindings (set for lifetime of init..destroy). */
         [[nodiscard]] static MbScriptingEngine *active();
+
+        /** Bind this thread to a worker heap. Pass nullptr to restore the main heap. */
+        void setThreadContext(duk_context *ctx);
+
+        /** Ask every script worker to stop and join its thread. */
+        void stopWorkers();
 
         /** Run @p fn while holding the script mutex. */
         template<typename Fn>
@@ -76,6 +83,7 @@ namespace mb {
         MantisBase &m_app;
         duk_context *m_ctx = nullptr;
         std::unique_ptr<MbHttp> m_http;
+        std::unique_ptr<MbScriptWorkers> m_workers;
         mutable std::mutex m_mutex;
         static MbScriptingEngine *s_active;
     };

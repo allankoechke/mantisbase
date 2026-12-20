@@ -317,6 +317,47 @@ app.router().get("/api/v1/test/scripting/require", function (req, res) {
     }
 });
 
+app.router().get("/api/v1/test/scripting/worker", function (req, res) {
+    try {
+        var worker = workers.run("worker-job.js");
+        var joined = worker.join(15000);
+        var failed = workers.run("worker-fail.js");
+        var failJoined = failed.join(5000);
+        var missing = "";
+        var outside = "";
+        try {
+            workers.run("no-such-worker.js");
+        } catch (err) {
+            missing = "" + err;
+        }
+        try {
+            workers.run("../CMakeLists.txt");
+        } catch (err) {
+            outside = "" + err;
+        }
+        res.json(200, {
+            joined: joined === true && worker.running() === false && worker.error() === "",
+            failed: failJoined === true && failed.error().indexOf("worker failed") >= 0,
+            missing: missing.indexOf("Cannot find script") >= 0,
+            outside: outside.indexOf("Cannot find script") >= 0,
+            stopping: workers.stopping() === false,
+            path: worker.path().indexOf("worker-job.js") >= 0,
+            error: worker.error()
+        });
+    } catch (err) {
+        res.json(500, { error: "" + err });
+    }
+});
+
+app.router().get("/api/v1/test/scripting/worker-loop", function (req, res) {
+    try {
+        workers.run("worker-loop.js");
+        res.json(200, { started: true, stopping: workers.stopping() === false });
+    } catch (err) {
+        res.json(500, { error: "" + err });
+    }
+});
+
 app.router().get("/api/v1/test/scripting/http", function (req, res) {
     var base = "http://127.0.0.1:" + app.port;
     try {

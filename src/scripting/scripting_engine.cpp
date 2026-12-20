@@ -8,6 +8,7 @@
 #include "../../include/mantisbase/mantisbase.h"
 #include "../../include/mantisbase/scripting/bindings.h"
 #include "../../include/mantisbase/scripting/http_client.h"
+#include "../../include/mantisbase/scripting/workers.h"
 #include "../../include/mantisbase/core/http.h"
 
 #include <filesystem>
@@ -17,11 +18,17 @@
 namespace fs = std::filesystem;
 
 namespace mb {
+    namespace {
+        thread_local duk_context *t_thread_ctx = nullptr;
+    }
+
     MbScriptingEngine *MbScriptingEngine::s_active = nullptr;
 
     MbScriptingEngine::MbScriptingEngine(MantisBase &app) : m_app(app) {}
 
     MbScriptingEngine::~MbScriptingEngine() {
+        stopWorkers();
+        m_workers.reset();
         if (s_active == this) {
             s_active = nullptr;
         }
@@ -34,6 +41,19 @@ namespace mb {
 
     MbScriptingEngine *MbScriptingEngine::active() {
         return s_active;
+    }
+
+    duk_context *MbScriptingEngine::ctx() const {
+        return t_thread_ctx ? t_thread_ctx : m_ctx;
+    }
+
+    void MbScriptingEngine::setThreadContext(duk_context *ctx) {
+        t_thread_ctx = ctx;
+    }
+
+    void MbScriptingEngine::stopWorkers() {
+        if (m_workers)
+            m_workers->stopAll();
     }
 
     bool MbScriptingEngine::isRuntimeDisabled() const {
@@ -62,6 +82,7 @@ namespace mb {
 
         s_active = this;
         m_http = std::make_unique<MbHttp>();
+        m_workers = std::make_unique<MbScriptWorkers>(m_app, *this);
         registerBindings();
     }
 
@@ -82,6 +103,7 @@ namespace mb {
         registerLogsBindings(m_ctx);
         registerRealtimeBindings(m_ctx);
         registerRequireBindings(m_ctx, m_app.scriptsDir());
+        registerWorkerBindings(m_ctx, m_workers.get());
     }
 
     void MbScriptingEngine::loadStartScript() {
@@ -162,12 +184,14 @@ namespace mb {
     }
 
     void MbScriptingEngine::fireOnServerShutdown() {
+        stopWorkers();
         if (!m_ctx) {
             return;
         }
         withLock([&]() {
             MbScriptingHooks::fireOnServerShutdown(m_ctx);
         });
+        stopWorkers();
     }
 
     void MbScriptingEngine::fireOnRecordCreated(const std::string &entity, const std::string &recordId) {

@@ -16,6 +16,7 @@ typedef struct duk_hthread duk_context;
 namespace mb {
     class MantisBase;
     class MbHttp;
+    class MbScriptWorkers;
 
     void registerAppBindings(duk_context *ctx, MantisBase *app);
     void registerConsoleBindings(duk_context *ctx);
@@ -33,6 +34,7 @@ namespace mb {
     void registerRealtimeBindings(duk_context *ctx);
     void registerHttpBindings(duk_context *ctx, MbHttp *http);
     void registerRequireBindings(duk_context *ctx, const std::string &scriptsDir);
+    void registerWorkerBindings(duk_context *ctx, MbScriptWorkers *workers);
 }
 
 #endif // MB_SCRIPTING_ENABLED
