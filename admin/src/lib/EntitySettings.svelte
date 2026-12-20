@@ -32,7 +32,7 @@
   let fkOnDelete = $state('RESTRICT')
 
   const fields = $derived(schema?.fields ?? [])
-  const constraintChange = $derived(required || unique)
+  const constraintChange = $derived(required || unique || Boolean(fkEntity))
 
   async function load() {
     error = ''
