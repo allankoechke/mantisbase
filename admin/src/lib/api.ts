@@ -21,6 +21,7 @@ type RequestOptions = {
   body?: unknown
   headers?: Record<string, string>
   signal?: AbortSignal
+  token?: string
 }
 
 let unauthorizedHandler: ((error: ApiError) => void) | null = null
@@ -59,6 +60,9 @@ async function parseBody(response: Response): Promise<unknown> {
 
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = { ...(options.headers ?? {}) }
+  if (options.token) {
+    headers.Authorization = `Bearer ${options.token}`
+  }
   let body: BodyInit | undefined
 
   if (options.body instanceof FormData) {

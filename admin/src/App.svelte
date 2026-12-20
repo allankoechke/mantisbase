@@ -2,6 +2,7 @@
   import { onMount } from 'svelte'
   import DashboardLayout from './lib/DashboardLayout.svelte'
   import PlaceholderPage from './pages/PlaceholderPage.svelte'
+  import SetupPage from './pages/SetupPage.svelte'
   import { authState } from './lib/auth.svelte'
   import { getHealth } from './lib/api'
   import { applyTheme, readStoredTheme, type ThemeName } from './lib/theme'
@@ -60,7 +61,7 @@
 </script>
 
 {#if route.name === 'setup'}
-  <PlaceholderPage title="Setup" detail="Create the first admin account." />
+  <SetupPage />
 {:else if route.name === 'login' || !authState.authenticated}
   <PlaceholderPage title="Login" detail="Admin sign-in will appear here." />
 {:else}
