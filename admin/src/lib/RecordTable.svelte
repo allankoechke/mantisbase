@@ -123,6 +123,21 @@
   }
 
   $effect(() => {
+    const topic = entity
+    const source = new EventSource(`/api/v1/realtime?topics=${encodeURIComponent(topic)}`, {
+      withCredentials: true,
+    })
+    const refresh = () => {
+      void loadPage(after)
+    }
+    source.addEventListener('change', refresh)
+    return () => {
+      source.removeEventListener('change', refresh)
+      source.close()
+    }
+  })
+
+  $effect(() => {
     entity
     cursorStack = []
     after = ''

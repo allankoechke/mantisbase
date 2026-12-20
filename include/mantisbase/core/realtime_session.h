@@ -6,7 +6,8 @@
  * - **Connect**: optional credentials; invalid tokens become guest.
  * - **Subscribe**: re-resolve token, upgrade auth, filter topics by entity list/get rules.
  *
- * Token precedence (realtime only): `?token=` query param overrides `Authorization: Bearer`.
+ * Token precedence (realtime only): `?token=` query param overrides `Authorization: Bearer`,
+ * which overrides the HttpOnly `mb_token` cookie.
  * Session IDs use the prefixes `rt_sse_` and `rt_ws_`.
  *
  * @see sse.h
@@ -83,7 +84,7 @@ namespace mb {
 
     /**
      * @brief Resolve bearer/API-key token from a realtime HTTP upgrade or SSE request.
-     * @param req Drogon request (`?token=` wins over `Authorization: Bearer`).
+     * @param req Drogon request (`?token=` wins over `Authorization: Bearer`, then `mb_token`).
      * @return Trimmed token string, or empty for unauthenticated connect.
      */
     [[nodiscard]] MANTISBASE_API std::string resolveRealtimeToken(const drogon::HttpRequestPtr &req);
