@@ -1,5 +1,6 @@
 <script lang="ts">
   import { apiDelete, apiGet, apiPost, ApiError } from '../lib/api'
+  import IconBtn from '../lib/IconBtn.svelte'
 
   type ApiKey = {
     id: string
@@ -97,7 +98,7 @@
               <td>{key.label}</td>
               <td>{key.created || '—'}</td>
               <td>{key.last_used || '—'}</td>
-              <td class="row-actions"><button class="danger" type="button" onclick={() => (pendingRevoke = key)}>Revoke</button></td>
+              <td class="row-actions"><IconBtn icon="revoke" label="Revoke" tone="delete" onclick={() => (pendingRevoke = key)} /></td>
             </tr>
           {/each}
         {/if}

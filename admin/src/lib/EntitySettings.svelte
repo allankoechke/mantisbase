@@ -1,5 +1,8 @@
 <script lang="ts">
   import { apiDelete, apiGet, apiPatch, ApiError } from './api'
+  import { apiDocs } from './apiDocs'
+  import Drawer from './Drawer.svelte'
+  import IconBtn from './IconBtn.svelte'
   import { hrefFor, navigate } from './router'
   import { bumpSchemas } from './schemas.svelte'
   import {
@@ -36,6 +39,7 @@
   let rules = $state<Record<string, AccessRule>>({})
   let auth = $state<AuthFlags>({})
   let editingField = $state<SchemaField | null>(null)
+  let fieldFormOpen = $state(false)
   let pendingDelete = $state(false)
 
   const fields = $derived(schema?.fields ?? [])
@@ -71,6 +75,7 @@
   })
 
   function startEdit(field: SchemaField) {
+    fieldFormOpen = true
     editingField = field
     name = field.name
     type = field.type
@@ -84,6 +89,16 @@
     fkEntity = field.foreign_key?.entity ?? ''
     fkField = field.foreign_key?.field || 'id'
     fkOnDelete = field.foreign_key?.on_delete || 'RESTRICT'
+  }
+
+  function openAddField() {
+    resetFieldForm()
+    fieldFormOpen = true
+  }
+
+  function closeFieldForm() {
+    resetFieldForm()
+    fieldFormOpen = false
   }
 
   function resetFieldForm() {
@@ -130,7 +145,7 @@
       schema = updated.schema
       bumpSchemas()
       notice = editingField ? `Updated field ${name}.` : `Added field ${name}.`
-      resetFieldForm()
+      closeFieldForm()
     } catch (err) {
       error = err instanceof ApiError ? err.message : editingField ? 'Could not update field.' : 'Could not add field.'
     } finally {
@@ -212,29 +227,19 @@
     }
   }
 
-  function apiDocs(current: EntitySchema): string {
-    const sample: Record<string, unknown> = {}
-    for (const field of current.fields ?? []) {
-      if (field.system || field.writable === false) continue
-      sample[field.name] = field.type === 'bool' ? true : field.type === 'int' ? 1 : field.type === 'json' ? {} : 'value'
-    }
-    return [
-      `GET /api/v1/entities/${current.name}?limit=50`,
-      `GET /api/v1/entities/${current.name}/:id`,
-      current.type === 'view' ? '# view entities are read-only' : `POST /api/v1/entities/${current.name}`,
-      current.type === 'view' ? '' : JSON.stringify(sample, null, 2),
-      current.type === 'view' ? '' : `PATCH /api/v1/entities/${current.name}/:id`,
-      current.type === 'view' ? '' : `DELETE /api/v1/entities/${current.name}/:id`,
-    ]
-      .filter(Boolean)
-      .join('\n')
-  }
 </script>
 
 <section class="settings">
-  <div class="toolbar">
-    <a class="ghost" href={hrefFor(`/entities/${encodeURIComponent(entity)}`)}>Back to records</a>
-    <button class="danger" type="button" onclick={() => (pendingDelete = true)}>Delete schema</button>
+  <div class="toolbar settings-toolbar">
+    <IconBtn
+      icon="back"
+      label="Back to records"
+      href={hrefFor(`/entities/${encodeURIComponent(entity)}`)}
+    />
+    {#if schema && schema.type !== 'view'}
+      <button class="primary" type="button" onclick={openAddField}>+ Add field</button>
+    {/if}
+    <IconBtn icon="delete" label="Delete schema" tone="delete" onclick={() => (pendingDelete = true)} />
   </div>
 
   {#if error}
@@ -273,8 +278,8 @@
               </td>
               <td class="row-actions">
                 {#if !field.system}
-                  <button class="primary" type="button" disabled={saving} onclick={() => startEdit(field)}>Edit</button>
-                  <button class="danger" type="button" disabled={saving} onclick={() => removeField(field)}>Delete</button>
+                  <IconBtn icon="edit" label="Edit" tone="edit" disabled={saving} onclick={() => startEdit(field)} />
+                  <IconBtn icon="delete" label="Delete" tone="delete" disabled={saving} onclick={() => removeField(field)} />
                 {/if}
               </td>
             </tr>
@@ -284,8 +289,12 @@
     </div>
 
     {#if schema.type !== 'view'}
-      <form class="card form-grid pad" onsubmit={addField}>
-        <h3>{editingField ? `Edit field ${editingField.name}` : 'Add field'}</h3>
+      <Drawer
+        title={editingField ? `Edit field ${editingField.name}` : 'Add field'}
+        open={fieldFormOpen}
+        onClose={closeFieldForm}
+      >
+      <form class="form-grid" onsubmit={addField}>
         <label class="stack-label">Name <input bind:value={name} required /></label>
         <label class="stack-label">
           Type
@@ -360,14 +369,13 @@
           <p class="muted">On SQLite, required/unique/FK changes rebuild the table and return 400 if existing rows cannot satisfy the change.</p>
         {/if}
         <div class="dialog-actions">
-          {#if editingField}
-            <button class="ghost" type="button" onclick={resetFieldForm}>Cancel</button>
-          {/if}
+          <button class="ghost" type="button" onclick={closeFieldForm}>Cancel</button>
           <button class="primary" type="submit" disabled={saving}>
             {saving ? 'Saving…' : editingField ? 'Save field' : 'Add field'}
           </button>
         </div>
       </form>
+      </Drawer>
     {:else}
       <div class="card pad">
         <h3>View query</h3>
@@ -442,7 +450,9 @@
 <style>
   .settings {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.9rem;
+    min-width: 0;
   }
 
   .pad {
@@ -453,16 +463,22 @@
     margin: 0;
   }
 
-  a.ghost {
-    text-decoration: none;
-    display: inline-flex;
+  .settings-toolbar {
+    align-items: center;
   }
 
   .rule-row {
     display: grid;
-    grid-template-columns: 80px 140px 1fr 1fr;
+    grid-template-columns: 80px 140px minmax(0, 1fr) minmax(0, 1fr);
     gap: 0.45rem;
     align-items: center;
+    min-width: 0;
+  }
+
+  .rule-row select,
+  .rule-row input {
+    min-width: 0;
+    width: 100%;
   }
 
   pre {

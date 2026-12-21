@@ -120,19 +120,15 @@
 <style>
   .shell {
     min-height: 100vh;
-    padding: 1.25rem;
-    background: color-mix(in srgb, var(--mb-navy) 12%, var(--mb-bg));
+    background: var(--mb-bg);
   }
 
   .layout {
     display: grid;
     grid-template-columns: 64px minmax(0, 1fr);
-    min-height: calc(100vh - 2.5rem);
+    min-height: 100vh;
     background: var(--mb-bg-elevated);
-    border: 1px solid var(--mb-border);
-    border-radius: 18px;
     overflow: hidden;
-    box-shadow: var(--mb-shadow);
   }
 
   .layout.has-sidebar {
@@ -207,6 +203,7 @@
     display: flex;
     flex-direction: column;
     background: var(--mb-bg);
+    overflow: hidden;
   }
 
   .main-header {
@@ -222,7 +219,9 @@
 
   .main-body {
     flex: 1;
+    min-width: 0;
     min-height: 0;
+    overflow: auto;
     padding: 1.1rem 1.25rem 1.25rem;
   }
 
@@ -244,15 +243,10 @@
   }
 
   @media (max-width: 860px) {
-    .shell {
-      padding: 0;
-    }
-
     .layout,
     .layout.has-sidebar {
       grid-template-columns: 64px minmax(0, 1fr);
       min-height: 100vh;
-      border-radius: 0;
     }
 
     .sidebar {

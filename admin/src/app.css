@@ -133,14 +133,109 @@ textarea {
   box-shadow: var(--mb-shadow);
 }
 
-.dialog-backdrop {
+.dialog-backdrop,
+.drawer-backdrop {
   position: fixed;
   inset: 0;
   background: rgba(7, 11, 20, 0.45);
+  z-index: 20;
+}
+
+.dialog-backdrop {
   display: grid;
   place-items: center;
   padding: 1rem;
-  z-index: 20;
+}
+
+.drawer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(440px, 100%);
+  background: var(--mb-bg-elevated);
+  border-left: 1px solid var(--mb-border);
+  box-shadow: var(--mb-shadow);
+  display: flex;
+  flex-direction: column;
+}
+
+.drawer.wide {
+  width: min(560px, 100%);
+}
+
+.drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 1rem 1.1rem;
+  border-bottom: 1px solid var(--mb-border);
+}
+
+.drawer-head h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.drawer-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 1rem 1.1rem 1.2rem;
+}
+
+.icon-btn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid var(--mb-border);
+  background: var(--mb-bg-elevated);
+  color: var(--mb-fg);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  text-decoration: none;
+  flex: 0 0 auto;
+}
+
+.icon-btn svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.icon-btn.edit,
+.icon-btn.accent {
+  color: var(--mb-accent);
+  border-color: color-mix(in srgb, var(--mb-accent) 45%, var(--mb-border));
+  background: color-mix(in srgb, var(--mb-accent) 12%, var(--mb-bg-elevated));
+}
+
+.icon-btn.delete {
+  color: var(--mb-danger);
+  border-color: color-mix(in srgb, var(--mb-danger) 40%, var(--mb-border));
+  background: color-mix(in srgb, var(--mb-danger) 12%, var(--mb-bg-elevated));
+}
+
+.icon-btn.view {
+  color: var(--mb-ok);
+  border-color: color-mix(in srgb, var(--mb-ok) 40%, var(--mb-border));
+  background: color-mix(in srgb, var(--mb-ok) 12%, var(--mb-bg-elevated));
+}
+
+.icon-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.icon-btn:hover:not(:disabled) {
+  filter: brightness(1.08);
 }
 
 .dialog {
@@ -193,6 +288,9 @@ textarea {
 
 .table-card {
   overflow: auto;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
   border: 1px solid var(--mb-border);
   border-radius: 12px;
   background: var(--mb-bg-elevated);
@@ -248,7 +346,9 @@ textarea {
 
 .sys-page {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.9rem;
+  min-width: 0;
 }
 
 .pad {
@@ -336,6 +436,16 @@ textarea {
 .row-actions {
   display: flex;
   gap: 0.35rem;
+}
+
+td.row-actions,
+th.row-actions {
+  display: table-cell;
+  white-space: nowrap;
+}
+
+td.row-actions .icon-btn + .icon-btn {
+  margin-left: 0.35rem;
 }
 
 .secret {

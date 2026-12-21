@@ -1,5 +1,6 @@
 <script lang="ts">
   import { apiDelete, apiGet, apiPatch, apiPost, ApiError } from '../lib/api'
+  import IconBtn from '../lib/IconBtn.svelte'
   import type { SchemaRecord } from '../lib/types'
 
   type Provider = {
@@ -168,9 +169,9 @@
             <td>{provider.is_preset ? 'yes' : 'no'}</td>
             <td>{provider.enabled ? 'yes' : 'no'}</td>
             <td class="row-actions">
-              <button class="primary" type="button" onclick={() => startEdit(provider)}>Edit</button>
+              <IconBtn icon="edit" label="Edit" tone="edit" onclick={() => startEdit(provider)} />
               {#if !provider.is_preset}
-                <button class="danger" type="button" onclick={() => removeProvider(provider)}>Delete</button>
+                <IconBtn icon="delete" label="Delete" tone="delete" onclick={() => removeProvider(provider)} />
               {/if}
             </td>
           </tr>

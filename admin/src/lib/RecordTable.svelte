@@ -1,14 +1,19 @@
 <script lang="ts">
   import { apiDelete, apiGet, apiPatch, apiPost, apiRequest, ApiError } from './api'
+  import { apiDocs } from './apiDocs'
+  import Drawer from './Drawer.svelte'
+  import IconBtn from './IconBtn.svelte'
   import RecordForm from './RecordForm.svelte'
   import { canFilterField, type EntitySchema, type ListPage, type SchemaField } from './types'
 
   let {
     entity,
     createTick = 0,
+    docsTick = 0,
   }: {
     entity: string
     createTick?: number
+    docsTick?: number
   } = $props()
 
   let schema = $state<EntitySchema | null>(null)
@@ -25,7 +30,9 @@
   let columnsOpen = $state(false)
   let hiddenColumns = $state<string[]>([])
   let createOpen = $state(false)
+  let docsOpen = $state(false)
   let editing = $state<Record<string, unknown> | null>(null)
+  let viewing = $state<Record<string, unknown> | null>(null)
   let pendingDelete = $state<string[] | null>(null)
   let selected = $state<string[]>([])
   const readOnly = $derived(schema?.type === 'view')
@@ -146,7 +153,9 @@
     columnsOpen = false
     hiddenColumns = readHiddenColumns(entity)
     createOpen = false
+    docsOpen = false
     editing = null
+    viewing = null
     pendingDelete = null
     selected = []
     filterValue = ''
@@ -204,6 +213,13 @@
     if (createTick === handledCreateTick) return
     handledCreateTick = createTick
     if (createTick > 0 && schema?.type !== 'view') createOpen = true
+  })
+
+  let handledDocsTick = 0
+  $effect(() => {
+    if (docsTick === handledDocsTick) return
+    handledDocsTick = docsTick
+    if (docsTick > 0) docsOpen = true
   })
 
   async function createRecord(payload: { json: Record<string, unknown>; files: Record<string, File[]> }) {
@@ -297,7 +313,6 @@
       Columns
     </button>
     {#if mutationsReady}
-      <button class="primary" type="button" onclick={() => (createOpen = true)}>+ New Record</button>
       <button class="danger" type="button" disabled={selected.length === 0} onclick={() => (pendingDelete = selected)}>
         Delete selected
       </button>
@@ -377,15 +392,13 @@
             {#each columns as column (column.id)}
               <th>{column.name}</th>
             {/each}
-            {#if mutationsReady}
-              <th class="row-actions">Actions</th>
-            {/if}
+            <th class="row-actions">Actions</th>
           </tr>
         </thead>
         <tbody>
           {#if !page || page.items.length === 0}
             <tr>
-              <td colspan={Math.max(columns.length + (mutationsReady ? 2 : 0), 1)}>No records.</td>
+              <td colspan={Math.max(columns.length + (mutationsReady ? 2 : 1), 1)}>No records.</td>
             </tr>
           {:else}
             {#each page.items as row (String(row.id))}
@@ -418,12 +431,13 @@
                     {/if}
                   </td>
                 {/each}
-                {#if mutationsReady}
-                  <td class="row-actions">
-                    <button class="primary" type="button" onclick={() => openEdit(row)}>Edit</button>
-                    <button class="ghost icon-btn" type="button" title="Delete" onclick={() => (pendingDelete = [String(row.id)])}>Delete</button>
-                  </td>
-                {/if}
+                <td class="row-actions">
+                  <IconBtn icon="view" label="View" tone="view" onclick={() => (viewing = row)} />
+                  {#if mutationsReady}
+                    <IconBtn icon="edit" label="Edit" tone="edit" onclick={() => openEdit(row)} />
+                    <IconBtn icon="delete" label="Delete" tone="delete" onclick={() => (pendingDelete = [String(row.id)])} />
+                  {/if}
+                </td>
               </tr>
             {/each}
           {/if}
@@ -441,20 +455,30 @@
     </div>
   {/if}
 
-  {#if editing && schema}
-    <div class="dialog-backdrop">
-      <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="edit-record-title">
-        <h2 id="edit-record-title">Edit {entity} record</h2>
-        <RecordForm
-          {schema}
-          record={editing}
-          submitLabel="Save changes"
-          onSubmit={updateRecord}
-          onCancel={() => (editing = null)}
-        />
-      </div>
-    </div>
-  {/if}
+  <Drawer title={`View ${entity} record`} open={Boolean(viewing)} onClose={() => (viewing = null)}>
+    {#if viewing}
+      <dl class="record-view">
+        {#each Object.entries(viewing) as [key, value] (key)}
+          <div>
+            <dt>{key}</dt>
+            <dd>{cellValue(viewing, key)}</dd>
+          </div>
+        {/each}
+      </dl>
+    {/if}
+  </Drawer>
+
+  <Drawer title={`Edit ${entity} record`} open={Boolean(editing && schema)} onClose={() => (editing = null)}>
+    {#if editing && schema}
+      <RecordForm
+        {schema}
+        record={editing}
+        submitLabel="Save changes"
+        onSubmit={updateRecord}
+        onCancel={() => (editing = null)}
+      />
+    {/if}
+  </Drawer>
 
   {#if pendingDelete}
     <div class="dialog-backdrop">
@@ -469,25 +493,30 @@
     </div>
   {/if}
 
-  {#if createOpen && schema}
-    <div class="dialog-backdrop">
-      <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="create-record-title">
-        <h2 id="create-record-title">New {entity} record</h2>
-        <RecordForm
-          {schema}
-          submitLabel="Create record"
-          onSubmit={createRecord}
-          onCancel={() => (createOpen = false)}
-        />
-      </div>
-    </div>
-  {/if}
+  <Drawer title={`New ${entity} record`} open={Boolean(createOpen && schema)} onClose={() => (createOpen = false)}>
+    {#if createOpen && schema}
+      <RecordForm
+        {schema}
+        submitLabel="Create record"
+        onSubmit={createRecord}
+        onCancel={() => (createOpen = false)}
+      />
+    {/if}
+  </Drawer>
+
+  <Drawer title={`${entity} API docs`} open={Boolean(docsOpen && schema)} wide onClose={() => (docsOpen = false)}>
+    {#if schema}
+      <pre class="docs">{apiDocs(schema)}</pre>
+    {/if}
+  </Drawer>
 </div>
 
 <style>
   .records {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.75rem;
+    min-width: 0;
   }
 
   .filter-drawer {
@@ -503,11 +532,6 @@
     gap: 0.5rem;
   }
 
-  .row-actions {
-    display: flex;
-    gap: 0.35rem;
-  }
-
   .file-list {
     display: grid;
     gap: 0.15rem;
@@ -515,5 +539,33 @@
 
   .file-list a {
     color: var(--mb-accent);
+  }
+
+  .record-view {
+    display: grid;
+    gap: 0.75rem;
+    margin: 0;
+  }
+
+  .record-view div {
+    display: grid;
+    gap: 0.15rem;
+  }
+
+  .record-view dt {
+    color: var(--mb-muted);
+    font-size: 0.8rem;
+  }
+
+  .record-view dd {
+    margin: 0;
+    word-break: break-word;
+  }
+
+  .docs {
+    margin: 0;
+    white-space: pre-wrap;
+    font-family: var(--mb-mono);
+    font-size: 0.85rem;
   }
 </style>

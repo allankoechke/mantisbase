@@ -3,6 +3,7 @@
   import DashboardLayout from './lib/DashboardLayout.svelte'
   import EntityList from './lib/EntityList.svelte'
   import EntitySettings from './lib/EntitySettings.svelte'
+  import IconBtn from './lib/IconBtn.svelte'
   import RecordTable from './lib/RecordTable.svelte'
   import SettingsNav from './lib/SettingsNav.svelte'
   import LoginPage from './pages/LoginPage.svelte'
@@ -23,6 +24,7 @@
   let healthLabel = $state('Checking API…')
   let route = $state<RouteMatch>(matchRoute())
   let createTick = $state(0)
+  let docsTick = $state(0)
   let entityType = $state<EntitySchema['type'] | ''>('')
 
   const onEntities = $derived(
@@ -66,6 +68,13 @@
     return () => {
       stopSub()
       stopRouter()
+    }
+  })
+
+  $effect(() => {
+    if (route.name !== 'entity') {
+      createTick = 0
+      docsTick = 0
     }
   })
 
@@ -195,15 +204,24 @@
         <p>{healthLabel}</p>
       </div>
       {#if route.name === 'entity'}
-        <a class="ghost" href={hrefFor(`/entities/${encodeURIComponent(route.params.name)}/settings`)}>Entity settings</a>
-        {#if entityType && entityType !== 'view'}
-          <button class="primary" type="button" onclick={() => (createTick += 1)}>+ New Record</button>
-        {/if}
+        <div class="entity-actions">
+          <IconBtn icon="reload" label="Reload" onclick={() => window.location.reload()} />
+          <IconBtn
+            icon="settings"
+            label="Configure"
+            tone="accent"
+            href={hrefFor(`/entities/${encodeURIComponent(route.params.name)}/settings`)}
+          />
+          <IconBtn icon="docs" label="API docs" tone="view" onclick={() => (docsTick += 1)} />
+          {#if entityType && entityType !== 'view'}
+            <button class="primary" type="button" onclick={() => (createTick += 1)}>+ New Record</button>
+          {/if}
+        </div>
       {/if}
     {/snippet}
 
     {#if route.name === 'entity'}
-      <RecordTable entity={route.params.name} {createTick} />
+      <RecordTable entity={route.params.name} {createTick} {docsTick} />
     {:else if route.name === 'entity-settings'}
       <EntitySettings entity={route.params.name} />
     {:else if route.name === 'logs'}
@@ -284,6 +302,13 @@
     display: grid;
     place-items: center;
     color: var(--mb-muted);
+  }
+
+  .entity-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
   }
 
   .tabs a {

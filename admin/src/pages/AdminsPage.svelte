@@ -1,5 +1,6 @@
 <script lang="ts">
   import { apiDelete, apiGet, apiPatch, apiPost, ApiError } from '../lib/api'
+  import IconBtn from '../lib/IconBtn.svelte'
   import type { ListPage } from '../lib/types'
 
   type Admin = {
@@ -136,8 +137,8 @@
                 <td>{admin.email}</td>
                 <td>{admin.id}</td>
                 <td class="row-actions">
-                  <button class="primary" type="button" onclick={() => openEdit(admin)}>Edit</button>
-                  <button class="danger" type="button" onclick={() => (pendingDelete = admin)}>Delete</button>
+                  <IconBtn icon="edit" label="Edit" tone="edit" onclick={() => openEdit(admin)} />
+                  <IconBtn icon="delete" label="Delete" tone="delete" onclick={() => (pendingDelete = admin)} />
                 </td>
               </tr>
             {/each}
