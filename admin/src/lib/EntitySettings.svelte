@@ -2,12 +2,12 @@
   import { apiDelete, apiGet, apiPatch, ApiError } from './api'
   import { apiDocs } from './apiDocs'
   import Drawer from './Drawer.svelte'
+  import FieldEditor from './FieldEditor.svelte'
+  import { draftFromField, emptyFieldDraft, fieldPayload, type FieldDraft } from './fieldDraft'
   import IconBtn from './IconBtn.svelte'
   import { hrefFor, navigate } from './router'
   import { bumpSchemas } from './schemas.svelte'
   import {
-    FIELD_TYPES,
-    INT_PRECISIONS,
     type AccessRule,
     type AuthFlags,
     type EntityRules,
@@ -24,18 +24,7 @@
   let notice = $state('')
   let saving = $state(false)
 
-  let name = $state('')
-  let type = $state('string')
-  let required = $state(false)
-  let unique = $state(false)
-  let hidden = $state(false)
-  let writable = $state(true)
-  let multiple = $state(false)
-  let precision = $state('i32')
-  let validator = $state('')
-  let fkEntity = $state('')
-  let fkField = $state('id')
-  let fkOnDelete = $state('RESTRICT')
+  let fieldDraft = $state<FieldDraft>(emptyFieldDraft())
   let rules = $state<Record<string, AccessRule>>({})
   let auth = $state<AuthFlags>({})
   let editingField = $state<SchemaField | null>(null)
@@ -43,7 +32,6 @@
   let pendingDelete = $state(false)
 
   const fields = $derived(schema?.fields ?? [])
-  const constraintChange = $derived(required || unique || Boolean(fkEntity))
   const ruleNames = ['list', 'get', 'add', 'update', 'delete'] as const
 
   async function load() {
@@ -77,18 +65,7 @@
   function startEdit(field: SchemaField) {
     fieldFormOpen = true
     editingField = field
-    name = field.name
-    type = field.type
-    required = Boolean(field.required)
-    unique = Boolean(field.unique)
-    hidden = Boolean(field.hidden)
-    writable = field.writable !== false
-    multiple = Boolean(field.multiple)
-    precision = field.precision || 'i32'
-    validator = field.constraints?.validator ?? ''
-    fkEntity = field.foreign_key?.entity ?? ''
-    fkField = field.foreign_key?.field || 'id'
-    fkOnDelete = field.foreign_key?.on_delete || 'RESTRICT'
+    fieldDraft = draftFromField(field)
   }
 
   function openAddField() {
@@ -103,18 +80,7 @@
 
   function resetFieldForm() {
     editingField = null
-    name = ''
-    type = 'string'
-    required = false
-    unique = false
-    hidden = false
-    writable = true
-    multiple = false
-    precision = 'i32'
-    validator = ''
-    fkEntity = ''
-    fkField = 'id'
-    fkOnDelete = 'RESTRICT'
+    fieldDraft = emptyFieldDraft()
   }
 
   async function addField(event: Event) {
@@ -124,27 +90,13 @@
     error = ''
     notice = ''
     try {
-      const field: Record<string, unknown> = {
-        name,
-        type,
-        required,
-        unique,
-        hidden,
-        writable,
-      }
-      if (editingField) field.id = editingField.id
-      if (type === 'int') field.precision = precision
-      if (type === 'file') field.multiple = multiple
-      if (validator) field.constraints = { validator }
-      if (fkEntity) {
-        field.foreign_key = { entity: fkEntity, field: fkField || 'id', on_delete: fkOnDelete }
-      }
+      const field = fieldPayload(fieldDraft, editingField?.id)
       const updated = await apiPatch<SchemaRecord>(`/api/v1/schemas/${encodeURIComponent(entity)}`, {
         fields: [field],
       })
       schema = updated.schema
       bumpSchemas()
-      notice = editingField ? `Updated field ${name}.` : `Added field ${name}.`
+      notice = editingField ? `Updated field ${fieldDraft.name}.` : `Added field ${fieldDraft.name}.`
       closeFieldForm()
     } catch (err) {
       error = err instanceof ApiError ? err.message : editingField ? 'Could not update field.' : 'Could not add field.'
@@ -295,79 +247,7 @@
         onClose={closeFieldForm}
       >
       <form class="form-grid" onsubmit={addField}>
-        <label class="stack-label">Name <input bind:value={name} required /></label>
-        <label class="stack-label">
-          Type
-          <select bind:value={type}>
-            {#each FIELD_TYPES as item (item)}
-              <option value={item}>{item}</option>
-            {/each}
-          </select>
-        </label>
-        {#if type === 'int'}
-          <label class="stack-label">
-            Precision
-            <select bind:value={precision}>
-              {#each INT_PRECISIONS as item (item)}
-                <option value={item}>{item}</option>
-              {/each}
-            </select>
-          </label>
-        {/if}
-        {#if type === 'file'}
-          <label class="toggle-row">
-            <span>Multiple files</span>
-            <input class="switch" type="checkbox" bind:checked={multiple} />
-          </label>
-        {/if}
-        <label class="toggle-row">
-          <span>Required</span>
-          <input class="switch" type="checkbox" bind:checked={required} />
-        </label>
-        <label class="toggle-row">
-          <span>Unique</span>
-          <input class="switch" type="checkbox" bind:checked={unique} />
-        </label>
-        <label class="toggle-row">
-          <span>Hidden</span>
-          <input class="switch" type="checkbox" bind:checked={hidden} />
-        </label>
-        <label class="toggle-row">
-          <span>Writable</span>
-          <input class="switch" type="checkbox" bind:checked={writable} />
-        </label>
-        <label class="stack-label">
-          Validator
-          <select bind:value={validator}>
-            <option value="">none</option>
-            <option value="@email">@email</option>
-            <option value="@password">@password</option>
-            <option value="@password-long">@password-long</option>
-          </select>
-        </label>
-        <label class="stack-label">
-          Foreign key entity
-          <select bind:value={fkEntity}>
-            <option value="">none</option>
-            {#each schemas as item (item.id)}
-              <option value={item.schema.name}>{item.schema.name}</option>
-            {/each}
-          </select>
-        </label>
-        {#if fkEntity}
-          <label class="stack-label">FK field <input bind:value={fkField} /></label>
-          <label class="stack-label">
-            On delete
-            <select bind:value={fkOnDelete}>
-              <option>RESTRICT</option>
-              <option>CASCADE</option>
-              <option>SET NULL</option>
-            </select>
-          </label>
-        {/if}
-        {#if constraintChange}
-          <p class="muted">On SQLite, required/unique/FK changes rebuild the table and return 400 if existing rows cannot satisfy the change.</p>
-        {/if}
+        <FieldEditor bind:field={fieldDraft} {schemas} showSqliteHint />
         <div class="dialog-actions">
           <button class="ghost" type="button" onclick={closeFieldForm}>Cancel</button>
           <button class="primary" type="submit" disabled={saving}>

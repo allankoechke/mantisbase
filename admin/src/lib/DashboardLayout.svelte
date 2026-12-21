@@ -119,14 +119,18 @@
 
 <style>
   .shell {
-    min-height: 100vh;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
     background: var(--mb-bg);
   }
 
   .layout {
+    position: relative;
     display: grid;
     grid-template-columns: 64px minmax(0, 1fr);
-    min-height: 100vh;
+    height: 100%;
+    min-height: 0;
     background: var(--mb-bg-elevated);
     overflow: hidden;
   }
@@ -140,6 +144,9 @@
     flex-direction: column;
     align-items: center;
     gap: 0.35rem;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
     padding: 0.85rem 0.45rem;
     background: var(--mb-navy);
     color: #f4efe3;
@@ -195,11 +202,15 @@
     background: var(--mb-bg-elevated);
     border-right: 1px solid var(--mb-border);
     min-width: 0;
+    min-height: 0;
+    height: 100%;
     overflow: auto;
   }
 
   .main {
     min-width: 0;
+    min-height: 0;
+    height: 100%;
     display: flex;
     flex-direction: column;
     background: var(--mb-bg);
@@ -246,7 +257,7 @@
     .layout,
     .layout.has-sidebar {
       grid-template-columns: 64px minmax(0, 1fr);
-      min-height: 100vh;
+      height: 100%;
     }
 
     .sidebar {

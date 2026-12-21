@@ -49,7 +49,7 @@ html,
 body,
 #app {
   margin: 0;
-  min-height: 100%;
+  height: 100%;
 }
 
 body {
@@ -162,6 +162,10 @@ textarea {
 
 .drawer.wide {
   width: min(560px, 100%);
+}
+
+.drawer.xl {
+  width: min(720px, 100%);
 }
 
 .drawer-head {
@@ -452,6 +456,88 @@ td.row-actions .icon-btn + .icon-btn {
   display: block;
   word-break: break-all;
   font-family: var(--mb-mono);
+}
+
+.markdown {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.markdown h1,
+.markdown h2,
+.markdown h3,
+.markdown p,
+.markdown ul,
+.markdown ol,
+.markdown blockquote {
+  margin: 0;
+}
+
+.markdown h1,
+.markdown h2,
+.markdown h3 {
+  font-size: 1rem;
+}
+
+.markdown ul,
+.markdown ol {
+  padding-left: 1.2rem;
+}
+
+.markdown blockquote {
+  border-left: 3px solid var(--mb-border);
+  padding-left: 0.75rem;
+  color: var(--mb-muted);
+}
+
+.markdown hr {
+  border: 0;
+  border-top: 1px solid var(--mb-border);
+}
+
+.markdown a {
+  color: var(--mb-accent);
+}
+
+.markdown pre,
+.markdown code {
+  font-family: var(--mb-mono);
+  font-size: 0.85rem;
+}
+
+.markdown pre {
+  overflow: auto;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--mb-border);
+  border-radius: 8px;
+  background: var(--mb-bg);
+}
+
+.field-card {
+  border: 1px solid var(--mb-border);
+  border-radius: 10px;
+  padding: 0.8rem;
+  display: grid;
+  gap: 0.7rem;
+  background: var(--mb-bg);
+}
+
+.field-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.tabs-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.tabs-bar .spacer {
+  flex: 1;
 }
 
 h3 {

@@ -25,6 +25,8 @@
   let route = $state<RouteMatch>(matchRoute())
   let createTick = $state(0)
   let docsTick = $state(0)
+  let adminCreateTick = $state(0)
+  let keyCreateTick = $state(0)
   let entityType = $state<EntitySchema['type'] | ''>('')
 
   const onEntities = $derived(
@@ -75,6 +77,10 @@
     if (route.name !== 'entity') {
       createTick = 0
       docsTick = 0
+    }
+    if (route.name !== 'admins' && route.name !== 'admins-keys') {
+      adminCreateTick = 0
+      keyCreateTick = 0
     }
   })
 
@@ -234,14 +240,20 @@
       <SettingsPage section={route.params.section ?? 'general'} />
     {:else if onAdmins}
       <div class="sys-page">
-        <div class="toolbar tabs">
+        <div class="tabs-bar">
           <a class={['ghost', route.name === 'admins' && 'tab-active']} href={hrefFor('/admins')}>Accounts</a>
           <a class={['ghost', route.name === 'admins-keys' && 'tab-active']} href={hrefFor('/admins/keys')}>API keys</a>
+          <span class="spacer"></span>
+          {#if route.name === 'admins-keys'}
+            <button class="primary" type="button" onclick={() => (keyCreateTick += 1)}>Create API key</button>
+          {:else}
+            <button class="primary" type="button" onclick={() => (adminCreateTick += 1)}>New admin</button>
+          {/if}
         </div>
         {#if route.name === 'admins-keys'}
-          <ApiKeysPage />
+          <ApiKeysPage createTick={keyCreateTick} />
         {:else}
-          <AdminsPage />
+          <AdminsPage createTick={adminCreateTick} />
         {/if}
       </div>
     {:else}
@@ -311,11 +323,11 @@
     flex-wrap: wrap;
   }
 
-  .tabs a {
+  .tabs-bar a {
     text-decoration: none;
   }
 
-  .tabs .tab-active {
+  .tabs-bar .tab-active {
     border-color: var(--mb-accent);
     background: color-mix(in srgb, var(--mb-accent) 14%, transparent);
   }

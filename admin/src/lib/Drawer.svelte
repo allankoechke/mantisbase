@@ -6,12 +6,14 @@
     title,
     open = false,
     wide = false,
+    xl = false,
     onClose,
     children,
   }: {
     title: string
     open?: boolean
     wide?: boolean
+    xl?: boolean
     onClose: () => void
     children: Snippet
   } = $props()
@@ -34,7 +36,7 @@
 {#if open}
   <div class="drawer-backdrop" role="presentation" onclick={onClose}>
     <div
-      class={['drawer', wide && 'wide']}
+      class={['drawer', wide && 'wide', xl && 'xl']}
       role="dialog"
       aria-modal="true"
       aria-label={title}

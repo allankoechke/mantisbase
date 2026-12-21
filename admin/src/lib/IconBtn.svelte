@@ -18,6 +18,7 @@
       | 'back'
       | 'plus'
       | 'revoke'
+      | 'key'
       | 'close'
     label: string
     tone?: 'neutral' | 'edit' | 'delete' | 'view' | 'accent'
@@ -54,6 +55,9 @@
       <path d="M15 6l-6 6 6 6" />
     {:else if icon === 'plus'}
       <path d="M12 5v14M5 12h14" />
+    {:else if icon === 'key'}
+      <circle cx="8" cy="15" r="3.5" />
+      <path d="M11 13.5 20 5.5M16.5 6.5 19 9" />
     {:else}
       <path d="M6 6l12 12M18 6L6 18" />
     {/if}

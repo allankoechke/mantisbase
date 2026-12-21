@@ -1,5 +1,6 @@
 <script lang="ts">
   import { apiDelete, apiGet, apiPatch, apiPost, ApiError } from '../lib/api'
+  import Drawer from '../lib/Drawer.svelte'
   import IconBtn from '../lib/IconBtn.svelte'
   import type { SchemaRecord } from '../lib/types'
 
@@ -29,6 +30,7 @@
   let clientId = $state('')
   let clientSecret = $state('')
   let editing = $state<Provider | null>(null)
+  let formOpen = $state(false)
 
   const authEntities = $derived(schemas.filter((item) => item.schema.type === 'auth'))
 
@@ -75,6 +77,22 @@
     })
   })
 
+  function closeForm() {
+    formOpen = false
+    editing = null
+    name = ''
+    clientId = ''
+    clientSecret = ''
+  }
+
+  function openCreate() {
+    editing = null
+    name = ''
+    clientId = ''
+    clientSecret = ''
+    formOpen = true
+  }
+
   async function saveProvider(event: Event) {
     event.preventDefault()
     error = ''
@@ -93,10 +111,7 @@
         })
         notice = 'Provider added.'
       }
-      name = ''
-      clientId = ''
-      clientSecret = ''
-      editing = null
+      closeForm()
       await load()
     } catch (err) {
       error = err instanceof ApiError ? err.message : 'Could not save provider.'
@@ -108,6 +123,7 @@
     name = provider.name
     clientId = provider.client_id
     clientSecret = ''
+    formOpen = true
   }
 
   async function removeProvider(provider: Provider) {
@@ -142,7 +158,10 @@
 </script>
 
 <section class="sys-page">
-  <p class="muted">OAuth needs <code>MB_OAUTH_ENCRYPTION_KEY</code> (32+ characters) and the entity <code>auth.oauth</code> flag.</p>
+  <div class="toolbar">
+    <p class="muted grow-note">OAuth needs <code>MB_OAUTH_ENCRYPTION_KEY</code> (32+ characters) and the entity <code>auth.oauth</code> flag.</p>
+    <button class="primary" type="button" onclick={openCreate}>+ Add provider</button>
+  </div>
   {#if error}
     <p class="error-text">{error}</p>
   {/if}
@@ -180,21 +199,6 @@
     </table>
   </div>
 
-  <form class="card pad form-grid" onsubmit={saveProvider}>
-    <h3>{editing ? `Edit ${editing.name}` : 'Add provider'}</h3>
-    {#if !editing}
-      <label class="stack-label">Name <input bind:value={name} required /></label>
-    {/if}
-    <label class="stack-label">Client ID <input bind:value={clientId} required /></label>
-    <label class="stack-label">Client secret <input type="password" bind:value={clientSecret} required={!editing} /></label>
-    <div class="dialog-actions">
-      {#if editing}
-        <button class="ghost" type="button" onclick={() => (editing = null)}>Cancel</button>
-      {/if}
-      <button class="primary" type="submit">{editing ? 'Save provider' : 'Add provider'}</button>
-    </div>
-  </form>
-
   <div class="card pad form-grid">
     <h3>Enable for auth entity</h3>
     <label class="stack-label">
@@ -220,4 +224,33 @@
       </label>
     {/each}
   </div>
+
+  <Drawer title={editing ? `Edit ${editing.name}` : 'Add provider'} open={formOpen} onClose={closeForm}>
+    <form class="form-grid" onsubmit={saveProvider}>
+      {#if !editing}
+        <label class="stack-label">Name <input bind:value={name} required /></label>
+      {/if}
+      <label class="stack-label">Client ID <input bind:value={clientId} required /></label>
+      <label class="stack-label">
+        Client secret
+        <input type="password" bind:value={clientSecret} required={!editing} placeholder={editing ? 'Leave blank to keep' : ''} />
+      </label>
+      <div class="dialog-actions">
+        <button class="ghost" type="button" onclick={closeForm}>Cancel</button>
+        <button class="primary" type="submit">{editing ? 'Save provider' : 'Add provider'}</button>
+      </div>
+    </form>
+  </Drawer>
 </section>
+
+<style>
+  .grow-note {
+    flex: 1;
+    min-width: 180px;
+    margin: 0;
+  }
+
+  .toolbar {
+    align-items: center;
+  }
+</style>

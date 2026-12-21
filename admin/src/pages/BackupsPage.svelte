@@ -1,5 +1,6 @@
 <script lang="ts">
   import { apiGet, apiPost, ApiError } from '../lib/api'
+  import { renderMarkdown } from '../lib/markdown'
 
   type BackupJob = {
     id: string
@@ -114,7 +115,9 @@
         <p>Running {update.current_version}. Latest {update.latest_tag || 'unknown'}.</p>
         <p class="muted">{update.update_available ? 'An update is available.' : 'This binary is current, or GitHub could not be reached.'}</p>
         {#if update.release_notes}
-          <pre>{update.release_notes}</pre>
+          <div class="markdown">{@html renderMarkdown(update.release_notes)}</div>
+        {:else}
+          <p class="muted">No changelog was published for this release.</p>
         {/if}
         <button class="primary" type="button" disabled={applying || !update.update_available} onclick={applyUpdate}>
           {applying ? 'Applying…' : 'Apply update'}
