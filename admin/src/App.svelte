@@ -4,6 +4,7 @@
   import EntityList from './lib/EntityList.svelte'
   import EntitySettings from './lib/EntitySettings.svelte'
   import RecordTable from './lib/RecordTable.svelte'
+  import SettingsNav from './lib/SettingsNav.svelte'
   import LoginPage from './pages/LoginPage.svelte'
   import SetupPage from './pages/SetupPage.svelte'
   import LogsPage from './pages/LogsPage.svelte'
@@ -24,14 +25,19 @@
   let createTick = $state(0)
   let entityType = $state<EntitySchema['type'] | ''>('')
 
-  const systemTitles: Record<string, string> = {
-    logs: 'Logs',
-    admins: 'Admins',
-    settings: 'Settings',
-    'api-keys': 'API keys',
+  const onEntities = $derived(
+    route.name === 'entities' || route.name === 'entity' || route.name === 'entity-settings',
+  )
+  const onAdmins = $derived(route.name === 'admins' || route.name === 'admins-keys')
+  const onSettings = $derived(route.name === 'settings')
+  const showSidebar = $derived(onEntities || onSettings)
+
+  const settingsTitles: Record<string, string> = {
+    general: 'General',
+    smtp: 'SMTP',
     oauth: 'OAuth',
-    backups: 'Backups & updates',
-    entities: 'Entities',
+    backups: 'Backups',
+    updates: 'Updates',
   }
 
   $effect(() => {
@@ -70,6 +76,19 @@
 
     if (!authState.authenticated && route.name !== 'login') {
       navigate('/login', true)
+      return
+    }
+
+    if (authState.authenticated && route.path === '/api-keys') {
+      navigate('/admins/keys', true)
+      return
+    }
+    if (authState.authenticated && route.path === '/oauth') {
+      navigate('/settings/oauth', true)
+      return
+    }
+    if (authState.authenticated && route.path === '/backups') {
+      navigate('/settings/backups', true)
       return
     }
 
@@ -114,9 +133,19 @@
 {:else if route.name === 'login' || !authState.authenticated}
   <LoginPage />
 {:else}
-  <DashboardLayout {theme} routeName={route.name} onToggleTheme={toggleTheme} onLogout={handleLogout}>
+  <DashboardLayout
+    {theme}
+    routeName={route.name}
+    {showSidebar}
+    onToggleTheme={toggleTheme}
+    onLogout={handleLogout}
+  >
     {#snippet sidebar()}
-      <EntityList selected={route.name === 'entity' || route.name === 'entity-settings' ? route.params.name : ''} />
+      {#if onSettings}
+        <SettingsNav section={route.params.section ?? 'general'} />
+      {:else}
+        <EntityList selected={route.name === 'entity' || route.name === 'entity-settings' ? route.params.name : ''} />
+      {/if}
     {/snippet}
 
     {#snippet header()}
@@ -132,8 +161,18 @@
               <span>›</span>
               <span>Settings</span>
             {/if}
+          {:else if onSettings}
+            <a href={hrefFor('/settings')}>Settings</a>
+            <span>›</span>
+            <span>{settingsTitles[route.params.section ?? 'general'] ?? 'General'}</span>
+          {:else if onAdmins}
+            <a href={hrefFor('/admins')}>Admins</a>
+            <span>›</span>
+            <span>{route.name === 'admins-keys' ? 'API keys' : 'Accounts'}</span>
+          {:else if route.name === 'logs'}
+            <span>Logs</span>
           {:else}
-            <span>{systemTitles[route.name] ?? 'Entities'}</span>
+            <span>Entities</span>
           {/if}
         </nav>
         <h1>
@@ -141,8 +180,16 @@
             {route.params.name}
           {:else if route.name === 'entity-settings'}
             {route.params.name} settings
+          {:else if onSettings}
+            {settingsTitles[route.params.section ?? 'general'] ?? 'Settings'}
+          {:else if route.name === 'admins-keys'}
+            API keys
+          {:else if route.name === 'admins'}
+            Admins
+          {:else if route.name === 'logs'}
+            Logs
           {:else}
-            {systemTitles[route.name] ?? 'Select an entity'}
+            Select an entity
           {/if}
         </h1>
         <p>{healthLabel}</p>
@@ -161,16 +208,24 @@
       <EntitySettings entity={route.params.name} />
     {:else if route.name === 'logs'}
       <LogsPage />
-    {:else if route.name === 'settings'}
-      <SettingsPage />
-    {:else if route.name === 'admins'}
-      <AdminsPage />
-    {:else if route.name === 'api-keys'}
-      <ApiKeysPage />
-    {:else if route.name === 'oauth'}
+    {:else if route.name === 'settings' && route.params.section === 'oauth'}
       <OAuthPage />
-    {:else if route.name === 'backups'}
-      <BackupsPage />
+    {:else if route.name === 'settings' && (route.params.section === 'backups' || route.params.section === 'updates')}
+      <BackupsPage section={route.params.section} />
+    {:else if route.name === 'settings'}
+      <SettingsPage section={route.params.section ?? 'general'} />
+    {:else if onAdmins}
+      <div class="sys-page">
+        <div class="toolbar tabs">
+          <a class={['ghost', route.name === 'admins' && 'tab-active']} href={hrefFor('/admins')}>Accounts</a>
+          <a class={['ghost', route.name === 'admins-keys' && 'tab-active']} href={hrefFor('/admins/keys')}>API keys</a>
+        </div>
+        {#if route.name === 'admins-keys'}
+          <ApiKeysPage />
+        {:else}
+          <AdminsPage />
+        {/if}
+      </div>
     {:else}
       <div class="empty-table">
         <p>Select an entity from the list, or create a new one.</p>
@@ -229,6 +284,15 @@
     display: grid;
     place-items: center;
     color: var(--mb-muted);
+  }
+
+  .tabs a {
+    text-decoration: none;
+  }
+
+  .tabs .tab-active {
+    border-color: var(--mb-accent);
+    background: color-mix(in srgb, var(--mb-accent) 14%, transparent);
   }
 
   @media (max-width: 860px) {

@@ -6,6 +6,7 @@
   let {
     theme,
     routeName,
+    showSidebar = false,
     onToggleTheme,
     onLogout,
     sidebar,
@@ -14,6 +15,7 @@
   }: {
     theme: 'light' | 'dark'
     routeName: string
+    showSidebar?: boolean
     onToggleTheme: () => void
     onLogout: () => void
     sidebar: Snippet
@@ -26,25 +28,26 @@
   const entitiesActive = $derived(
     routeName === 'entities' || routeName === 'entity' || routeName === 'entity-settings',
   )
+  const adminsActive = $derived(routeName === 'admins' || routeName === 'admins-keys')
+  const settingsActive = $derived(routeName === 'settings')
 
   const links = [
     { name: 'entities', href: '/entities', title: 'Entities', icon: 'entities' },
     { name: 'logs', href: '/logs', title: 'Logs', icon: 'logs' },
     { name: 'admins', href: '/admins', title: 'Admins', icon: 'admins' },
-    { name: 'api-keys', href: '/api-keys', title: 'API keys', icon: 'keys' },
-    { name: 'oauth', href: '/oauth', title: 'OAuth', icon: 'oauth' },
-    { name: 'backups', href: '/backups', title: 'Backups', icon: 'backups' },
     { name: 'settings', href: '/settings', title: 'Settings', icon: 'settings' },
   ] as const
 
   function isActive(name: string): boolean {
     if (name === 'entities') return entitiesActive
+    if (name === 'admins') return adminsActive
+    if (name === 'settings') return settingsActive
     return routeName === name
   }
 </script>
 
 <div class="shell">
-  <div class={['layout', sidebarOpen && 'sidebar-open']}>
+  <div class={['layout', showSidebar && 'has-sidebar', sidebarOpen && 'sidebar-open']}>
     <nav class="rail" aria-label="Dashboard">
       <a class="rail-logo" href={hrefFor('/entities')} title="MantisBase">
         <Logo size={28} />
@@ -63,14 +66,11 @@
               <svg viewBox="0 0 24 24"><path d="M6 5h12v14H6zM9 9h6M9 13h6" /></svg>
             {:else if link.icon === 'admins'}
               <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3" /><path d="M5 19c1.5-3 4-4.5 7-4.5S17.5 16 19 19" /></svg>
-            {:else if link.icon === 'keys'}
-              <svg viewBox="0 0 24 24"><circle cx="8" cy="12" r="3" /><path d="M11 12h9l-2 2 2 2" /></svg>
-            {:else if link.icon === 'oauth'}
-              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" /><path d="M4 12h16M12 4c2.5 2.8 2.5 13.2 0 16M12 4c-2.5 2.8-2.5 13.2 0 16" /></svg>
-            {:else if link.icon === 'backups'}
-              <svg viewBox="0 0 24 24"><path d="M5 7h14v12H5zM8 7V5h8v2M9 13h6" /></svg>
             {:else}
-              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" /><path d="M12 3v2M12 19v2M4.9 6.5l1.4 1.4M17.7 16.1l1.4 1.4M3 12h2M19 12h2M4.9 17.5l1.4-1.4M17.7 7.9l1.4-1.4" /></svg>
+              <svg viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9c.3.6.9 1 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+              </svg>
             {/if}
           </span>
           <span class="sr-only">{link.title}</span>
@@ -95,15 +95,19 @@
       </button>
     </nav>
 
-    <aside class="sidebar">
-      {@render sidebar()}
-    </aside>
+    {#if showSidebar}
+      <aside class="sidebar">
+        {@render sidebar()}
+      </aside>
+    {/if}
 
     <section class="main">
       <header class="main-header">
-        <button class="menu-btn" type="button" onclick={() => (sidebarOpen = !sidebarOpen)}>
-          Menu
-        </button>
+        {#if showSidebar}
+          <button class="menu-btn" type="button" onclick={() => (sidebarOpen = !sidebarOpen)}>
+            Menu
+          </button>
+        {/if}
         {@render header()}
       </header>
       <div class="main-body">
@@ -122,13 +126,17 @@
 
   .layout {
     display: grid;
-    grid-template-columns: 64px 260px minmax(0, 1fr);
+    grid-template-columns: 64px minmax(0, 1fr);
     min-height: calc(100vh - 2.5rem);
     background: var(--mb-bg-elevated);
     border: 1px solid var(--mb-border);
     border-radius: 18px;
     overflow: hidden;
     box-shadow: var(--mb-shadow);
+  }
+
+  .layout.has-sidebar {
+    grid-template-columns: 64px 260px minmax(0, 1fr);
   }
 
   .rail {
@@ -240,7 +248,8 @@
       padding: 0;
     }
 
-    .layout {
+    .layout,
+    .layout.has-sidebar {
       grid-template-columns: 64px minmax(0, 1fr);
       min-height: 100vh;
       border-radius: 0;

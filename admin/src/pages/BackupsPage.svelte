@@ -30,6 +30,8 @@
   let creating = $state(false)
   let applying = $state(false)
 
+  let { section = 'backups' }: { section?: string } = $props()
+
   async function loadJobs() {
     jobs = await apiGet<BackupJob[]>('/api/v1/sys/backups')
   }
@@ -39,8 +41,9 @@
   }
 
   $effect(() => {
-    void Promise.all([loadJobs(), loadUpdate()]).catch((err) => {
-      error = err instanceof ApiError ? err.message : 'Could not load backups or updates.'
+    const task = section === 'updates' ? loadUpdate() : loadJobs()
+    void task.catch((err) => {
+      error = err instanceof ApiError ? err.message : section === 'updates' ? 'Could not load updates.' : 'Could not load backups.'
     })
   })
 
@@ -104,54 +107,62 @@
     <p class="muted">{notice}</p>
   {/if}
 
-  <form class="card pad form-grid" onsubmit={createBackup}>
-    <h3>Backups</h3>
-    <p class="muted">SQLite snapshots are written under the data directory. Restore is offline.</p>
-    <label class="check"><input type="checkbox" bind:checked={includeFiles} /> include uploaded files</label>
-    <label class="check"><input type="checkbox" bind:checked={includeLogs} /> include logs</label>
-    <button class="primary" type="submit" disabled={creating}>{creating ? 'Creating…' : 'Create backup'}</button>
-  </form>
-
-  <div class="table-card">
-    <table>
-      <thead>
-        <tr>
-          <th>ID</th>
-          <th>State</th>
-          <th>Bytes</th>
-          <th>Path</th>
-        </tr>
-      </thead>
-      <tbody>
-        {#if jobs.length === 0}
-          <tr><td colspan="4">No backups in this process.</td></tr>
-        {:else}
-          {#each jobs as job (job.id)}
-            <tr>
-              <td>{job.id}</td>
-              <td>{job.state}</td>
-              <td>{job.bytes}</td>
-              <td class="wrap">{job.path}</td>
-            </tr>
-          {/each}
+  {#if section === 'updates'}
+    <div class="card pad form-grid">
+      <h3>Updates</h3>
+      {#if update}
+        <p>Running {update.current_version}. Latest {update.latest_tag || 'unknown'}.</p>
+        <p class="muted">{update.update_available ? 'An update is available.' : 'This binary is current, or GitHub could not be reached.'}</p>
+        {#if update.release_notes}
+          <pre>{update.release_notes}</pre>
         {/if}
-      </tbody>
-    </table>
-  </div>
-
-  <div class="card pad form-grid">
-    <h3>Updates</h3>
-    {#if update}
-      <p>Running {update.current_version}. Latest {update.latest_tag || 'unknown'}.</p>
-      <p class="muted">{update.update_available ? 'An update is available.' : 'This binary is current, or GitHub could not be reached.'}</p>
-      {#if update.release_notes}
-        <pre>{update.release_notes}</pre>
+        <button class="primary" type="button" disabled={applying || !update.update_available} onclick={applyUpdate}>
+          {applying ? 'Applying…' : 'Apply update'}
+        </button>
+      {:else}
+        <p class="muted">Checking for updates…</p>
       {/if}
-      <button class="primary" type="button" disabled={applying || !update.update_available} onclick={applyUpdate}>
-        {applying ? 'Applying…' : 'Apply update'}
-      </button>
-    {:else}
-      <p class="muted">Checking for updates…</p>
-    {/if}
-  </div>
+    </div>
+  {:else}
+    <form class="card pad form-grid" onsubmit={createBackup}>
+      <h3>Backups</h3>
+      <p class="muted">SQLite snapshots are written under the data directory. Restore is offline.</p>
+      <label class="toggle-row">
+        <span>Include uploaded files</span>
+        <input class="switch" type="checkbox" bind:checked={includeFiles} />
+      </label>
+      <label class="toggle-row">
+        <span>Include logs</span>
+        <input class="switch" type="checkbox" bind:checked={includeLogs} />
+      </label>
+      <button class="primary" type="submit" disabled={creating}>{creating ? 'Creating…' : 'Create backup'}</button>
+    </form>
+
+    <div class="table-card">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>State</th>
+            <th>Bytes</th>
+            <th>Path</th>
+          </tr>
+        </thead>
+        <tbody>
+          {#if jobs.length === 0}
+            <tr><td colspan="4">No backups in this process.</td></tr>
+          {:else}
+            {#each jobs as job (job.id)}
+              <tr>
+                <td>{job.id}</td>
+                <td>{job.state}</td>
+                <td>{job.bytes}</td>
+                <td class="wrap">{job.path}</td>
+              </tr>
+            {/each}
+          {/if}
+        </tbody>
+      </table>
+    </div>
+  {/if}
 </section>

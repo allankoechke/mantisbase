@@ -106,9 +106,9 @@
 <form class="form-grid" onsubmit={submit}>
   {#each fields as field (field.id)}
     {#if field.type === 'bool'}
-      <label class="check">
-        <input type="checkbox" bind:checked={bools[field.name]} />
-        {field.name}{field.required ? ' *' : ''}
+      <label class="toggle-row">
+        <span>{field.name}{field.required ? ' *' : ''}</span>
+        <input class="switch" type="checkbox" bind:checked={bools[field.name]} />
       </label>
     {:else if field.type === 'file'}
       <label class="stack-label">
@@ -158,12 +158,6 @@
 </form>
 
 <style>
-  .check {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-  }
-
   textarea {
     resize: vertical;
     min-height: 6rem;

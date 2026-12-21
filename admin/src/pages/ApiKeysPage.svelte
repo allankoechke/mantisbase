@@ -85,7 +85,7 @@
           <th>Label</th>
           <th>Created</th>
           <th>Last used</th>
-          <th></th>
+          <th class="row-actions"></th>
         </tr>
       </thead>
       <tbody>
@@ -97,7 +97,7 @@
               <td>{key.label}</td>
               <td>{key.created || '—'}</td>
               <td>{key.last_used || '—'}</td>
-              <td><button class="danger" type="button" onclick={() => (pendingRevoke = key)}>Revoke</button></td>
+              <td class="row-actions"><button class="danger" type="button" onclick={() => (pendingRevoke = key)}>Revoke</button></td>
             </tr>
           {/each}
         {/if}

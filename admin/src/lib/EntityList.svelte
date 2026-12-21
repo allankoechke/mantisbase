@@ -61,10 +61,21 @@
             class={['entity', selected === item.schema.name && 'selected']}
             onclick={() => navigate(`/entities/${encodeURIComponent(item.schema.name)}`)}
           >
-            <span class="name">{item.schema.name}</span>
-            <span class="meta">
-              <span class="badge">{item.schema.type}</span>
-              <span>{item.schema.fields?.length ?? 0} fields</span>
+            <span class="type-icon" aria-hidden="true" title={item.schema.type}>
+              {#if item.schema.type === 'auth'}
+                <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3" /><path d="M5 19c1.5-3 4-4.5 7-4.5S17.5 16 19 19" /></svg>
+              {:else if item.schema.type === 'view'}
+                <svg viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
+              {:else}
+                <svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2" /><path d="M4 10h16M9 10v9" /></svg>
+              {/if}
+            </span>
+            <span class="copy">
+              <span class="name">{item.schema.name}</span>
+              <span class="meta">
+                <span class="badge">{item.schema.type}</span>
+                <span>{item.schema.fields?.length ?? 0} fields</span>
+              </span>
             </span>
           </button>
         </li>
@@ -135,7 +146,31 @@
     padding: 0.55rem 0.65rem;
     cursor: pointer;
     display: grid;
+    grid-template-columns: 28px minmax(0, 1fr);
+    gap: 0.55rem;
+    align-items: center;
+  }
+
+  .type-icon,
+  .type-icon svg {
+    width: 18px;
+    height: 18px;
+    display: block;
+    color: var(--mb-accent);
+  }
+
+  .type-icon svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .copy {
+    display: grid;
     gap: 0.2rem;
+    min-width: 0;
   }
 
   .entity:hover,

@@ -1,6 +1,16 @@
 export type RouteMatch = {
   path: string
-  name: 'setup' | 'login' | 'entities' | 'entity' | 'entity-settings' | 'logs' | 'admins' | 'settings' | 'api-keys' | 'oauth' | 'backups' | 'unknown'
+  name:
+    | 'setup'
+    | 'login'
+    | 'entities'
+    | 'entity'
+    | 'entity-settings'
+    | 'logs'
+    | 'admins'
+    | 'admins-keys'
+    | 'settings'
+    | 'unknown'
   params: Record<string, string>
 }
 
@@ -45,10 +55,19 @@ export function matchRoute(path = appPath()): RouteMatch {
   if (clean === '/entities') return { path: clean, name: 'entities', params: {} }
   if (clean === '/logs') return { path: clean, name: 'logs', params: {} }
   if (clean === '/admins') return { path: clean, name: 'admins', params: {} }
-  if (clean === '/settings') return { path: clean, name: 'settings', params: {} }
-  if (clean === '/api-keys') return { path: clean, name: 'api-keys', params: {} }
-  if (clean === '/oauth') return { path: clean, name: 'oauth', params: {} }
-  if (clean === '/backups') return { path: clean, name: 'backups', params: {} }
+  if (clean === '/admins/keys' || clean === '/api-keys') {
+    return { path: clean, name: 'admins-keys', params: {} }
+  }
+  if (clean === '/settings' || clean === '/settings/general') {
+    return { path: clean, name: 'settings', params: { section: 'general' } }
+  }
+  if (clean === '/oauth') return { path: clean, name: 'settings', params: { section: 'oauth' } }
+  if (clean === '/backups') return { path: clean, name: 'settings', params: { section: 'backups' } }
+
+  const settingsSection = clean.match(/^\/settings\/(smtp|oauth|backups|updates)$/)
+  if (settingsSection) {
+    return { path: clean, name: 'settings', params: { section: settingsSection[1] } }
+  }
 
   const entitySettings = clean.match(/^\/entities\/([^/]+)\/settings$/)
   if (entitySettings) {

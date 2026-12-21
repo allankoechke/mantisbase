@@ -378,7 +378,7 @@
               <th>{column.name}</th>
             {/each}
             {#if mutationsReady}
-              <th>Actions</th>
+              <th class="row-actions">Actions</th>
             {/if}
           </tr>
         </thead>

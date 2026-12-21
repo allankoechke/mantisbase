@@ -124,7 +124,7 @@
           <tr>
             <th>Email</th>
             <th>ID</th>
-            <th>Actions</th>
+            <th class="row-actions">Actions</th>
           </tr>
         </thead>
         <tbody>

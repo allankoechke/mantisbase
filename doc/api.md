@@ -835,7 +835,7 @@ The settings object contains the following fields:
 
 SMTP credentials are stored in the `smtp` object of application settings. There is no SMTP environment variable. Any of these writes the same record and applies it to the mailer immediately (no restart):
 
-1. **Admin dashboard** — sign in at `/mb`, open **Settings** (`/mb/settings`), and fill in the SMTP section (Host, Port, Username, Password, From Address, Use TLS).
+1. **Admin dashboard** — sign in at `/mb`, open **Settings → SMTP** (`/mb/settings/smtp`), and fill in Host, Port, Username, Password, From Address, and Use TLS.
 2. **REST** — `PATCH /api/v1/sys/settings/config` with an `smtp` object (admin authentication required).
 3. **Startup script** — `app.settings().set("smtp", JSON.stringify({...}))`. See [Scripting](scripting.md).
 
@@ -1362,7 +1362,7 @@ The MantisBase Admin Dashboard is a comprehensive web-based interface accessible
 #### System Management
 - **Logs Viewer** - Access system logs directly from the dashboard
 - **Health Status** - Monitor system health
-- **Configuration** - View and manage system settings, including SMTP credentials at `/mb/settings`
+- **Configuration** - View and manage system settings, including SMTP credentials at `/mb/settings/smtp`
 
 ### Accessing the Dashboard
 

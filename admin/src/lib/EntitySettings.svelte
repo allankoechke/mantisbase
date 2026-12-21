@@ -252,7 +252,7 @@
             <th>Name</th>
             <th>Type</th>
             <th>Flags</th>
-            <th></th>
+            <th class="row-actions"></th>
           </tr>
         </thead>
         <tbody>
@@ -306,12 +306,27 @@
           </label>
         {/if}
         {#if type === 'file'}
-          <label class="check"><input type="checkbox" bind:checked={multiple} /> multiple</label>
+          <label class="toggle-row">
+            <span>Multiple files</span>
+            <input class="switch" type="checkbox" bind:checked={multiple} />
+          </label>
         {/if}
-        <label class="check"><input type="checkbox" bind:checked={required} /> required</label>
-        <label class="check"><input type="checkbox" bind:checked={unique} /> unique</label>
-        <label class="check"><input type="checkbox" bind:checked={hidden} /> hidden</label>
-        <label class="check"><input type="checkbox" bind:checked={writable} /> writable</label>
+        <label class="toggle-row">
+          <span>Required</span>
+          <input class="switch" type="checkbox" bind:checked={required} />
+        </label>
+        <label class="toggle-row">
+          <span>Unique</span>
+          <input class="switch" type="checkbox" bind:checked={unique} />
+        </label>
+        <label class="toggle-row">
+          <span>Hidden</span>
+          <input class="switch" type="checkbox" bind:checked={hidden} />
+        </label>
+        <label class="toggle-row">
+          <span>Writable</span>
+          <input class="switch" type="checkbox" bind:checked={writable} />
+        </label>
         <label class="stack-label">
           Validator
           <select bind:value={validator}>
@@ -383,10 +398,22 @@
     {#if schema.type === 'auth'}
       <form class="card form-grid pad" onsubmit={saveAuth}>
         <h3>Auth methods</h3>
-        <label class="check"><input type="checkbox" bind:checked={auth.password} /> password</label>
-        <label class="check"><input type="checkbox" bind:checked={auth.otp} /> OTP email codes</label>
-        <label class="check"><input type="checkbox" bind:checked={auth.oauth} /> OAuth</label>
-        <label class="check"><input type="checkbox" bind:checked={auth.requireEmailVerification} /> require verified email</label>
+        <label class="toggle-row">
+          <span>Password</span>
+          <input class="switch" type="checkbox" bind:checked={auth.password} />
+        </label>
+        <label class="toggle-row">
+          <span>OTP email codes</span>
+          <input class="switch" type="checkbox" bind:checked={auth.otp} />
+        </label>
+        <label class="toggle-row">
+          <span>OAuth</span>
+          <input class="switch" type="checkbox" bind:checked={auth.oauth} />
+        </label>
+        <label class="toggle-row">
+          <span>Require verified email</span>
+          <input class="switch" type="checkbox" bind:checked={auth.requireEmailVerification} />
+        </label>
         <p class="muted">OTP needs SMTP in Settings. Admins can edit `email_verified` on user records.</p>
         <button class="primary" type="submit" disabled={saving}>Save auth methods</button>
       </form>
@@ -420,12 +447,6 @@
 
   .pad {
     padding: 1rem;
-  }
-
-  .check {
-    display: flex;
-    align-items: center;
-    gap: 0.45rem;
   }
 
   h3 {

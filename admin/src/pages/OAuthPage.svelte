@@ -157,7 +157,7 @@
           <th>Client ID</th>
           <th>Preset</th>
           <th>Enabled</th>
-          <th></th>
+          <th class="row-actions"></th>
         </tr>
       </thead>
       <tbody>
@@ -208,9 +208,14 @@
       <p class="muted">{entityNotice}</p>
     {/if}
     {#each entityProviders as provider (provider.id)}
-      <label class="check">
-        <input type="checkbox" checked={provider.enabled_for_entity} onchange={() => toggleEntity(provider)} />
-        {provider.name}
+      <label class="toggle-row">
+        <span>{provider.name}</span>
+        <input
+          class="switch"
+          type="checkbox"
+          checked={provider.enabled_for_entity}
+          onchange={() => toggleEntity(provider)}
+        />
       </label>
     {/each}
   </div>

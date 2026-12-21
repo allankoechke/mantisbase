@@ -29,6 +29,8 @@
     mantisVersion?: string
   }
 
+  let { section = 'general' }: { section?: string } = $props()
+
   let settings = $state<Settings | null>(null)
   let corsText = $state('')
   let error = $state('')
@@ -116,9 +118,30 @@
     <p class="muted">{notice}</p>
   {/if}
 
-  {#if settings}
+  {#if settings && section === 'smtp'}
     <form class="card pad form-grid" onsubmit={save}>
-      <h3>Application</h3>
+      <h3>SMTP</h3>
+      <label class="stack-label">Host <input bind:value={settings.smtp.host} placeholder="smtp.example.com or mock" /></label>
+      <label class="stack-label">Port <input type="number" bind:value={settings.smtp.port} /></label>
+      <label class="stack-label">Username <input bind:value={settings.smtp.user} /></label>
+      <label class="stack-label">Password <input type="password" bind:value={settings.smtp.password} /></label>
+      <label class="stack-label">From <input type="email" bind:value={settings.smtp.from} /></label>
+      <label class="toggle-row">
+        <span>Use TLS</span>
+        <input class="switch" type="checkbox" bind:checked={settings.smtp.tls} />
+      </label>
+      <p class="muted">Leave the password as ******** to keep the stored secret. An empty box also keeps it.</p>
+      <button class="primary" type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save SMTP'}</button>
+    </form>
+
+    <form class="card pad form-grid" onsubmit={testSmtp}>
+      <h3>Send SMTP test</h3>
+      <label class="stack-label">Recipient <input type="email" bind:value={testEmail} required /></label>
+      <button class="primary" type="submit" disabled={testing}>{testing ? 'Sending…' : 'Send test'}</button>
+    </form>
+  {:else if settings}
+    <form class="card pad form-grid" onsubmit={save}>
+      <h3>General</h3>
       {#if settings.mantisVersion}
         <p class="muted">Server {settings.mantisVersion}</p>
       {/if}
@@ -132,29 +155,35 @@
       <label class="stack-label">Log retention days <input type="number" bind:value={settings.logRetentionDays} /></label>
       <label class="stack-label">Session timeout (seconds) <input type="number" bind:value={settings.sessionTimeout} /></label>
       <label class="stack-label">Admin session timeout (seconds) <input type="number" bind:value={settings.adminSessionTimeout} /></label>
-      <label class="check"><input type="checkbox" bind:checked={settings.databaseDebugLogs} /> store debug logs</label>
-      <label class="check"><input type="checkbox" bind:checked={settings.disableAdminRegistration} /> disable admin registration</label>
-      <label class="check"><input type="checkbox" bind:checked={settings.disableSchemaMutations} /> disable schema mutations</label>
-      <label class="check"><input type="checkbox" bind:checked={settings.automigrate} /> automigrate</label>
-      <label class="check"><input type="checkbox" bind:checked={settings.emailVerificationRequired} /> require email verification</label>
-      <label class="check"><input type="checkbox" bind:checked={settings.jwtEnableSetIssuer} /> JWT issuer from org name</label>
-      <label class="check"><input type="checkbox" bind:checked={settings.jwtEnableSetAudience} /> JWT audience from site domain</label>
-
-      <h3>SMTP</h3>
-      <label class="stack-label">Host <input bind:value={settings.smtp.host} placeholder="smtp.example.com or mock" /></label>
-      <label class="stack-label">Port <input type="number" bind:value={settings.smtp.port} /></label>
-      <label class="stack-label">Username <input bind:value={settings.smtp.user} /></label>
-      <label class="stack-label">Password <input type="password" bind:value={settings.smtp.password} /></label>
-      <label class="stack-label">From <input type="email" bind:value={settings.smtp.from} /></label>
-      <label class="check"><input type="checkbox" bind:checked={settings.smtp.tls} /> TLS</label>
-      <p class="muted">Leave the password as ******** to keep the stored secret. An empty box also keeps it.</p>
+      <label class="toggle-row">
+        <span>Store debug logs</span>
+        <input class="switch" type="checkbox" bind:checked={settings.databaseDebugLogs} />
+      </label>
+      <label class="toggle-row">
+        <span>Disable admin registration</span>
+        <input class="switch" type="checkbox" bind:checked={settings.disableAdminRegistration} />
+      </label>
+      <label class="toggle-row">
+        <span>Disable schema mutations</span>
+        <input class="switch" type="checkbox" bind:checked={settings.disableSchemaMutations} />
+      </label>
+      <label class="toggle-row">
+        <span>Automigrate</span>
+        <input class="switch" type="checkbox" bind:checked={settings.automigrate} />
+      </label>
+      <label class="toggle-row">
+        <span>Require email verification</span>
+        <input class="switch" type="checkbox" bind:checked={settings.emailVerificationRequired} />
+      </label>
+      <label class="toggle-row">
+        <span>JWT issuer from org name</span>
+        <input class="switch" type="checkbox" bind:checked={settings.jwtEnableSetIssuer} />
+      </label>
+      <label class="toggle-row">
+        <span>JWT audience from site domain</span>
+        <input class="switch" type="checkbox" bind:checked={settings.jwtEnableSetAudience} />
+      </label>
       <button class="primary" type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save settings'}</button>
-    </form>
-
-    <form class="card pad form-grid" onsubmit={testSmtp}>
-      <h3>Send SMTP test</h3>
-      <label class="stack-label">Recipient <input type="email" bind:value={testEmail} required /></label>
-      <button class="primary" type="submit" disabled={testing}>{testing ? 'Sending…' : 'Send test'}</button>
     </form>
   {/if}
 </section>
