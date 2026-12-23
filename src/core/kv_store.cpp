@@ -62,6 +62,15 @@ namespace mb
                 {"adminSessionTimeout", 1 * 60 * 60},
                 {"jwtEnableSetIssuer", false},
                 {"jwtEnableSetAudience", false},
+                {"realtimeMaxSseConnections", 1024},
+                {"realtimeMaxWsConnections", 1024},
+                {"realtimeMaxTopicsPerSession", 50},
+                {"realtimeMaxOutboundMessages", 256},
+                {"realtimeMaxOutboundBytes", 1048576},
+                {"realtimeMaxChannelNameLength", 64},
+                {"realtimeMaxChannelPayloadBytes", 65536},
+                {"realtimeMaxChannels", 256},
+                {"realtimeMaxChannelSubscribers", 1024},
                 {"smtp", defaultSmtp()}
             };
         }
@@ -260,6 +269,27 @@ namespace mb
             }
             m_configs["maxFileSize"] = size;
         }
+
+        const auto merge_positive = [&](const char *key, const char *error) {
+            if (!body.contains(key))
+            {
+                return;
+            }
+            if (!body[key].is_number_integer() || body[key].get<std::int64_t>() <= 0)
+            {
+                throw MbException(400, error);
+            }
+            m_configs[key] = body[key];
+        };
+        merge_positive("realtimeMaxSseConnections", "realtimeMaxSseConnections must be a positive integer.");
+        merge_positive("realtimeMaxWsConnections", "realtimeMaxWsConnections must be a positive integer.");
+        merge_positive("realtimeMaxTopicsPerSession", "realtimeMaxTopicsPerSession must be a positive integer.");
+        merge_positive("realtimeMaxOutboundMessages", "realtimeMaxOutboundMessages must be a positive integer.");
+        merge_positive("realtimeMaxOutboundBytes", "realtimeMaxOutboundBytes must be a positive integer.");
+        merge_positive("realtimeMaxChannelNameLength", "realtimeMaxChannelNameLength must be a positive integer.");
+        merge_positive("realtimeMaxChannelPayloadBytes", "realtimeMaxChannelPayloadBytes must be a positive integer.");
+        merge_positive("realtimeMaxChannels", "realtimeMaxChannels must be a positive integer.");
+        merge_positive("realtimeMaxChannelSubscribers", "realtimeMaxChannelSubscribers must be a positive integer.");
 
         if (body.contains("logRetentionDays"))
         {

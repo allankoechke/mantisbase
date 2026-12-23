@@ -1,10 +1,11 @@
 #include <memory>
-#include <ranges>
+#include <sstream>
 #include <utility>
 #include <vector>
 
 #include "../../include/mantisbase/core/sse.h"
 #include "../../include/mantisbase/core/ws.h"
+#include "../../include/mantisbase/core/realtime_hub.h"
 #include "../../include/mantisbase/core/realtime_session.h"
 #include "../../include/mantisbase/mantisbase.h"
 #include "../../include/mantisbase/utils/utils.h"
@@ -12,37 +13,17 @@
 #include <drogon/drogon.h>
 
 namespace mb {
-    static constexpr size_t kMaxSSEConnections = 1024;
-    static constexpr size_t kMaxTopicsPerSession = 50;
-
     namespace {
-
-        void redactChangeEvent(const MantisBase &app, json &event) {
-            if (!event.is_object())
-                return;
-
-            const auto entity_name = event.value("entity", std::string{});
-            const bool known = !entity_name.empty() && app.hasEntity(entity_name);
-
-            auto strip = [&](const char *key) {
-                if (!event.contains(key) || !event[key].is_object())
-                    return;
-                if (known) {
-                    auto entity = app.entity(entity_name);
-                    entity.redactSensitiveFields(event[key]);
-                } else {
-                    event[key].erase("password");
-                }
-            };
-            strip("new_data");
-            strip("old_data");
-        }
 
         std::vector<std::string> topicsJsonToStrings(const json &topics) {
             std::vector<std::string> result;
             for (const auto &topic : topics) {
                 auto entity_name = topic["entity"].get<std::string>();
                 auto record_id = topic["id"].get<std::string>();
+                if (topic.contains("raw") && topic["raw"].is_string()) {
+                    result.push_back(topic["raw"].get<std::string>());
+                    continue;
+                }
                 if (!record_id.empty()) {
                     entity_name = std::format("{}:{}", entity_name, record_id);
                 }
@@ -74,11 +55,33 @@ namespace mb {
 
             return resolveRealtimeToken(req.drogonRequest());
         }
+
+        drogon::HttpResponsePtr jsonErrorResponse(int status, const std::string &error) {
+            auto resp = drogon::HttpResponse::newHttpResponse();
+            resp->setStatusCode(static_cast<drogon::HttpStatusCode>(status));
+            resp->setContentTypeString("application/json");
+            json body = {{"status", status}, {"error", error}, {"data", json::object()}};
+            resp->setBody(body.dump());
+            return resp;
+        }
+
+        void sendJson(const MbResponse &res, int status, const std::string &error, const json &data = json::object()) {
+            res.sendJSON(status, {
+                {"status", status},
+                {"error", error},
+                {"data", data}
+            });
+        }
+
+        RealtimeAuthSnapshot requestAuth(MbRequest &req) {
+            return resolveRealtimeAuth(req.mbApp(), resolveRealtimeToken(req.drogonRequest()));
+        }
     } // namespace
 
     MbSSEMgr::MbSSEMgr(const MantisBase &app)
         : MbAppMixin(app),
-          m_wsMgr(std::make_unique<MbWSMgr>(app)) {
+          m_wsMgr(std::make_unique<MbWSMgr>(app)),
+          m_hub(std::make_unique<RealtimeHub>(app)) {
     }
 
     MbSSEMgr::~MbSSEMgr() { stop(); }
@@ -94,11 +97,7 @@ namespace mb {
             [this, sseGetMiddlewares](const drogon::HttpRequestPtr &req,
                                       std::function<void(const drogon::HttpResponsePtr &)> &&callback) {
                 if (strToBool(getEnvOrDefault("MB_DISABLE_REALTIME_SSE", "0"))) {
-                    auto resp = drogon::HttpResponse::newHttpResponse();
-                    resp->setStatusCode(drogon::k503ServiceUnavailable);
-                    resp->setContentTypeString("application/json");
-                    resp->setBody(R"({"status":503,"error":"SSE is disabled","data":{}})");
-                    callback(resp);
+                    callback(jsonErrorResponse(503, "SSE is disabled"));
                     return;
                 }
 
@@ -120,26 +119,32 @@ namespace mb {
                     }
                 }
 
+                const auto caps = m_hub->limits();
                 const auto requested_topics = topicsJsonToStrings(ma_req.get<json>("topics", json::array()));
-                if (requested_topics.size() > kMaxTopicsPerSession) {
-                    auto resp = drogon::HttpResponse::newHttpResponse();
-                    resp->setStatusCode(drogon::k400BadRequest);
-                    resp->setContentTypeString("application/json");
-                    resp->setBody(R"({"status":400,"error":"Too many topics requested","data":{}})");
-                    callback(resp);
+                if (requested_topics.size() > caps.max_topics_per_session) {
+                    callback(jsonErrorResponse(400, "Too many topics requested"));
+                    return;
+                }
+
+                if (!m_hub->tryReserveSse()) {
+                    callback(jsonErrorResponse(503, "SSE connection limit reached"));
                     return;
                 }
 
                 const auto auth_snap = resolveRealtimeAuth(mbApp(), resolveRealtimeToken(req));
-                const auto access = filterAuthorizedTopics(mbApp(), requested_topics, auth_snap);
+                const auto access = m_hub->filterTopics(requested_topics, auth_snap);
                 const auto granted_topics = vectorToTopicSet(access.granted);
+                auto tcp_conn = req->getConnectionPtr().lock();
 
                 auto resp = drogon::HttpResponse::newAsyncStreamResponse(
-                    [this, granted_topics, auth_snap, denied = access.denied](drogon::ResponseStreamPtr stream) {
-                        const auto client_id = createSession(granted_topics, std::move(stream), auth_snap);
+                    [this, granted_topics, auth_snap, denied = access.denied, tcp_conn](drogon::ResponseStreamPtr stream) {
+                        const auto client_id = createSession(granted_topics, std::move(stream), auth_snap, tcp_conn);
 
                         if (client_id.empty()) {
-                            stream->close();
+                            m_hub->releaseSseReservation();
+                            if (stream) {
+                                stream->close();
+                            }
                             return;
                         }
 
@@ -169,26 +174,83 @@ namespace mb {
                     handleSSESessionUpdate(),
                     {validateSubTopics(true)});
 
+        router.Post("/api/v1/realtime/channels", [](MbRequest &req, MbResponse &res) {
+            const auto &[body, err] = req.bodyAsJson();
+            if (!err.empty()) {
+                sendJson(res, 400, err);
+                return;
+            }
+            const auto result = req.mbApp().router().sseMgr().hub().createChannel(requestAuth(req), body);
+            sendJson(res, result.status, result.ok ? "" : result.error, result.ok ? result.data : json::object());
+        });
+
+        router.Post("/api/v1/realtime/channels/:name", [](MbRequest &req, MbResponse &res) {
+            const auto &[body, err] = req.bodyAsJson();
+            if (!err.empty()) {
+                sendJson(res, 400, err);
+                return;
+            }
+            json payload = json::object();
+            if (body.contains("data")) {
+                payload = body["data"];
+            } else if (body.is_object()) {
+                payload = body;
+            }
+            const auto result = req.mbApp().router().sseMgr().hub().publishChannel(
+                requestAuth(req), req.pathParamValue("name"), payload);
+            sendJson(res, result.status, result.ok ? "" : result.error, result.ok ? result.data : json::object());
+        });
+
+        router.Delete("/api/v1/realtime/channels/:name", [](MbRequest &req, MbResponse &res) {
+            const auto result = req.mbApp().router().sseMgr().hub().deleteChannel(
+                requestAuth(req), req.pathParamValue("name"));
+            sendJson(res, result.status, result.ok ? "" : result.error, result.ok ? result.data : json::object());
+        });
+
         MbRealtimeWSController::initPathRouting();
         drogon::app().registerController(std::make_shared<MbRealtimeWSController>(mbApp()));
     }
 
     std::string MbSSEMgr::createSession(const std::set<std::string> &initial_topics,
                                       drogon::ResponseStreamPtr stream,
-                                      RealtimeAuthSnapshot auth) {
-        std::lock_guard lock(m_sessions_mutex);
+                                      RealtimeAuthSnapshot auth,
+                                      trantor::TcpConnectionPtr conn) {
+        const auto client_id = generateRealtimeClientId("rt_sse");
+        auto session = std::make_shared<MbSSESession>(client_id, initial_topics, std::move(stream), auth);
+        const auto caps = m_hub->limits();
 
-        if (m_sessions.size() >= kMaxSSEConnections) {
-            logger().warn("SSE Manager", "Maximum SSE connection limit reached");
+        auto outbound = std::make_shared<RealtimeOutbound>(
+            RealtimeTransport::Sse,
+            [session](const RealtimeFrame &frame) {
+                if (!frame.sse_payload) {
+                    return false;
+                }
+                std::string wire = "event: " + frame.sse_event + "\n";
+                wire += "data: " + *frame.sse_payload + "\n\n";
+                return session->sendRaw(wire);
+            },
+            [session] { session->close(); });
+        outbound->setLimits(caps.max_outbound_messages, caps.max_outbound_bytes);
+        if (conn) {
+            outbound->attachConnection(conn, caps.max_outbound_bytes);
+        }
+
+        if (conn) {
+            session->attachConnection(conn);
+        }
+
+        if (!m_hub->addSubscriber(client_id, RealtimeTransport::Sse, auth, initial_topics, outbound)) {
+            session->close();
             return "";
         }
 
-        const std::string client_id = generateRealtimeClientId("rt_sse");
-        auto session = std::make_shared<MbSSESession>(client_id, initial_topics, std::move(stream), std::move(auth));
-        m_sessions[client_id] = session;
+        {
+            std::lock_guard lock(m_sessions_mutex);
+            m_sessions[client_id] = session;
+        }
 
         logger().info("SSE Manager",
-                      std::format("New SSE session: {} (Total: {})", client_id, m_sessions.size()));
+                      std::format("New SSE session: {} (Total: {})", client_id, getSessionCount()));
 
         return client_id;
     }
@@ -203,15 +265,22 @@ namespace mb {
     }
 
     void MbSSEMgr::removeSession(const std::string &client_id) {
-        std::lock_guard<std::mutex> lock(m_sessions_mutex);
-        if (const auto it = m_sessions.find(client_id); it != m_sessions.end()) {
-            it->second->close();
-            m_sessions.erase(it);
+        std::shared_ptr<MbSSESession> session;
+        {
+            std::lock_guard<std::mutex> lock(m_sessions_mutex);
+            if (const auto it = m_sessions.find(client_id); it != m_sessions.end()) {
+                session = it->second;
+                m_sessions.erase(it);
+            }
+        }
 
+        if (session) {
+            session->close();
             logger().info("SSE Manager",
                           std::format("Removed SSE session: {} (Remaining: {})",
-                                      client_id, m_sessions.size()));
+                                      client_id, getSessionCount()));
         }
+        m_hub->removeSubscriber(client_id);
     }
 
     void MbSSEMgr::updateActivity(const std::string &client_id) {
@@ -232,36 +301,7 @@ namespace mb {
 
     void MbSSEMgr::broadcastChange(const json &change_event) {
         try {
-            json event = change_event;
-            redactChangeEvent(mbApp(), event);
-            {
-                std::lock_guard lock(m_sessions_mutex);
-                std::vector<std::string> deadSessions;
-
-                for (const auto &[clientId, session] : m_sessions) {
-                    if (!session->isActive()) {
-                        deadSessions.push_back(clientId);
-                        continue;
-                    }
-                    if (session->isInterestedIn(event)) {
-                        json formatted = session->formatEvent(event);
-                        if (!session->sendEvent("change", formatted)) {
-                            deadSessions.push_back(clientId);
-                        }
-                    }
-                }
-
-                for (const auto &id : deadSessions) {
-                    if (auto it = m_sessions.find(id); it != m_sessions.end()) {
-                        it->second->close();
-                        m_sessions.erase(it);
-                    }
-                }
-            }
-
-            if (m_wsMgr) {
-                m_wsMgr->broadcastChange(event);
-            }
+            m_hub->broadcastEntityChange(change_event);
         } catch (const std::exception &e) {
             logger().info("SSE Manager", "Broadcasting message failed!", e.what());
         }
@@ -276,18 +316,32 @@ namespace mb {
         return *m_wsMgr;
     }
 
+    RealtimeHub &MbSSEMgr::hub() const {
+        return *m_hub;
+    }
+
     void MbSSEMgr::start() {
         mbApp().rt().runWorker([this](const json &items) {
             for (const auto &data_item : items) broadcastChange(data_item);
         });
 
         m_cleanup_thread = std::thread([this] {
+            int ticks = 0;
             while (m_running.load()) {
                 {
                     std::unique_lock lock(m_sessions_mutex);
-                    m_cv.wait_for(lock, std::chrono::seconds(kRealtimeCleanupIntervalSeconds));
+                    m_cv.wait_for(lock, std::chrono::seconds(1));
                 }
-                cleanupIdleSessions();
+                if (!m_running.load()) {
+                    break;
+                }
+                ++ticks;
+                if (ticks >= kRealtimeCleanupIntervalSeconds) {
+                    ticks = 0;
+                    cleanupIdleSessions();
+                } else {
+                    reapDisconnectedSessions();
+                }
             }
         });
     }
@@ -311,24 +365,17 @@ namespace mb {
             const auto client_id = req.get<std::string>("client_id", std::string{});
 
             auto &sse_mgr = req.mbApp().router().sseMgr();
+            const auto caps = sse_mgr.hub().limits();
 
             const auto requested_topics = topicsJsonToStrings(topics);
-            if (requested_topics.size() > kMaxTopicsPerSession) {
-                res.sendJSON(400, {
-                    {"error", "Too many topics requested"},
-                    {"data", json::object()},
-                    {"status", 400}
-                });
+            if (requested_topics.size() > caps.max_topics_per_session) {
+                sendJson(res, 400, "Too many topics requested");
                 return;
             }
 
             const auto session = sse_mgr.getSession(client_id);
             if (!session) {
-                res.sendJSON(404, {
-                    {"error", "Client session not found"},
-                    {"data", json::object()},
-                    {"status", 404}
-                });
+                sendJson(res, 404, "Client session not found");
                 return;
             }
 
@@ -337,39 +384,28 @@ namespace mb {
             const auto upgrade = tryUpgradeAuth(session_auth, incoming_auth);
 
             if (upgrade == MbAuthUpgradeResult::DeniedDowngrade) {
-                res.sendJSON(403, {
-                    {"error", "Cannot downgrade authenticated realtime session to guest"},
-                    {"data", json::object()},
-                    {"status", 403}
-                });
+                sendJson(res, 403, "Cannot downgrade authenticated realtime session to guest");
                 return;
             }
 
             if (upgrade == MbAuthUpgradeResult::DeniedSwitch) {
-                res.sendJSON(403, {
-                    {"error", "Cannot switch authenticated user on an existing realtime session"},
-                    {"data", json::object()},
-                    {"status", 403}
-                });
+                sendJson(res, 403, "Cannot switch authenticated user on an existing realtime session");
                 return;
             }
 
             if (upgrade == MbAuthUpgradeResult::Applied) {
                 session->setAuthSnapshot(session_auth);
+                sse_mgr.hub().setSubscriberAuth(client_id, session_auth);
             }
 
-            const auto access = filterAuthorizedTopics(req.mbApp(), requested_topics, session->authSnapshot());
+            const auto access = sse_mgr.hub().setSubscriberTopics(client_id, requested_topics);
             const auto granted_topics = vectorToTopicSet(access.granted);
             session->setTopics(granted_topics);
 
-            res.sendJSON(200, {
-                {"error", ""},
-                {"status", 200},
-                {"data", {
-                    {"client_id", client_id},
-                    {"topics", topicSetToJsonArray(granted_topics)},
-                    {"denied", access.denied}
-                }}
+            sendJson(res, 200, "", {
+                {"client_id", client_id},
+                {"topics", topicSetToJsonArray(granted_topics)},
+                {"denied", access.denied}
             });
         };
     }
@@ -383,50 +419,30 @@ namespace mb {
                     const auto &[body, err] = req.bodyAsJson();
 
                     if (!err.empty()) {
-                        res.sendJSON(400, {
-                            {"error", err},
-                            {"data", json::object()},
-                            {"status", 400}
-                        });
+                        sendJson(res, 400, err);
                         return MbHandlerResponse::Handled;
                     }
 
                     if (!body.contains("client_id")) {
-                        res.sendJSON(400, {
-                            {"error", "Missing client_id in request body."},
-                            {"data", json::object()},
-                            {"status", 400}
-                        });
+                        sendJson(res, 400, "Missing client_id in request body.");
                         return MbHandlerResponse::Handled;
                     }
 
                     const std::string client_id = body["client_id"];
                     if (client_id.empty()) {
-                        res.sendJSON(400, {
-                            {"error", "Invalid client_id provided"},
-                            {"data", json::object()},
-                            {"status", 400}
-                        });
+                        sendJson(res, 400, "Invalid client_id provided");
                         return MbHandlerResponse::Handled;
                     }
 
                     if (!body.contains("topics")) {
-                        res.sendJSON(400, {
-                            {"error", "Missing topics array in request body."},
-                            {"data", json::object()},
-                            {"status", 400}
-                        });
+                        sendJson(res, 400, "Missing topics array in request body.");
                         return MbHandlerResponse::Handled;
                     }
 
                     if (!body["topics"].is_array()) {
-                        res.sendJSON(400, {
-                            {"error", std::format(
-                                "Expected topics array in request body but found `{}`.",
-                                body["topics"].dump())},
-                            {"data", json::object()},
-                            {"status", 400}
-                        });
+                        sendJson(res, 400, std::format(
+                            "Expected topics array in request body but found `{}`.",
+                            body["topics"].dump()));
                         return MbHandlerResponse::Handled;
                     }
 
@@ -451,17 +467,28 @@ namespace mb {
                 }
 
                 json parsed_topics = json::array();
+                const auto caps = req.mbApp().router().sseMgr().hub().limits();
                 for (const auto &topic : topics) {
+                    if (isChannelTopic(topic)) {
+                        const auto name = channelNameFromTopic(topic);
+                        if (!isValidChannelName(name, caps.max_channel_name_length)) {
+                            sendJson(res, 400, "Invalid topic name, expected valid channel name.");
+                            return MbHandlerResponse::Handled;
+                        }
+                        parsed_topics.push_back({
+                            {"entity", "ch"},
+                            {"id", name},
+                            {"raw", topic}
+                        });
+                        continue;
+                    }
+
                     const auto array = splitString(topic, ":");
                     const auto entity_name = array.at(0);
                     const auto record_id = array.size() > 1 && array.at(1) != "*" ? array.at(1) : "";
 
                     if (!req.mbApp().hasEntity(entity_name)) {
-                        res.sendJSON(400, {
-                            {"error", "Invalid topic name, expected valid entity name."},
-                            {"data", json::object()},
-                            {"status", 400}
-                        });
+                        sendJson(res, 400, "Invalid topic name, expected valid entity name.");
                         return MbHandlerResponse::Handled;
                     }
 
@@ -474,11 +501,7 @@ namespace mb {
                 req.set("topics", parsed_topics);
             } catch (std::exception &e) {
                 std::cerr << e.what() << std::endl;
-                res.sendJSON(500, {
-                    {"status", 500},
-                    {"data", json::object()},
-                    {"error", "An internal error occurred."}
-                });
+                sendJson(res, 500, "An internal error occurred.");
                 return MbHandlerResponse::Handled;
             }
 
@@ -486,58 +509,81 @@ namespace mb {
         };
     }
 
+    void MbSSEMgr::reapDisconnectedSessions() {
+        std::vector<std::string> stale;
+        {
+            std::lock_guard lock(m_sessions_mutex);
+            for (auto &[sessionId, session] : m_sessions) {
+                if (!session->isActive() || session->connectionClosed() ||
+                    (m_hub->outbound(sessionId) && m_hub->outbound(sessionId)->dropped())) {
+                    stale.push_back(sessionId);
+                }
+            }
+        }
+        for (const auto &sessionId : stale) {
+            removeSession(sessionId);
+        }
+    }
+
     void MbSSEMgr::cleanupIdleSessions() {
         const auto now = std::chrono::steady_clock::now();
+        std::vector<std::pair<std::string, std::shared_ptr<MbSSESession>>> snapshot;
         std::vector<std::string> stale_sessions;
 
         {
             std::lock_guard lock(m_sessions_mutex);
-
             for (auto &[sessionId, session] : m_sessions) {
-                if (!session->isActive()) {
-                    stale_sessions.push_back(sessionId);
-                    continue;
-                }
+                snapshot.emplace_back(sessionId, session);
+            }
+        }
 
-                if (isAuthExpired(session->authSnapshot(), mbApp())) {
-                    session->sendEvent("error", {{"reason", "token_expired"}});
-                    stale_sessions.push_back(sessionId);
-                    continue;
-                }
-
-                const auto connected_seconds = std::chrono::duration_cast<std::chrono::seconds>(
-                    now - session->getConnectedAt()).count();
-                const auto idle_minutes = std::chrono::duration_cast<std::chrono::minutes>(
-                    now - session->getLastActivity()).count();
-
-                if (session->getTopics().empty()) {
-                    if (connected_seconds > kRealtimeNoTopicGraceSeconds) {
-                        stale_sessions.push_back(sessionId);
-                    }
-                    continue;
-                }
-
-                if (idle_minutes > kRealtimeIdleTimeoutMinutes) {
-                    stale_sessions.push_back(sessionId);
-                    continue;
-                }
-
-                session->sendEvent("ping", {{"type", "keepalive"}});
+        std::vector<std::pair<std::shared_ptr<MbSSESession>, json>> pings;
+        for (auto &[sessionId, session] : snapshot) {
+            if (!session->isActive() || session->connectionClosed() ||
+                (m_hub->outbound(sessionId) && m_hub->outbound(sessionId)->dropped())) {
+                stale_sessions.push_back(sessionId);
+                continue;
             }
 
-            for (const auto &sessionId : stale_sessions) {
-                logger().warn("SSE Manager", std::format("Removing stale session: {}", sessionId));
-                if (auto it = m_sessions.find(sessionId); it != m_sessions.end()) {
-                    it->second->close();
-                    m_sessions.erase(it);
-                }
+            if (isAuthExpired(session->authSnapshot(), mbApp())) {
+                session->sendEvent("error", {{"reason", "token_expired"}});
+                stale_sessions.push_back(sessionId);
+                continue;
             }
 
-            if (!stale_sessions.empty()) {
-                logger().info("SSE Manager",
-                              std::format("Cleaned up {} stale sessions (Active: {})",
-                                          stale_sessions.size(), m_sessions.size()));
+            const auto connected_seconds = std::chrono::duration_cast<std::chrono::seconds>(
+                now - session->getConnectedAt()).count();
+            const auto idle_minutes = std::chrono::duration_cast<std::chrono::minutes>(
+                now - session->getLastActivity()).count();
+
+            if (session->getTopics().empty()) {
+                if (connected_seconds > kRealtimeNoTopicGraceSeconds) {
+                    stale_sessions.push_back(sessionId);
+                }
+                continue;
             }
+
+            if (idle_minutes > kRealtimeIdleTimeoutMinutes) {
+                stale_sessions.push_back(sessionId);
+                continue;
+            }
+
+            pings.emplace_back(session, json{{"type", "keepalive"}});
+        }
+
+        for (const auto &[session, payload] : pings) {
+            session->sendEvent("ping", payload);
+        }
+
+        for (const auto &sessionId : stale_sessions) {
+            logger().warn("SSE Manager", std::format("Removing stale session: {}", sessionId));
+            removeSession(sessionId);
+        }
+
+        if (!stale_sessions.empty()) {
+            logger().info("SSE Manager",
+                          std::format("Cleaned up {} stale sessions (Active: {})",
+                                      stale_sessions.size(), getSessionCount()));
         }
 
         if (m_wsMgr) {

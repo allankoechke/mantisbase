@@ -1174,10 +1174,10 @@ paths:
         - name: topics
           in: query
           required: false
-          description: Comma-separated topics (`posts`, `users`, `posts:019c...`). Filtered by access rules when present.
+          description: Comma-separated topics (`posts`, `users`, `posts:019c...`, `ch:room`). Filtered by access rules when present.
           schema:
             type: string
-            example: posts,users,posts:019c1b81-364b-7000-8120-b5416b2c42c2
+            example: posts,users,posts:019c1b81-364b-7000-8120-b5416b2c42c2,ch:room
         - name: token
           in: query
           required: false
@@ -1201,7 +1201,7 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
         "503":
-          description: SSE disabled
+          description: SSE disabled or SSE connection cap reached
           content:
             application/json:
               schema:
@@ -1248,6 +1248,82 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /realtime/channels:
+    post:
+      tags: [Realtime]
+      summary: Create a realtime channel
+      description: |
+        Creates an in-memory user channel. Requires authentication.
+        `publish` and `subscribe` are `public`, `auth`, or `owner` (default `auth`).
+        Channel state is cleared on restart and is not written to `mb_change_log`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RealtimeChannelCreate"
+      responses:
+        "201":
+          description: Channel created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: Channel already exists
+
+  /realtime/channels/{name}:
+    post:
+      tags: [Realtime]
+      summary: Publish to a realtime channel
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data:
+                  description: JSON payload delivered to current subscribers
+      responses:
+        "200":
+          description: Payload published
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      tags: [Realtime]
+      summary: Delete a realtime channel
+      description: Owner only. Current subscribers receive a terminal closed event.
+      parameters:
+        - name: name
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Channel deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /realtime/ws:
     get:
       tags: [Realtime]
@@ -1263,8 +1339,11 @@ paths:
         for auth upgrade). Topics replace the current set. `{ "type": "auth", "token": "..." }` upgrades
         auth only. Acknowledgement includes granted `topics` and `denied` failures.
 
-        Change events use the same payload shape as SSE `change` events. Password fields,
-        `secret` fields, and fields marked `hidden` are omitted from the payload.
+        Change events use the same payload shape as SSE `change` events, with `"type": "change"`.
+        Password fields, `secret` fields, and fields marked `hidden` are omitted from the payload.
+        Channel messages use `{ "type": "channel.create|publish|delete", ... }` on the client and
+        `{ "type": "channel.message"|"channel.closed", ... }` on the server.
+        When the WebSocket session cap is reached the socket is closed with code 1008.
 
         Connect-only sessions close after 60s; idle subscribed sessions after 10 minutes; expired auth closes with error.
 
@@ -2553,6 +2632,25 @@ components:
           type: boolean
         jwtEnableSetAudience:
           type: boolean
+        realtimeMaxSseConnections:
+          type: integer
+          description: Maximum concurrent SSE sessions. New connections receive HTTP 503 at the cap.
+        realtimeMaxWsConnections:
+          type: integer
+        realtimeMaxTopicsPerSession:
+          type: integer
+        realtimeMaxOutboundMessages:
+          type: integer
+        realtimeMaxOutboundBytes:
+          type: integer
+        realtimeMaxChannelNameLength:
+          type: integer
+        realtimeMaxChannelPayloadBytes:
+          type: integer
+        realtimeMaxChannels:
+          type: integer
+        realtimeMaxChannelSubscribers:
+          type: integer
         smtp:
           $ref: "#/components/schemas/SmtpConfig"
         mantisVersion:
@@ -2594,6 +2692,24 @@ components:
           type: boolean
         jwtEnableSetAudience:
           type: boolean
+        realtimeMaxSseConnections:
+          type: integer
+        realtimeMaxWsConnections:
+          type: integer
+        realtimeMaxTopicsPerSession:
+          type: integer
+        realtimeMaxOutboundMessages:
+          type: integer
+        realtimeMaxOutboundBytes:
+          type: integer
+        realtimeMaxChannelNameLength:
+          type: integer
+        realtimeMaxChannelPayloadBytes:
+          type: integer
+        realtimeMaxChannels:
+          type: integer
+        realtimeMaxChannelSubscribers:
+          type: integer
         smtp:
           $ref: "#/components/schemas/SmtpConfigPatch"
 
@@ -2669,7 +2785,7 @@ components:
           type: array
           items:
             type: string
-          description: Entity names or `entity:row_id` strings. Empty array clears subscriptions.
+          description: Entity names, `entity:row_id`, or `ch:<name>` channel topics. Empty array clears subscriptions.
         token:
           type: string
           description: Optional JWT or API key for auth upgrade on subscribe.
@@ -2683,6 +2799,22 @@ components:
           type: string
         status:
           type: integer
+
+    RealtimeChannelCreate:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          description: Channel name (`[A-Za-z0-9_-]`). Subscribe with topic `ch:<name>`.
+        publish:
+          type: string
+          enum: [public, auth, owner]
+          default: auth
+        subscribe:
+          type: string
+          enum: [public, auth, owner]
+          default: auth
 
     RealtimeChangeEvent:
       type: object

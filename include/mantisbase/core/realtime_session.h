@@ -22,6 +22,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <drogon/HttpRequest.h>
@@ -128,6 +129,10 @@ namespace mb {
 
     /** @return `true` when the snapshot represents a verified, hydrated authenticated user. */
     [[nodiscard]] MANTISBASE_API bool isAuthenticatedSnapshot(const RealtimeAuthSnapshot &snap);
+
+    /** @return `{entity, id}` for an authenticated snapshot, or empty strings for a guest. */
+    [[nodiscard]] MANTISBASE_API std::pair<std::string, std::string> realtimeAuthIdentity(
+        const RealtimeAuthSnapshot &snap);
 
     /** Update `last_activity` on a WebSocket session to the current time. */
     MANTISBASE_API void touchWsSession(RealtimeWsSession &session);

@@ -26,6 +26,28 @@ curl -N "http://localhost:7070/api/v1/realtime?topics=messages"
 
 WebSocket alternative: `/api/v1/realtime/ws` (see API docs).
 
+## User channels
+
+Channels are in-memory streams. Subscribe with topic `ch:<name>`.
+
+```bash
+curl -X POST "$BASE_URL/api/v1/realtime/channels" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"room","publish":"auth","subscribe":"public"}'
+
+curl -N "$BASE_URL/api/v1/realtime?topics=ch:room"
+
+curl -X POST "$BASE_URL/api/v1/realtime/channels/room" \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"data":{"text":"hello"}}'
+```
+
+- Create requires authentication.
+- `publish` / `subscribe`: `public`, `auth`, or `owner`.
+- Restart clears channels. Delete or last owner disconnect closes the channel.
+
 ## File fields
 
 Schema field type: `file`. One file by default; set `"multiple": true` for several files on the same field.

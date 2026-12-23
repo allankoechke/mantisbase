@@ -18,14 +18,16 @@
 
 #include <chrono>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <string>
 #include <unordered_map>
-#include <unordered_set>
 #include <drogon/WebSocketController.h>
+#include <trantor/net/TcpConnection.h>
 #include <nlohmann/json.hpp>
 #include <mantisbase/mantis.h>
 
+#include "realtime_hub.h"
 #include "realtime_session.h"
 
 namespace mb {
@@ -44,7 +46,8 @@ namespace mb {
 
         /** Register a new connection and its session snapshot. Closes with 1008 if at capacity. */
         void addConnection(const drogon::WebSocketConnectionPtr &conn,
-                           RealtimeWsSession session);
+                           RealtimeWsSession session,
+                           trantor::TcpConnectionPtr tcp_conn = nullptr);
 
         /** Remove connection from topic indexes and session map. */
         void removeConnection(const drogon::WebSocketConnectionPtr &conn);
@@ -71,21 +74,14 @@ namespace mb {
         void cleanupStaleConnections(const MantisBase &app,
                                      std::chrono::steady_clock::time_point now);
 
-        /** @return Mutable session for a connection, or `nullptr` if unknown. */
-        RealtimeWsSession *getSession(const drogon::WebSocketConnectionPtr &conn);
+        /** @return Session snapshot for a connection, if present. */
+        std::optional<RealtimeWsSession> getSession(const drogon::WebSocketConnectionPtr &conn);
+
+        void updateSession(const drogon::WebSocketConnectionPtr &conn, const RealtimeWsSession &session);
 
     private:
-        bool isInterestedIn(const std::set<std::string> &topics, const json &change_event) const;
-        json formatEvent(const json &change_event) const;
-        void removeTopicsFromIndexes(const drogon::WebSocketConnectionPtr &conn,
-                                     const std::set<std::string> &topics);
-
         std::mutex m_mutex;
         std::unordered_map<drogon::WebSocketConnectionPtr, RealtimeWsSession> m_sessions;
-        std::unordered_map<drogon::WebSocketConnectionPtr,
-                           std::set<std::string>> m_connTopics;
-        std::unordered_map<std::string,
-                           std::unordered_set<drogon::WebSocketConnectionPtr>> m_topicConns;
         const MantisBase& m_app;
     };
 

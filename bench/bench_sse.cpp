@@ -4,10 +4,14 @@
 #include <thread>
 #include <atomic>
 #include <chrono>
+#include <fstream>
 #include <future>
 #include <memory>
 #include <string>
 #include <vector>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 
 #include "mantisbase/mantis.h"
 #include "bench_fixture.h"
@@ -151,3 +155,67 @@ static void BM_SSEConcurrentConnections(benchmark::State& state) {
     }
 }
 BENCHMARK(BM_SSEConcurrentConnections)->Arg(5)->Arg(10)->Arg(25);
+
+namespace {
+inline std::int64_t currentRssKb() {
+#ifdef __linux__
+    std::ifstream in("/proc/self/statm");
+    std::int64_t pages = 0;
+    std::int64_t rss = 0;
+    in >> pages >> rss;
+    const auto page_kb = sysconf(_SC_PAGESIZE) / 1024;
+    return rss * page_kb;
+#else
+    return 0;
+#endif
+}
+} // namespace
+
+static void BM_SSEFanout(benchmark::State& state) {
+    if (!ensureServerOrSkip(state)) return;
+    const int port = BenchFixture::BenchServer::instance().port();
+    auto &app = BenchFixture::BenchServer::instance().app();
+    const int subscribers = static_cast<int>(state.range(0));
+
+    std::vector<std::unique_ptr<SseProbe>> probes;
+    probes.reserve(subscribers);
+    for (int i = 0; i < subscribers; ++i) {
+        auto probe = std::make_unique<SseProbe>(port);
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Get);
+        req->setPath("/api/v1/realtime?topics=bench_items");
+        auto promise = std::make_shared<std::promise<int>>();
+        auto future = promise->get_future();
+        probe->client->sendRequest(req, [promise](drogon::ReqResult result,
+                                                  const drogon::HttpResponsePtr& resp) {
+            promise->set_value(result == drogon::ReqResult::Ok && resp ? static_cast<int>(resp->statusCode()) : 0);
+        }, 10.0);
+        future.wait_for(std::chrono::seconds(10));
+        probes.push_back(std::move(probe));
+    }
+
+    const auto rss_before = currentRssKb();
+    mb::json event = {
+        {"entity", "bench_items"},
+        {"row_id", "bench-fanout"},
+        {"type", "insert"},
+        {"timestamp", 1},
+        {"new_data", {{"id", "bench-fanout"}, {"title", "fanout"}}}
+    };
+
+    for (auto _ : state) {
+        const auto start = std::chrono::steady_clock::now();
+        app.router().sseMgr().broadcastChange(event);
+        const auto elapsed = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - start).count();
+        state.counters["fanout_ms"] = elapsed;
+        benchmark::DoNotOptimize(elapsed);
+    }
+
+    const auto rss_after = currentRssKb();
+    state.counters["rss_kb_before"] = static_cast<double>(rss_before);
+    state.counters["rss_kb_after"] = static_cast<double>(rss_after);
+    state.counters["subscribers"] = subscribers;
+}
+BENCHMARK(BM_SSEFanout)->Arg(100)->Arg(250);
+

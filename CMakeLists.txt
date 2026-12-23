@@ -131,6 +131,7 @@ set( MB_SOURCES
 
         src/core/realtime.cpp
         src/core/realtime_session.cpp
+        src/core/realtime_hub.cpp
         src/core/sse_session.cpp
         src/core/sse_mgr.cpp
         src/core/http.cpp

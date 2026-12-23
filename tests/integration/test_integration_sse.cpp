@@ -423,3 +423,59 @@ TEST_F(IntegrationSSETest, RealtimeInsertAfterSqliteConstraintRebuild) {
     ASSERT_EQ(created->status, 201) << created->body;
     ASSERT_TRUE(sse.waitUntilContains("after-rebuild")) << sse.snapshot();
 }
+
+TEST_F(IntegrationSSETest, EntityChangeIsIsolatedToMatchingTopic) {
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+    const nlohmann::json schema = {
+        {"name", "sse_other_items"},
+        {"type", "base"},
+        {"rules", TestHelpers::publicAccessRules()},
+        {"fields", nlohmann::json::array({
+            {{"name", "title"}, {"type", "string"}, {"required", true}}
+        })}
+    };
+    auto schemaRes = client->Post("/api/v1/schemas", headers, schema.dump(), "application/json");
+    ASSERT_TRUE(schemaRes != nullptr);
+    ASSERT_EQ(schemaRes->status, 201) << schemaRes->body;
+
+    ScopedSseConnection matching(port, "/api/v1/realtime?topics=sse_test_items");
+    ScopedSseConnection other(port, "/api/v1/realtime?topics=sse_other_items");
+    ASSERT_TRUE(matching.waitForConnected());
+    ASSERT_TRUE(other.waitForConnected());
+
+    auto created = client->Post("/api/v1/entities/sse_test_items", headers,
+                                nlohmann::json{{"title", "sse-isolated-title"}}.dump(),
+                                "application/json");
+    ASSERT_TRUE(created != nullptr);
+    ASSERT_EQ(created->status, 201) << created->body;
+
+    ASSERT_TRUE(matching.waitUntilContains("sse-isolated-title")) << matching.snapshot();
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    EXPECT_EQ(other.snapshot().find("sse-isolated-title"), std::string::npos) << other.snapshot();
+
+    TestHelpers::cleanupTestEntity(*client, "sse_other_items", adminToken);
+}
+
+TEST_F(IntegrationSSETest, SSEConnectionCapReturns503) {
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+    std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+
+    auto patch = client->Patch("/api/v1/sys/settings/config", headers,
+                               nlohmann::json{{"realtimeMaxSseConnections", 1}}.dump(),
+                               "application/json");
+    ASSERT_TRUE(patch != nullptr);
+    ASSERT_EQ(patch->status, 200) << patch->body;
+
+    ScopedSseConnection first(port, "/api/v1/realtime");
+    ASSERT_TRUE(first.waitForConnected());
+
+    auto second = client->Get("/api/v1/realtime");
+    ASSERT_TRUE(second != nullptr);
+    EXPECT_EQ(second->status, 503);
+
+    auto restore = client->Patch("/api/v1/sys/settings/config", headers,
+                                 nlohmann::json{{"realtimeMaxSseConnections", 1024}}.dump(),
+                                 "application/json");
+    ASSERT_TRUE(restore != nullptr);
+    EXPECT_EQ(restore->status, 200);
+}

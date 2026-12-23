@@ -25,6 +25,15 @@
     adminSessionTimeout: number
     jwtEnableSetIssuer: boolean
     jwtEnableSetAudience: boolean
+    realtimeMaxSseConnections: number
+    realtimeMaxWsConnections: number
+    realtimeMaxTopicsPerSession: number
+    realtimeMaxOutboundMessages: number
+    realtimeMaxOutboundBytes: number
+    realtimeMaxChannelNameLength: number
+    realtimeMaxChannelPayloadBytes: number
+    realtimeMaxChannels: number
+    realtimeMaxChannelSubscribers: number
     smtp: Smtp
     mantisVersion?: string
   }
@@ -45,6 +54,15 @@
     settings = {
       ...data,
       corsAllowedOrigins: data.corsAllowedOrigins ?? [],
+      realtimeMaxSseConnections: data.realtimeMaxSseConnections ?? 1024,
+      realtimeMaxWsConnections: data.realtimeMaxWsConnections ?? 1024,
+      realtimeMaxTopicsPerSession: data.realtimeMaxTopicsPerSession ?? 50,
+      realtimeMaxOutboundMessages: data.realtimeMaxOutboundMessages ?? 256,
+      realtimeMaxOutboundBytes: data.realtimeMaxOutboundBytes ?? 1048576,
+      realtimeMaxChannelNameLength: data.realtimeMaxChannelNameLength ?? 64,
+      realtimeMaxChannelPayloadBytes: data.realtimeMaxChannelPayloadBytes ?? 65536,
+      realtimeMaxChannels: data.realtimeMaxChannels ?? 256,
+      realtimeMaxChannelSubscribers: data.realtimeMaxChannelSubscribers ?? 1024,
       smtp: {
         host: data.smtp?.host ?? '',
         port: data.smtp?.port ?? 587,
@@ -155,6 +173,15 @@
       <label class="stack-label">Log retention days <input type="number" bind:value={settings.logRetentionDays} /></label>
       <label class="stack-label">Session timeout (seconds) <input type="number" bind:value={settings.sessionTimeout} /></label>
       <label class="stack-label">Admin session timeout (seconds) <input type="number" bind:value={settings.adminSessionTimeout} /></label>
+      <label class="stack-label">Max SSE connections <input type="number" bind:value={settings.realtimeMaxSseConnections} /></label>
+      <label class="stack-label">Max WebSocket connections <input type="number" bind:value={settings.realtimeMaxWsConnections} /></label>
+      <label class="stack-label">Max topics per session <input type="number" bind:value={settings.realtimeMaxTopicsPerSession} /></label>
+      <label class="stack-label">Max outbound messages <input type="number" bind:value={settings.realtimeMaxOutboundMessages} /></label>
+      <label class="stack-label">Max outbound bytes <input type="number" bind:value={settings.realtimeMaxOutboundBytes} /></label>
+      <label class="stack-label">Max channel name length <input type="number" bind:value={settings.realtimeMaxChannelNameLength} /></label>
+      <label class="stack-label">Max channel payload bytes <input type="number" bind:value={settings.realtimeMaxChannelPayloadBytes} /></label>
+      <label class="stack-label">Max channels <input type="number" bind:value={settings.realtimeMaxChannels} /></label>
+      <label class="stack-label">Max channel subscribers <input type="number" bind:value={settings.realtimeMaxChannelSubscribers} /></label>
       <label class="toggle-row">
         <span>Store debug logs</span>
         <input class="switch" type="checkbox" bind:checked={settings.databaseDebugLogs} />

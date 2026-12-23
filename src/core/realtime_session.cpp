@@ -277,6 +277,10 @@ namespace mb {
         return std::format("{}_{}_{}{}", prefix, now, counter++, generateShortId(5));
     }
 
+    std::pair<std::string, std::string> realtimeAuthIdentity(const RealtimeAuthSnapshot &snap) {
+        return authIdentity(snap);
+    }
+
     bool isAuthenticatedSnapshot(const RealtimeAuthSnapshot &snap) {
         if (isGuestAuth(snap.auth)) {
             return false;

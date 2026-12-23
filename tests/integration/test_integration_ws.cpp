@@ -2,6 +2,9 @@
 #include <nlohmann/json.hpp>
 #include <drogon/WebSocketClient.h>
 #include <trantor/net/EventLoopThread.h>
+#include <atomic>
+#include <chrono>
+#include <thread>
 #include "../common/test_fixture.h"
 #include "../common/test_helpers.h"
 #include "../common/test_config.h"
@@ -422,4 +425,81 @@ TEST_F(IntegrationWSTest, WebSocketSubscribeAck) {
     const auto parsed = nlohmann::json::parse(subFuture.get());
     EXPECT_EQ(parsed["type"], "subscribed");
     EXPECT_TRUE(parsed["topics"].is_array());
+}
+
+TEST_F(IntegrationWSTest, WebSocketReceivesChangeOnlyForMatchingTopic) {
+    ScopedWebSocketClient matching(std::format("ws://127.0.0.1:{}", port));
+    ScopedWebSocketClient other(std::format("ws://127.0.0.1:{}", port));
+
+    std::promise<std::string> changePromise;
+    auto changeFuture = changePromise.get_future();
+    std::atomic<bool> matchingReady{false};
+    std::atomic<bool> otherReady{false};
+    std::atomic<bool> otherGotChange{false};
+    bool changeSet = false;
+
+    auto reqMatch = drogon::HttpRequest::newHttpRequest();
+    reqMatch->setPath("/api/v1/realtime/ws");
+    matching.client->setMessageHandler(
+        [&](const std::string &msg, const drogon::WebSocketClientPtr &,
+            const drogon::WebSocketMessageType &type) {
+            if (type != drogon::WebSocketMessageType::Text) return;
+            auto parsed = nlohmann::json::parse(msg);
+            if (parsed["type"] == "connected") {
+                nlohmann::json sub = {{"type", "subscribe"}, {"topics", {"ws_test_items"}}};
+                matching.client->getConnection()->send(sub.dump());
+            } else if (parsed["type"] == "subscribed") {
+                matchingReady.store(true);
+            } else if (parsed.value("action", "") == "insert" && !changeSet) {
+                changeSet = true;
+                changePromise.set_value(msg);
+            }
+        });
+    matching.client->connectToServer(reqMatch, [](drogon::ReqResult result, const drogon::HttpResponsePtr &,
+                                                  const drogon::WebSocketClientPtr &) {
+        ASSERT_EQ(result, drogon::ReqResult::Ok);
+    });
+
+    auto reqOther = drogon::HttpRequest::newHttpRequest();
+    reqOther->setPath("/api/v1/realtime/ws");
+    other.client->setMessageHandler(
+        [&](const std::string &msg, const drogon::WebSocketClientPtr &,
+            const drogon::WebSocketMessageType &type) {
+            if (type != drogon::WebSocketMessageType::Text) return;
+            auto parsed = nlohmann::json::parse(msg);
+            if (parsed["type"] == "connected") {
+                nlohmann::json sub = {{"type", "subscribe"}, {"topics", {"ws_auth_items"}}};
+                other.client->getConnection()->send(sub.dump());
+            } else if (parsed["type"] == "subscribed") {
+                otherReady.store(true);
+            } else if (parsed.value("action", "") == "insert") {
+                otherGotChange.store(true);
+            }
+        });
+    other.client->connectToServer(reqOther, [](drogon::ReqResult result, const drogon::HttpResponsePtr &,
+                                               const drogon::WebSocketClientPtr &) {
+        ASSERT_EQ(result, drogon::ReqResult::Ok);
+    });
+
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (std::chrono::steady_clock::now() < deadline && (!matchingReady.load() || !otherReady.load())) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    ASSERT_TRUE(matchingReady.load());
+    ASSERT_TRUE(otherReady.load());
+
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+    auto created = client->Post("/api/v1/entities/ws_test_items", headers,
+                                nlohmann::json{{"title", "ws-isolated-title"}}.dump(),
+                                "application/json");
+    ASSERT_TRUE(created != nullptr);
+    ASSERT_EQ(created->status, 201) << created->body;
+
+    ASSERT_EQ(changeFuture.wait_for(std::chrono::seconds(5)), std::future_status::ready);
+    const auto change = nlohmann::json::parse(changeFuture.get());
+    EXPECT_EQ(change.value("entity", ""), "ws_test_items");
+    EXPECT_EQ(change["data"]["title"].get<std::string>(), "ws-isolated-title");
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    EXPECT_FALSE(otherGotChange.load());
 }
