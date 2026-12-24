@@ -6,13 +6,16 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
-#include <sys/wait.h>
 #include <fstream>
 #include <iterator>
 #include <nlohmann/json.hpp>
 #include <soci/soci.h>
 #include <string>
 #include <vector>
+
+#ifndef _WIN32
+#include <sys/wait.h>
+#endif
 
 #include "../../include/mantisbase/core/exceptions.h"
 #include "../../include/mantisbase/core/migrations.h"
@@ -82,11 +85,16 @@ namespace {
     }
 
     fs::path findMantisBin() {
+#ifdef _WIN32
+        const fs::path bin_name = "mantisbase.exe";
+#else
+        const fs::path bin_name = "mantisbase";
+#endif
         const std::array<fs::path, 4> candidates{
-            fs::path("bin/mantisbase"),
-            fs::path("../bin/mantisbase"),
-            fs::path("build/bin/mantisbase"),
-            fs::path(TEST_SOURCE_DIR).parent_path() / "build" / "bin" / "mantisbase"
+            fs::path("bin") / bin_name,
+            fs::path("../bin") / bin_name,
+            fs::path("build/bin") / bin_name,
+            fs::path(TEST_SOURCE_DIR).parent_path() / "build" / "bin" / bin_name
         };
         for (const auto &path: candidates) {
             if (fs::exists(path))
@@ -95,18 +103,47 @@ namespace {
         return {};
     }
 
+    std::string quoteArg(const std::string &value) {
+        std::string out = "\"";
+        for (const char c: value) {
+#ifdef _WIN32
+            if (c == '"')
+                out += "\"\"";
+            else
+                out.push_back(c);
+#else
+            if (c == '"' || c == '\\' || c == '$' || c == '`')
+                out.push_back('\\');
+            out.push_back(c);
+#endif
+        }
+        out.push_back('"');
+        return out;
+    }
+
     std::string runCommand(const std::string &cmd, int &exit_code) {
         std::array<char, 256> buf{};
         std::string out;
+#ifdef _WIN32
+        FILE *pipe = _popen(cmd.c_str(), "r");
+#else
         FILE *pipe = popen(cmd.c_str(), "r");
+#endif
         if (!pipe) {
             exit_code = -1;
             return {};
         }
         while (fgets(buf.data(), static_cast<int>(buf.size()), pipe))
             out += buf.data();
+#ifdef _WIN32
+        exit_code = _pclose(pipe);
+#else
         const int status = pclose(pipe);
-        exit_code = WIFEXITED(status) ? WEXITSTATUS(status) : status;
+        if (status == -1)
+            exit_code = -1;
+        else
+            exit_code = WIFEXITED(status) ? WEXITSTATUS(status) : status;
+#endif
         return out;
     }
 }
@@ -318,11 +355,11 @@ TEST_F(IntegrationMigrationsTest, AutoApplyOnStartAppliesPendingFiles) {
               "  app.schemas.drop(" + jsString(entity) + ");\n"
               "});\n");
 
-    const auto cmd = bin.string()
-                     + " --data-dir " + (base / "data").string()
-                     + " --public-dir " + (base / "www").string()
-                     + " --migrations-dir " + mig.string()
-                     + " --scripts-dir " + (fs::path(TEST_SOURCE_DIR) / "scripting").string()
+    const auto cmd = quoteArg(bin.string())
+                     + " --data-dir " + quoteArg((base / "data").string())
+                     + " --public-dir " + quoteArg((base / "www").string())
+                     + " --migrations-dir " + quoteArg(mig.string())
+                     + " --scripts-dir " + quoteArg((fs::path(TEST_SOURCE_DIR) / "scripting").string())
                      + " schema --ls";
     int exit_code = -1;
     const auto output = runCommand(cmd + " 2>&1", exit_code);
