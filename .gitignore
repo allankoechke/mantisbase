@@ -69,6 +69,6 @@ changes.md
 
 ./templates/
 ./scripts/
-./migrations/
+migrations/
 ./public/
 ./files/
