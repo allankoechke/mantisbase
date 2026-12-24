@@ -20,14 +20,17 @@ mb::MbSSESession::MbSSESession(
 }
 
 bool mb::MbSSESession::sendEvent(const std::string &eventType, const json &data) {
-    if (!m_isActive || !m_stream)
-        return false;
-
     std::string payload;
     payload += "event: " + eventType + "\n";
     payload += "data: " + data.dump() + "\n\n";
+    return sendRaw(payload);
+}
 
-    if (!m_stream->send(payload)) {
+bool mb::MbSSESession::sendRaw(const std::string &frame) {
+    if (!m_isActive || !m_stream)
+        return false;
+
+    if (!m_stream->send(frame)) {
         m_isActive = false;
         return false;
     }
@@ -40,6 +43,7 @@ bool mb::MbSSESession::isInterestedIn(const json &change_event) const {
     const std::string event_table = change_event["entity"].get<std::string>();
     const std::string event_row_id = change_event["row_id"].get<std::string>();
 
+    std::lock_guard<std::mutex> lock(m_topicsMutex);
     if (m_topics.contains(event_table))
         return true;
 
@@ -127,4 +131,12 @@ const mb::RealtimeAuthSnapshot &mb::MbSSESession::authSnapshot() const { return 
 
 void mb::MbSSESession::setAuthSnapshot(mb::RealtimeAuthSnapshot auth) {
     m_auth = std::move(auth);
+}
+
+void mb::MbSSESession::attachConnection(trantor::TcpConnectionPtr conn) {
+    m_conn = std::move(conn);
+}
+
+bool mb::MbSSESession::connectionClosed() const {
+    return m_conn && m_conn->disconnected();
 }

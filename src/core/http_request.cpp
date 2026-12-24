@@ -214,32 +214,23 @@ namespace mb {
         const auto &dReq = drogonRequest();
 
         drogon::MultiPartParser fileUpload;
-        if (fileUpload.parse(dReq) == 0) {
-            auto &files = fileUpload.getFiles();
-            // Get uploaded files
-            for (auto &file: files) {
-                MbFormDataItem item;
-                item.name = file.getItemName();
-                item.filename = file.getFileName();
-                item.content_type = file.getContentType();
-                item.content = std::string(file.fileData(), file.fileLength());
-                m_formData.push_back(std::move(item));
-            }
+        if (fileUpload.parse(dReq) != 0) {
+            return;
         }
 
-        // Get form parameters (non-file fields)
-        auto params = dReq->parameters();
-        for (const auto &[key, value]: params) {
-            // Skip if this key was already handled as a file upload
-            bool is_file = false;
-            for (const auto &fd: m_formData) {
-                if (fd.name == key && !fd.filename.empty()) {
-                    is_file = true;
-                    break;
-                }
-            }
-            if (is_file) continue;
+        auto &files = fileUpload.getFiles();
+        // Get uploaded files
+        for (auto &file: files) {
+            MbFormDataItem item;
+            item.name = file.getItemName();
+            item.filename = file.getFileName();
+            item.content_type = file.getContentType();
+            item.content = std::string(file.fileData(), file.fileLength());
+            m_formData.push_back(std::move(item));
+        }
 
+        // Non-file multipart fields live on the parser, not the query string.
+        for (const auto &[key, value]: fileUpload.getParameters()) {
             MbFormDataItem item;
             item.name = key;
             item.content = value;

@@ -2,6 +2,7 @@
 
 #include "../../include/mantisbase/mantisbase.h"
 #include "../../include/mantisbase/core/api_keys.h"
+#include "../../include/mantisbase/core/auth.h"
 #include "../../include/mantisbase/core/models/access_rules.h"
 #include "../../include/mantisbase/utils/utils.h"
 
@@ -109,6 +110,25 @@ namespace mb {
             return trimToken(auth_header.substr(7));
         }
 
+        const auto cookie = trimToken(req->getCookie(kAuthTokenCookieName));
+        if (!cookie.empty()) {
+            return cookie;
+        }
+
+        const auto cookie_header = req->getHeader("Cookie");
+        std::string::size_type cursor = 0;
+        while (cursor < cookie_header.size()) {
+            auto next = cookie_header.find(';', cursor);
+            auto part = trimToken(cookie_header.substr(cursor, next == std::string::npos ? std::string::npos : next - cursor));
+            const auto prefix = std::string(kAuthTokenCookieName) + "=";
+            if (part.starts_with(prefix)) {
+                return trimToken(part.substr(prefix.size()));
+            }
+            if (next == std::string::npos) {
+                break;
+            }
+            cursor = next + 1;
+        }
         return {};
     }
 
@@ -255,6 +275,10 @@ namespace mb {
         static std::atomic<uint64_t> counter{0};
         const auto now = std::chrono::system_clock::now().time_since_epoch().count();
         return std::format("{}_{}_{}{}", prefix, now, counter++, generateShortId(5));
+    }
+
+    std::pair<std::string, std::string> realtimeAuthIdentity(const RealtimeAuthSnapshot &snap) {
+        return authIdentity(snap);
     }
 
     bool isAuthenticatedSnapshot(const RealtimeAuthSnapshot &snap) {

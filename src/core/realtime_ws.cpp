@@ -1,97 +1,105 @@
 #include "../../include/mantisbase/core/ws.h"
 #include "../../include/mantisbase/mantisbase.h"
 #include "../../include/mantisbase/core/sse.h"
+#include "../../include/mantisbase/core/realtime_hub.h"
 #include "../../include/mantisbase/core/realtime_session.h"
 #include "../../include/mantisbase/utils/utils.h"
 
 namespace mb {
 
-    static constexpr size_t kMaxWSConnections = 1024;
-
     MbWSMgr::MbWSMgr(const MantisBase& app) : m_app(app) {}
 
     void MbWSMgr::addConnection(const drogon::WebSocketConnectionPtr &conn,
-                                RealtimeWsSession session) {
-        std::lock_guard lock(m_mutex);
-        if (m_sessions.size() >= kMaxWSConnections) {
+                                RealtimeWsSession session,
+                                trantor::TcpConnectionPtr tcp_conn) {
+        auto &hub = m_app.router().sseMgr().hub();
+        const auto caps = hub.limits();
+        const auto client_id = session.client_id;
+        const auto auth = session.auth;
+
+        auto outbound = std::make_shared<RealtimeOutbound>(
+            RealtimeTransport::WebSocket,
+            [conn](const RealtimeFrame &frame) {
+                if (!conn || !conn->connected() || !frame.ws_payload) {
+                    return false;
+                }
+                conn->send(*frame.ws_payload);
+                return conn->connected();
+            },
+            [conn] {
+                if (conn) {
+                    conn->shutdown(drogon::CloseCode::kNormalClosure, "outbound_overflow");
+                }
+            });
+        outbound->setLimits(caps.max_outbound_messages, caps.max_outbound_bytes);
+        if (tcp_conn) {
+            outbound->attachConnection(tcp_conn, caps.max_outbound_bytes);
+        }
+
+        if (!hub.addSubscriber(client_id, RealtimeTransport::WebSocket, auth, {}, outbound)) {
             conn->shutdown(drogon::CloseCode::kViolation, "Connection limit reached");
             return;
         }
 
+        std::lock_guard lock(m_mutex);
         m_sessions[conn] = std::move(session);
-        m_connTopics[conn] = {};
     }
 
     void MbWSMgr::removeConnection(const drogon::WebSocketConnectionPtr &conn) {
-        std::lock_guard lock(m_mutex);
-        if (auto it = m_connTopics.find(conn); it != m_connTopics.end()) {
-            removeTopicsFromIndexes(conn, it->second);
-            m_connTopics.erase(it);
-        }
-        m_sessions.erase(conn);
-    }
-
-    void MbWSMgr::removeTopicsFromIndexes(const drogon::WebSocketConnectionPtr &conn,
-                                        const std::set<std::string> &topics) {
-        for (const auto &topic : topics) {
-            if (auto tit = m_topicConns.find(topic); tit != m_topicConns.end()) {
-                tit->second.erase(conn);
-                if (tit->second.empty()) {
-                    m_topicConns.erase(tit);
-                }
+        std::string client_id;
+        {
+            std::lock_guard lock(m_mutex);
+            if (auto it = m_sessions.find(conn); it != m_sessions.end()) {
+                client_id = it->second.client_id;
+                m_sessions.erase(it);
             }
+        }
+        if (!client_id.empty()) {
+            m_app.router().sseMgr().hub().removeSubscriber(client_id);
         }
     }
 
     void MbWSMgr::setTopics(const drogon::WebSocketConnectionPtr &conn,
                           const std::vector<std::string> &topics) {
-        std::lock_guard lock(m_mutex);
-        auto &connTopics = m_connTopics[conn];
-        removeTopicsFromIndexes(conn, connTopics);
-        connTopics.clear();
-
-        for (const auto &topic : topics) {
-            connTopics.insert(topic);
-            m_topicConns[topic].insert(conn);
+        std::string client_id;
+        {
+            std::lock_guard lock(m_mutex);
+            if (auto it = m_sessions.find(conn); it != m_sessions.end()) {
+                client_id = it->second.client_id;
+            }
+        }
+        if (client_id.empty()) {
+            return;
         }
 
+        const auto access = m_app.router().sseMgr().hub().setSubscriberTopics(client_id, topics);
+        std::lock_guard lock(m_mutex);
         if (auto it = m_sessions.find(conn); it != m_sessions.end()) {
-            it->second.topics = connTopics;
+            it->second.topics = {access.granted.begin(), access.granted.end()};
             touchWsSession(it->second);
         }
     }
 
     void MbWSMgr::unsubscribe(const drogon::WebSocketConnectionPtr &conn,
                              const std::vector<std::string> &topics) {
-        std::lock_guard lock(m_mutex);
-        if (auto it = m_connTopics.find(conn); it != m_connTopics.end()) {
+        std::vector<std::string> remaining;
+        {
+            std::lock_guard lock(m_mutex);
+            auto it = m_sessions.find(conn);
+            if (it == m_sessions.end()) {
+                return;
+            }
+            auto next = it->second.topics;
             for (const auto &topic : topics) {
-                it->second.erase(topic);
-                if (auto tit = m_topicConns.find(topic); tit != m_topicConns.end()) {
-                    tit->second.erase(conn);
-                    if (tit->second.empty()) {
-                        m_topicConns.erase(tit);
-                    }
-                }
+                next.erase(topic);
             }
-
-            if (auto sit = m_sessions.find(conn); sit != m_sessions.end()) {
-                sit->second.topics = it->second;
-                touchWsSession(sit->second);
-            }
+            remaining.assign(next.begin(), next.end());
         }
+        setTopics(conn, remaining);
     }
 
     void MbWSMgr::broadcastChange(const json &change_event) {
-        std::lock_guard lock(m_mutex);
-        auto formatted = formatEvent(change_event);
-        auto msg = formatted.dump();
-
-        for (const auto &[conn, topics] : m_connTopics) {
-            if (isInterestedIn(topics, change_event)) {
-                conn->send(msg);
-            }
-        }
+        m_app.router().sseMgr().hub().broadcastEntityChange(change_event);
     }
 
     size_t MbWSMgr::connectionCount() {
@@ -99,12 +107,19 @@ namespace mb {
         return m_sessions.size();
     }
 
-    RealtimeWsSession *MbWSMgr::getSession(const drogon::WebSocketConnectionPtr &conn) {
+    std::optional<RealtimeWsSession> MbWSMgr::getSession(const drogon::WebSocketConnectionPtr &conn) {
         std::lock_guard lock(m_mutex);
         if (auto it = m_sessions.find(conn); it != m_sessions.end()) {
-            return &it->second;
+            return it->second;
         }
-        return nullptr;
+        return std::nullopt;
+    }
+
+    void MbWSMgr::updateSession(const drogon::WebSocketConnectionPtr &conn, const RealtimeWsSession &session) {
+        std::lock_guard lock(m_mutex);
+        if (auto it = m_sessions.find(conn); it != m_sessions.end()) {
+            it->second = session;
+        }
     }
 
     void MbWSMgr::cleanupStaleConnections(const MantisBase &app,
@@ -153,44 +168,6 @@ namespace mb {
         }
     }
 
-    bool MbWSMgr::isInterestedIn(const std::set<std::string> &topics,
-                                const json &change_event) const {
-        const auto entity = change_event["entity"].get<std::string>();
-        const auto row_id = change_event["row_id"].get<std::string>();
-
-        if (topics.contains(entity))
-            return true;
-        if (topics.contains(entity + ":" + row_id))
-            return true;
-        if (topics.contains(entity + ":*"))
-            return true;
-        return false;
-    }
-
-    json MbWSMgr::formatEvent(const json &change_event) const {
-        auto entity = change_event["entity"].get<std::string>();
-        auto row_id = change_event["row_id"].get<std::string>();
-        auto operation = change_event["type"].get<std::string>();
-        toLowerCase(operation);
-
-        json data = (operation == "insert" || operation == "update")
-                        ? change_event["new_data"]
-                        : nullptr;
-
-        if (data.is_object() && data.contains("password"))
-            data.erase("password");
-
-        return {
-            {"type", "change"},
-            {"topic", entity},
-            {"action", operation},
-            {"timestamp", change_event["timestamp"]},
-            {"row_id", row_id},
-            {"entity", entity},
-            {"data", data}
-        };
-    }
-
     namespace {
 
         RealtimeWsSession *wsSessionFromConn(const drogon::WebSocketConnectionPtr &conn) {
@@ -215,13 +192,17 @@ namespace mb {
             return session ? session->auth : makeGuestAuthSnapshot();
         }
 
+        void sendWsError(const drogon::WebSocketConnectionPtr &conn, const std::string &message) {
+            json err = {{"type", "error"}, {"message", message}};
+            conn->send(err.dump());
+        }
+
         void handleSubscribe(const MantisBase &app,
                              const drogon::WebSocketConnectionPtr &conn,
                              const json &msg) {
             auto session_ctx = conn->getContext<RealtimeWsSession>();
             if (!session_ctx) {
-                json err = {{"type", "error"}, {"message", "Session not initialized"}};
-                conn->send(err.dump());
+                sendWsError(conn, "Session not initialized");
                 return;
             }
 
@@ -234,8 +215,7 @@ namespace mb {
 
             if (upgrade == MbAuthUpgradeResult::DeniedDowngrade ||
                 upgrade == MbAuthUpgradeResult::DeniedSwitch) {
-                json err = {{"type", "error"}, {"message", "Auth upgrade denied"}};
-                conn->send(err.dump());
+                sendWsError(conn, "Auth upgrade denied");
                 return;
             }
 
@@ -244,18 +224,26 @@ namespace mb {
             }
 
             auto topics = msg.value("topics", std::vector<std::string>{});
-            const auto access = filterAuthorizedTopics(app, topics, session.auth);
+            auto &hub = app.router().sseMgr().hub();
+            if (topics.size() > hub.limits().max_topics_per_session) {
+                sendWsError(conn, "Too many topics requested");
+                return;
+            }
 
             auto &wsMgr = app.router().sseMgr().wsMgr();
-            wsMgr.setTopics(conn, access.granted);
+            if (upgrade == MbAuthUpgradeResult::Applied) {
+                hub.setSubscriberAuth(session.client_id, session.auth);
+            }
 
-            if (auto *mgr_session = wsMgr.getSession(conn); mgr_session) {
-                session.auth = mgr_session->auth;
-                session.topics = mgr_session->topics;
-                session.client_id = mgr_session->client_id;
+            const auto access = hub.setSubscriberTopics(session.client_id, topics);
+            session.topics = {access.granted.begin(), access.granted.end()};
+            if (auto mgr_session = wsMgr.getSession(conn); mgr_session) {
                 session.connected_at = mgr_session->connected_at;
                 session.last_activity = mgr_session->last_activity;
+                session.client_id = mgr_session->client_id;
                 mgr_session->auth = session.auth;
+                mgr_session->topics = session.topics;
+                wsMgr.updateSession(conn, *mgr_session);
             }
 
             syncConnContext(conn, session);
@@ -267,6 +255,72 @@ namespace mb {
             };
             conn->send(ack.dump());
         }
+
+        json channelPayloadFromMessage(const json &msg) {
+            if (msg.contains("data")) {
+                return msg["data"];
+            }
+            return json::object();
+        }
+
+        void handleChannelCreate(const MantisBase &app,
+                                 const drogon::WebSocketConnectionPtr &conn,
+                                 const json &msg) {
+            auto *session = wsSessionFromConn(conn);
+            if (!session) {
+                sendWsError(conn, "Session not initialized");
+                return;
+            }
+            const auto result = app.router().sseMgr().hub().createChannel(session->auth, msg);
+            if (!result.ok) {
+                sendWsError(conn, result.error);
+                return;
+            }
+            json ack = result.data;
+            ack["type"] = "channel.created";
+            conn->send(ack.dump());
+        }
+
+        void handleChannelPublish(const MantisBase &app,
+                                  const drogon::WebSocketConnectionPtr &conn,
+                                  const json &msg) {
+            auto *session = wsSessionFromConn(conn);
+            if (!session) {
+                sendWsError(conn, "Session not initialized");
+                return;
+            }
+            const auto topic = msg.value("topic", std::string{});
+            const auto name = isChannelTopic(topic) ? channelNameFromTopic(topic) : topic;
+            const auto result = app.router().sseMgr().hub().publishChannel(
+                session->auth, name, channelPayloadFromMessage(msg));
+            if (!result.ok) {
+                sendWsError(conn, result.error);
+                return;
+            }
+            json ack = result.data;
+            ack["type"] = "channel.published";
+            conn->send(ack.dump());
+        }
+
+        void handleChannelDelete(const MantisBase &app,
+                                 const drogon::WebSocketConnectionPtr &conn,
+                                 const json &msg) {
+            auto *session = wsSessionFromConn(conn);
+            if (!session) {
+                sendWsError(conn, "Session not initialized");
+                return;
+            }
+            const auto topic = msg.value("topic", std::string{});
+            const auto name = isChannelTopic(topic) ? channelNameFromTopic(topic) : msg.value("name", std::string{});
+            const auto result = app.router().sseMgr().hub().deleteChannel(session->auth, name);
+            if (!result.ok) {
+                sendWsError(conn, result.error);
+                return;
+            }
+            json ack = result.data;
+            ack["type"] = "channel.deleted";
+            conn->send(ack.dump());
+        }
     }
 
     void MbRealtimeWSController::handleNewConnection(
@@ -275,6 +329,14 @@ namespace mb {
 
         if (strToBool(getEnvOrDefault("MB_DISABLE_REALTIME_WS", "0"))) {
             conn->shutdown(drogon::CloseCode::kNormalClosure, "WebSocket is disabled");
+            return;
+        }
+
+        auto &hub = m_app.router().sseMgr().hub();
+        if (!hub.tryReserveWs()) {
+            json err = {{"type", "error"}, {"message", "WebSocket connection limit reached"}};
+            conn->send(err.dump());
+            conn->shutdown(drogon::CloseCode::kViolation, "Connection limit reached");
             return;
         }
 
@@ -290,7 +352,12 @@ namespace mb {
         conn->setContext(std::make_shared<RealtimeWsSession>(session));
 
         auto &wsMgr = m_app.router().sseMgr().wsMgr();
-        wsMgr.addConnection(conn, session);
+        wsMgr.addConnection(conn, session, req->getConnectionPtr().lock());
+
+        if (!hub.hasSubscriber(session.client_id)) {
+            hub.releaseWsReservation();
+            return;
+        }
 
         json welcome = {
             {"type", "connected"},
@@ -330,6 +397,12 @@ namespace mb {
             } else if (msgType == "ping") {
                 json pong = {{"type", "pong"}};
                 conn->send(pong.dump());
+            } else if (msgType == "channel.create") {
+                handleChannelCreate(m_app, conn, msg);
+            } else if (msgType == "channel.publish") {
+                handleChannelPublish(m_app, conn, msg);
+            } else if (msgType == "channel.delete") {
+                handleChannelDelete(m_app, conn, msg);
             }
         } catch (const std::exception &) {
             json err = {{"type", "error"}, {"message", "Invalid message format"}};

@@ -42,7 +42,9 @@ file(GLOB TEST_FILES
         unit/test_api_keys.cpp
         unit/test_validators.cpp
         unit/test_http_request.cpp
+        unit/test_snowflake.cpp
         unit/test_realtime_session.cpp
+        unit/test_realtime_hub.cpp
         unit/test_email.cpp
         integration/test_integration_crud.cpp
         integration/test_integration_schema.cpp
@@ -52,6 +54,7 @@ file(GLOB TEST_FILES
         integration/test_integration_middlewares.cpp
         integration/test_integration_sse.cpp
         integration/test_integration_ws.cpp
+        integration/test_integration_channels.cpp
         integration/test_integration_multi_instance.cpp
         integration/test_integration_settings.cpp
         integration/test_integration_logs.cpp
@@ -61,6 +64,7 @@ file(GLOB TEST_FILES
         integration/test_integration_scripting.cpp
         integration/test_integration_redirect.cpp
         integration/test_integration_migrations.cpp
+        integration/test_integration_dashboard.cpp
 )
 
 add_executable(mantisbase_tests ${TEST_FILES})

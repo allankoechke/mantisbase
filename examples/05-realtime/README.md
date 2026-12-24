@@ -43,6 +43,42 @@ You should receive a `connected` event with `client_id`, then change events when
 
 See [`http/sse-subscribe.sh`](http/sse-subscribe.sh) for a minimal subscribe script.
 
+## User channels
+
+Channels are in-memory pub/sub streams. Publishing does not write a database row.
+
+```bash
+export USER_TOKEN=<jwt>
+./http/channel-pubsub.sh
+```
+
+Or step by step:
+
+```bash
+curl -X POST "$BASE_URL/api/v1/realtime/channels" \
+  -H "Authorization: Bearer $USER_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"room","publish":"auth","subscribe":"public"}'
+
+curl -N "$BASE_URL/api/v1/realtime?topics=ch:room"
+```
+
+In another terminal:
+
+```bash
+curl -X POST "$BASE_URL/api/v1/realtime/channels/room" \
+  -H "Authorization: Bearer $USER_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"data":{"text":"hello"}}'
+```
+
+| Scenario | Expected |
+|----------|----------|
+| Guest create | 401 |
+| Subscribe `ch:room` after create | `connected` includes `ch:room` when ACL allows |
+| Publish `{ "data": { "text": "hello" } }` | SSE `event: message` with that payload |
+| Second channel | Does not receive the first channel's messages |
+
 ## Next steps
 
 - [API Reference — Realtime](../../doc/api.md)

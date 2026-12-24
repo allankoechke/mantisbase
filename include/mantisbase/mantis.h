@@ -39,6 +39,7 @@
 #include "core/types.h"
 #include "core/realtime.h"
 #include "core/realtime_session.h"
+#include "core/realtime_hub.h"
 #include "core/sse.h"
 #include "core/ws.h"
 

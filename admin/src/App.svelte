@@ -1,0 +1,345 @@
+<script lang="ts">
+  import { onMount } from 'svelte'
+  import DashboardLayout from './lib/DashboardLayout.svelte'
+  import EntityList from './lib/EntityList.svelte'
+  import EntitySettings from './lib/EntitySettings.svelte'
+  import IconBtn from './lib/IconBtn.svelte'
+  import RecordTable from './lib/RecordTable.svelte'
+  import SettingsNav from './lib/SettingsNav.svelte'
+  import LoginPage from './pages/LoginPage.svelte'
+  import SetupPage from './pages/SetupPage.svelte'
+  import LogsPage from './pages/LogsPage.svelte'
+  import SettingsPage from './pages/SettingsPage.svelte'
+  import AdminsPage from './pages/AdminsPage.svelte'
+  import ApiKeysPage from './pages/ApiKeysPage.svelte'
+  import OAuthPage from './pages/OAuthPage.svelte'
+  import BackupsPage from './pages/BackupsPage.svelte'
+  import { authState, logout, refreshSession } from './lib/auth.svelte'
+  import { apiGet, getHealth } from './lib/api'
+  import { applyTheme, readStoredTheme, type ThemeName } from './lib/theme'
+  import { hrefFor, matchRoute, navigate, startRouter, subscribeRoute, type RouteMatch } from './lib/router'
+  import type { EntitySchema, SchemaRecord } from './lib/types'
+
+  let theme = $state<ThemeName>(readStoredTheme())
+  let healthLabel = $state('Checking API…')
+  let route = $state<RouteMatch>(matchRoute())
+  let createTick = $state(0)
+  let docsTick = $state(0)
+  let adminCreateTick = $state(0)
+  let keyCreateTick = $state(0)
+  let entityType = $state<EntitySchema['type'] | ''>('')
+
+  const onEntities = $derived(
+    route.name === 'entities' || route.name === 'entity' || route.name === 'entity-settings',
+  )
+  const onAdmins = $derived(route.name === 'admins' || route.name === 'admins-keys')
+  const onSettings = $derived(route.name === 'settings')
+  const showSidebar = $derived(onEntities || onSettings)
+
+  const settingsTitles: Record<string, string> = {
+    general: 'General',
+    smtp: 'SMTP',
+    oauth: 'OAuth',
+    backups: 'Backups',
+    updates: 'Updates',
+  }
+
+  $effect(() => {
+    applyTheme(theme)
+  })
+
+  $effect(() => {
+    const controller = new AbortController()
+    getHealth(controller.signal)
+      .then((health) => {
+        healthLabel = health.status === 'OK' ? 'API ready' : `API ${health.status}`
+      })
+      .catch(() => {
+        healthLabel = 'API unreachable'
+      })
+    return () => controller.abort()
+  })
+
+  onMount(() => {
+    const stopRouter = startRouter()
+    const stopSub = subscribeRoute(() => {
+      route = matchRoute()
+    })
+    route = matchRoute()
+    void refreshSession()
+    return () => {
+      stopSub()
+      stopRouter()
+    }
+  })
+
+  $effect(() => {
+    if (route.name !== 'entity') {
+      createTick = 0
+      docsTick = 0
+    }
+    if (route.name !== 'admins' && route.name !== 'admins-keys') {
+      adminCreateTick = 0
+      keyCreateTick = 0
+    }
+  })
+
+  $effect(() => {
+    if (!authState.ready) return
+
+    if (route.name === 'setup') return
+
+    if (!authState.authenticated && route.name !== 'login') {
+      navigate('/login', true)
+      return
+    }
+
+    if (authState.authenticated && route.path === '/api-keys') {
+      navigate('/admins/keys', true)
+      return
+    }
+    if (authState.authenticated && route.path === '/oauth') {
+      navigate('/settings/oauth', true)
+      return
+    }
+    if (authState.authenticated && route.path === '/backups') {
+      navigate('/settings/backups', true)
+      return
+    }
+
+    if (authState.authenticated && (route.name === 'login' || route.name === 'unknown')) {
+      navigate('/entities', true)
+    }
+  })
+
+  $effect(() => {
+    const name = route.name === 'entity' || route.name === 'entity-settings' ? route.params.name : ''
+    if (!name || !authState.authenticated) {
+      entityType = ''
+      return
+    }
+    let cancelled = false
+    void apiGet<SchemaRecord>(`/api/v1/schemas/${encodeURIComponent(name)}`)
+      .then((record) => {
+        if (!cancelled) entityType = record.schema.type
+      })
+      .catch(() => {
+        if (!cancelled) entityType = ''
+      })
+    return () => {
+      cancelled = true
+    }
+  })
+
+  function toggleTheme() {
+    theme = theme === 'dark' ? 'light' : 'dark'
+  }
+
+  async function handleLogout() {
+    await logout()
+    navigate('/login', true)
+  }
+</script>
+
+{#if !authState.ready && route.name !== 'setup'}
+  <main class="boot">Checking session…</main>
+{:else if route.name === 'setup'}
+  <SetupPage />
+{:else if route.name === 'login' || !authState.authenticated}
+  <LoginPage />
+{:else}
+  <DashboardLayout
+    {theme}
+    routeName={route.name}
+    {showSidebar}
+    onToggleTheme={toggleTheme}
+    onLogout={handleLogout}
+  >
+    {#snippet sidebar()}
+      {#if onSettings}
+        <SettingsNav section={route.params.section ?? 'general'} />
+      {:else}
+        <EntityList selected={route.name === 'entity' || route.name === 'entity-settings' ? route.params.name : ''} />
+      {/if}
+    {/snippet}
+
+    {#snippet header()}
+      <div class="title-block">
+        <nav class="crumbs" aria-label="Breadcrumb">
+          <a href={hrefFor('/entities')}>Dashboard</a>
+          <span>›</span>
+          {#if route.name === 'entity' || route.name === 'entity-settings'}
+            <a href={hrefFor('/entities')}>Entities</a>
+            <span>›</span>
+            <a href={hrefFor(`/entities/${encodeURIComponent(route.params.name)}`)}>{route.params.name}</a>
+            {#if route.name === 'entity-settings'}
+              <span>›</span>
+              <span>Settings</span>
+            {/if}
+          {:else if onSettings}
+            <a href={hrefFor('/settings')}>Settings</a>
+            <span>›</span>
+            <span>{settingsTitles[route.params.section ?? 'general'] ?? 'General'}</span>
+          {:else if onAdmins}
+            <a href={hrefFor('/admins')}>Admins</a>
+            <span>›</span>
+            <span>{route.name === 'admins-keys' ? 'API keys' : 'Accounts'}</span>
+          {:else if route.name === 'logs'}
+            <span>Logs</span>
+          {:else}
+            <span>Entities</span>
+          {/if}
+        </nav>
+        <h1>
+          {#if route.name === 'entity'}
+            {route.params.name}
+          {:else if route.name === 'entity-settings'}
+            {route.params.name} settings
+          {:else if onSettings}
+            {settingsTitles[route.params.section ?? 'general'] ?? 'Settings'}
+          {:else if route.name === 'admins-keys'}
+            API keys
+          {:else if route.name === 'admins'}
+            Admins
+          {:else if route.name === 'logs'}
+            Logs
+          {:else}
+            Select an entity
+          {/if}
+        </h1>
+        <p>{healthLabel}</p>
+      </div>
+      {#if route.name === 'entity'}
+        <div class="entity-actions">
+          <IconBtn icon="reload" label="Reload" onclick={() => window.location.reload()} />
+          <IconBtn
+            icon="settings"
+            label="Configure"
+            tone="accent"
+            href={hrefFor(`/entities/${encodeURIComponent(route.params.name)}/settings`)}
+          />
+          <IconBtn icon="docs" label="API docs" tone="view" onclick={() => (docsTick += 1)} />
+          {#if entityType && entityType !== 'view'}
+            <button class="primary" type="button" onclick={() => (createTick += 1)}>+ New Record</button>
+          {/if}
+        </div>
+      {/if}
+    {/snippet}
+
+    {#if route.name === 'entity'}
+      <RecordTable entity={route.params.name} {createTick} {docsTick} />
+    {:else if route.name === 'entity-settings'}
+      <EntitySettings entity={route.params.name} />
+    {:else if route.name === 'logs'}
+      <LogsPage />
+    {:else if route.name === 'settings' && route.params.section === 'oauth'}
+      <OAuthPage />
+    {:else if route.name === 'settings' && (route.params.section === 'backups' || route.params.section === 'updates')}
+      <BackupsPage section={route.params.section} />
+    {:else if route.name === 'settings'}
+      <SettingsPage section={route.params.section ?? 'general'} />
+    {:else if onAdmins}
+      <div class="sys-page">
+        <div class="tabs-bar">
+          <a class={['ghost', route.name === 'admins' && 'tab-active']} href={hrefFor('/admins')}>Accounts</a>
+          <a class={['ghost', route.name === 'admins-keys' && 'tab-active']} href={hrefFor('/admins/keys')}>API keys</a>
+          <span class="spacer"></span>
+          {#if route.name === 'admins-keys'}
+            <button class="primary" type="button" onclick={() => (keyCreateTick += 1)}>Create API key</button>
+          {:else}
+            <button class="primary" type="button" onclick={() => (adminCreateTick += 1)}>New admin</button>
+          {/if}
+        </div>
+        {#if route.name === 'admins-keys'}
+          <ApiKeysPage createTick={keyCreateTick} />
+        {:else}
+          <AdminsPage createTick={adminCreateTick} />
+        {/if}
+      </div>
+    {:else}
+      <div class="empty-table">
+        <p>Select an entity from the list, or create a new one.</p>
+      </div>
+    {/if}
+  </DashboardLayout>
+{/if}
+
+<style>
+  .title-block {
+    display: flex;
+    flex-direction: column;
+    gap: 0.12rem;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .crumbs {
+    display: flex;
+    gap: 0.35rem;
+    color: var(--mb-muted);
+    font-size: 0.78rem;
+  }
+
+  .crumbs a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  h1,
+  p {
+    margin: 0;
+  }
+
+  h1 {
+    font-size: 1.35rem;
+  }
+
+  .title-block p,
+  .empty-table p {
+    color: var(--mb-muted);
+    font-size: 0.9rem;
+  }
+
+  .empty-table {
+    min-height: 280px;
+    border: 1px dashed var(--mb-border);
+    border-radius: var(--mb-radius);
+    display: grid;
+    place-items: center;
+    background: var(--mb-bg-elevated);
+  }
+
+  .boot {
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    color: var(--mb-muted);
+  }
+
+  .entity-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+  }
+
+  .tabs-bar a {
+    text-decoration: none;
+  }
+
+  .tabs-bar .tab-active {
+    border-color: var(--mb-accent);
+    background: color-mix(in srgb, var(--mb-accent) 14%, transparent);
+  }
+
+  @media (max-width: 860px) {
+    h1 {
+      font-size: 1rem;
+    }
+
+    .title-block p,
+    .crumbs {
+      display: none;
+    }
+  }
+</style>

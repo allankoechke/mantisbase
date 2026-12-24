@@ -541,7 +541,7 @@ curl -H "Authorization: Bearer mb_sk_..." \
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| POST | `/api/v1/sys/api-keys` | Create admin API key |
+| POST | `/api/v1/sys/api-keys` | Create admin API key. Optional `user_id` attaches the key to that admin; otherwise it uses the signed-in admin. |
 | GET | `/api/v1/sys/api-keys` | List admin keys |
 | DELETE | `/api/v1/sys/api-keys/:id` | Revoke admin key |
 

@@ -19,6 +19,7 @@
 #ifndef MANTISBASE_SSE_H
 #define MANTISBASE_SSE_H
 
+#include <atomic>
 #include <functional>
 #include <mutex>
 #include <set>
@@ -26,8 +27,10 @@
 #include <unordered_map>
 #include <nlohmann/json.hpp>
 #include <drogon/HttpResponse.h>
+#include <trantor/net/TcpConnection.h>
 
 #include "realtime.h"
+#include "realtime_hub.h"
 #include "realtime_session.h"
 #include "types.h"
 
@@ -45,6 +48,7 @@ namespace mb {
         std::string m_clientID;
         std::set<std::string> m_topics;
         drogon::ResponseStreamPtr m_stream;
+        trantor::TcpConnectionPtr m_conn;
         mutable std::mutex m_topicsMutex;
 
         std::atomic<bool> m_isActive;
@@ -61,6 +65,9 @@ namespace mb {
 
         /** Send an SSE frame (`event:` + `data:`). Returns false if the stream is closed. */
         bool sendEvent(const std::string &eventType, const json &data);
+
+        /** Send a preformatted SSE frame. Returns false if the stream is closed. */
+        bool sendRaw(const std::string &frame);
 
         /** @return `true` if this session should receive the given change event. */
         bool isInterestedIn(const json &change_event) const;
@@ -94,6 +101,9 @@ namespace mb {
 
         /** Update auth after a successful subscribe-time upgrade. */
         void setAuthSnapshot(RealtimeAuthSnapshot auth);
+
+        void attachConnection(trantor::TcpConnectionPtr conn);
+        [[nodiscard]] bool connectionClosed() const;
     };
 
     /**
@@ -109,6 +119,7 @@ namespace mb {
         std::thread m_cleanup_thread;
         std::atomic<bool> m_running{true};
         std::unique_ptr<MbWSMgr> m_wsMgr;
+        std::unique_ptr<RealtimeHub> m_hub;
 
     public:
         explicit MbSSEMgr(const MantisBase& app);
@@ -123,7 +134,8 @@ namespace mb {
          */
         std::string createSession(const std::set<std::string> &initial_topics,
                                   drogon::ResponseStreamPtr stream,
-                                  RealtimeAuthSnapshot auth = makeGuestAuthSnapshot());
+                                  RealtimeAuthSnapshot auth = makeGuestAuthSnapshot(),
+                                  trantor::TcpConnectionPtr conn = nullptr);
 
         /** Look up a session by ID without updating activity. */
         std::shared_ptr<MbSSESession> fetchSession(const std::string &session_id);
@@ -146,6 +158,9 @@ namespace mb {
         /** @return WebSocket manager (shared cleanup loop). */
         MbWSMgr &wsMgr() const;
 
+        /** @return Shared SSE/WS topic hub. */
+        RealtimeHub &hub() const;
+
         /** Start the cleanup background thread. */
         void start();
 
@@ -160,6 +175,7 @@ namespace mb {
         static std::function<MbHandlerResponse(MbRequest &, MbResponse &)> validateSubTopics(bool is_updating = false);
 
         void cleanupIdleSessions();
+        void reapDisconnectedSessions();
     };
 }
 

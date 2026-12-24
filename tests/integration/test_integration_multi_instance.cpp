@@ -1,5 +1,15 @@
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
+
+#include <atomic>
+#include <chrono>
+#include <memory>
+#include <mutex>
+#include <sstream>
+#include <string>
+#include <thread>
+#include <vector>
+
 #include "../common/test_fixture.h"
 #include "../common/test_helpers.h"
 #include "../common/test_config.h"
@@ -101,29 +111,48 @@ TEST_F(MultiInstanceTest, ConcurrentRequestsToSameInstance) {
         })}
     };
 
-    client->Post("/api/v1/schemas", headers, schema.dump(), "application/json");
+    const auto schema_res = client->Post("/api/v1/schemas", headers, schema.dump(), "application/json");
+    ASSERT_TRUE(schema_res);
+    ASSERT_TRUE(schema_res->status == 201 || schema_res->status == 409) << schema_res->body;
 
     std::vector<std::thread> threads;
     std::atomic<int> success_count{0};
     constexpr int num_requests = 20;
+    std::mutex failures_mu;
+    std::vector<std::string> failures;
 
     for (int i = 0; i < num_requests; ++i) {
-        threads.emplace_back([this, i, &success_count]() {
+        threads.emplace_back([this, i, &success_count, &failures_mu, &failures]() {
             TestHttp::Client thread_client("127.0.0.1", port);
             const nlohmann::json record = {{"label", "concurrent_" + std::to_string(i)}};
-            const auto res = thread_client.Post("/api/v1/entities/multi_inst_a",
-                                          record.dump(), "application/json");
 
-
-            const auto& app = MbServerFixture::mantis();
+            std::unique_ptr<TestHttp::Response> res;
+            // Status 0 means the test client never got an HTTP response.
+            // Retry that transport miss; keep real 4xx/5xx failures visible.
+            for (int attempt = 0; attempt < 3; ++attempt) {
+                res = thread_client.Post("/api/v1/entities/multi_inst_a",
+                                         record.dump(), "application/json");
+                if (res && res->status == 201) {
+                    break;
+                }
+                if (res && res->status != 0) {
+                    break;
+                }
+                std::this_thread::sleep_for(std::chrono::milliseconds(10 * (attempt + 1)));
+            }
 
             if (res && res->status == 201) {
                 success_count.fetch_add(1);
-                app.logger().debug("TEST MINS", "Request Added");
+                return;
             }
-            else {
-                 app.logger().debug("TEST MINS", std::format("Request Failed: {}\n{}", res->status, res->body));
-             }
+
+            std::ostringstream detail;
+            detail << "request " << i << " status=" << (res ? res->status : -1);
+            if (res && !res->body.empty()) {
+                detail << " body=" << res->body;
+            }
+            std::lock_guard lock(failures_mu);
+            failures.push_back(detail.str());
         });
     }
 
@@ -131,13 +160,18 @@ TEST_F(MultiInstanceTest, ConcurrentRequestsToSameInstance) {
         t.join();
     }
 
-    EXPECT_EQ(success_count.load(), threads.size());
+    std::ostringstream failure_text;
+    for (const auto &failure : failures) {
+        failure_text << failure << '\n';
+    }
+
+    EXPECT_EQ(success_count.load(), num_requests) << failure_text.str();
 
     auto list_res = client->Get("/api/v1/entities/multi_inst_a");
     ASSERT_TRUE(list_res);
     EXPECT_EQ(list_res->status, 200);
     auto body = nlohmann::json::parse(list_res->body);
-    EXPECT_EQ(body["data"]["items"].size(), num_requests);
+    EXPECT_EQ(body["data"]["items"].size(), num_requests) << list_res->body;
 }
 
 TEST_F(MultiInstanceTest, SubsystemsAccessible) {

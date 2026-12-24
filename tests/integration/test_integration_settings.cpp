@@ -126,6 +126,37 @@ TEST_F(IntegrationSettingsTest, PatchRejectsInvalidAutomigrate) {
     EXPECT_EQ(res->status, 400);
 }
 
+TEST_F(IntegrationSettingsTest, PatchUpdatesRealtimeCaps) {
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+    const nlohmann::json patch = {
+        {"realtimeMaxSseConnections", 64},
+        {"realtimeMaxOutboundMessages", 32}
+    };
+    const auto res = client->Patch("/api/v1/sys/settings/config", headers, patch.dump(), "application/json");
+    ASSERT_TRUE(res != nullptr);
+    EXPECT_EQ(res->status, 200);
+    auto body = parseBody(*res);
+    EXPECT_EQ(body["data"]["realtimeMaxSseConnections"].get<int>(), 64);
+    EXPECT_EQ(body["data"]["realtimeMaxOutboundMessages"].get<int>(), 32);
+
+    const nlohmann::json restore = {
+        {"realtimeMaxSseConnections", 1024},
+        {"realtimeMaxOutboundMessages", 256}
+    };
+    auto restored = client->Patch("/api/v1/sys/settings/config", headers, restore.dump(), "application/json");
+    ASSERT_TRUE(restored != nullptr);
+    EXPECT_EQ(restored->status, 200);
+}
+
+TEST_F(IntegrationSettingsTest, PatchRejectsInvalidRealtimeCap) {
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+    const auto res = client->Patch("/api/v1/sys/settings/config", headers,
+                                   nlohmann::json{{"realtimeMaxChannels", 0}}.dump(),
+                                   "application/json");
+    ASSERT_TRUE(res != nullptr);
+    EXPECT_EQ(res->status, 400);
+}
+
 TEST_F(IntegrationSettingsTest, PatchRejectsInvalidMaxFileSize) {
     const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
     const nlohmann::json patch = {{"maxFileSize", 0}};

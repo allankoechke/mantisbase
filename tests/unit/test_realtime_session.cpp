@@ -79,3 +79,10 @@ TEST(RealtimeSession, ResolveRealtimeTokenUsesBearerHeader) {
     req->addHeader("Authorization", "Bearer header-token");
     EXPECT_EQ(mb::resolveRealtimeToken(req), "header-token");
 }
+
+TEST(RealtimeSession, ResolveRealtimeTokenUsesAuthCookie) {
+    auto req = drogon::HttpRequest::newHttpRequest();
+    req->setPath("/api/v1/realtime");
+    req->addHeader("Cookie", "mb_token=cookie-token");
+    EXPECT_EQ(mb::resolveRealtimeToken(req), "cookie-token");
+}

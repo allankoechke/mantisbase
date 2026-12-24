@@ -55,6 +55,10 @@ bench-results/
 docs/
 data/
 
+# Admin dashboard (Svelte/Vite)
+admin/node_modules/
+admin/dist/
+
 
 # Rust files
 target/
@@ -62,3 +66,9 @@ target/
 .claude/
 changes.md
 .vscode
+
+./templates/
+./scripts/
+./migrations/
+./public/
+./files/

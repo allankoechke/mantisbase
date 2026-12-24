@@ -108,8 +108,17 @@ namespace mb {
                 const auto label = body.value("label", "Admin API Key");
                 const auto permissions = body.value("permissions", json::array());
                 const auto expires_at = body.value("expires_at", "");
+                if (body.contains("user_id") && body["user_id"].is_string() &&
+                    !body["user_id"].get<std::string>().empty()) {
+                    user_id = body["user_id"].get<std::string>();
+                }
+                if (!req.mbApp().entity("mb_admins").read(user_id).has_value()) {
+                    res.sendJSON(404, {{"status", 404}, {"data", json::object()}, {"error", "Admin not found"}});
+                    return;
+                }
 
                 auto result = req.mbApp().auth().apiKey().createAdmin(user_id, label, permissions, expires_at);
+                result["user_id"] = user_id;
                 res.sendJSON(201, {{"status", 201}, {"data", result}, {"error", ""}});
             } catch (const std::exception &e) {
                 req.mbApp().logger().critical("API Keys", "Handler Error", fmt::format("API key error: {}", e.what()));

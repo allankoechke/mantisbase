@@ -710,7 +710,7 @@ The scrape reads counters kept in the process. It does not open a database sessi
 
 | Metric | Kind | Meaning |
 |--------|------|---------|
-| `mantisbase_sse_connections` | gauge | Open Server-Sent Events connections (cap 1024) |
+| `mantisbase_sse_connections` | gauge | Open Server-Sent Events connections (see `realtimeMaxSseConnections`) |
 | `mantisbase_inflight_requests` | gauge | Requests currently inside the router |
 | `mantisbase_pool_checkout_wait_seconds` | counter | Time spent leasing a pooled database connection |
 | `mantisbase_pool_checkouts` | counter | Pool leases taken through `Database::session()` |
@@ -829,13 +829,22 @@ The settings object contains the following fields:
 | `adminSessionTimeout` | integer | `3600` | Admin session timeout in seconds (1 h) |
 | `jwtEnableSetIssuer` | boolean | `false` | Set JWT issuer from `orgName` |
 | `jwtEnableSetAudience` | boolean | `false` | Set JWT audience from `siteDomain` |
+| `realtimeMaxSseConnections` | integer | `1024` | Maximum concurrent SSE sessions. A new `GET /api/v1/realtime` returns **503** when the cap is reached |
+| `realtimeMaxWsConnections` | integer | `1024` | Maximum concurrent WebSocket sessions. A new upgrade is closed with code 1008 when the cap is reached |
+| `realtimeMaxTopicsPerSession` | integer | `50` | Maximum topics on one SSE or WebSocket session |
+| `realtimeMaxOutboundMessages` | integer | `256` | Per-connection outbound queue length. A slow subscriber is disconnected when the queue is full |
+| `realtimeMaxOutboundBytes` | integer | `1048576` | Per-connection outbound queue size in bytes |
+| `realtimeMaxChannelNameLength` | integer | `64` | Maximum user-channel name length |
+| `realtimeMaxChannelPayloadBytes` | integer | `65536` | Maximum JSON payload size for a channel publish |
+| `realtimeMaxChannels` | integer | `256` | Maximum in-memory user channels |
+| `realtimeMaxChannelSubscribers` | integer | `1024` | Maximum subscribers on one channel |
 | `smtp` | object | see below | Outbound mail configuration |
 
 #### SMTP
 
 SMTP credentials are stored in the `smtp` object of application settings. There is no SMTP environment variable. Any of these writes the same record and applies it to the mailer immediately (no restart):
 
-1. **Admin dashboard** — sign in at `/mb`, open **Settings** (`/mb/settings`), and fill in the SMTP section (Host, Port, Username, Password, From Address, Use TLS).
+1. **Admin dashboard** — sign in at `/mb`, open **Settings → SMTP** (`/mb/settings/smtp`), and fill in Host, Port, Username, Password, From Address, and Use TLS.
 2. **REST** — `PATCH /api/v1/sys/settings/config` with an `smtp` object (admin authentication required).
 3. **Startup script** — `app.settings().set("smtp", JSON.stringify({...}))`. See [Scripting](scripting.md).
 
@@ -1077,12 +1086,19 @@ When using `min_level`, all logs at that level and above are included. For examp
 
 MantisBase provides **realtime database change notifications** over **Server-Sent Events (SSE)** for both SQLite and PostgreSQL backends. Clients subscribe to topics (entity names and optionally specific row IDs) and receive live `insert`, `update`, and `delete` events as they occur.
 
+Authenticated clients can also open **user channels**: named in-memory streams that fan out JSON payloads without writing `mb_change_log`. Subscribe with the topic `ch:<name>`.
+
+Fan-out looks up subscribers by topic. Each event is serialized once per transport and queued on a per-connection outbound buffer. A slow client is disconnected when that buffer is full; other subscribers still receive the event.
+
 ### Endpoints
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET | `/api/v1/realtime` | Open an SSE connection (optional initial `topics`). Returns `client_id` in the `connected` event. |
+| GET | `/api/v1/realtime` | Open an SSE connection (optional initial `topics`). Returns `client_id` in the `connected` event. Returns **503** when SSE is disabled or the session cap is reached. |
 | POST | `/api/v1/realtime` | Set topics for an existing session. Returns granted topics and a `denied` list. |
+| POST | `/api/v1/realtime/channels` | Create an in-memory channel. Requires authentication. |
+| POST | `/api/v1/realtime/channels/{name}` | Publish a JSON payload to current subscribers of `ch:{name}`. |
+| DELETE | `/api/v1/realtime/channels/{name}` | Delete a channel. Owner only. Listeners receive a terminal `closed` event. |
 
 ### Authentication
 
@@ -1100,7 +1116,7 @@ Establishes a long-lived SSE stream. Topics are optional on connect; use POST to
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `topics` | string | No | Comma-separated list of topics. Each topic is an entity name (e.g. `posts`) or `entity:row_id`. Granted topics are filtered by access rules; denied topics appear in the `connected` event when present. |
+| `topics` | string | No | Comma-separated list of topics. Each topic is an entity name (e.g. `posts`), `entity:row_id`, or a user channel `ch:<name>`. Granted topics are filtered by access rules; denied topics appear in the `connected` event when present. |
 | `token` | string | No | JWT or API key. Overrides `Authorization` when both are set. |
 
 **Example (connect only)**
@@ -1167,6 +1183,8 @@ curl -X POST http://localhost:7070/api/v1/realtime \
 | `connected` | Sent once when the SSE connection is established. Contains `client_id`, `topics`, and `timestamp`. |
 | `ping` | Keep-alive sent periodically (every ~30 s). Contains `timestamp`. |
 | `change` | A database change (insert, update, or delete) for a subscribed topic. |
+| `message` | A user-channel publish for a subscribed `ch:<name>` topic. |
+| `closed` | Terminal channel event after delete or owner disconnect. |
 | `error` | Session error (e.g. `token_expired`). Connection may close afterward. |
 
 ### Event data format
@@ -1325,7 +1343,49 @@ MbDatabase changes are delivered in the same format as SSE `change` events:
 }
 ```
 
-WebSocket realtime can be disabled by setting the environment variable `MB_DISABLE_REALTIME_WS=1` (or `true`). SSE can be disabled with `MB_DISABLE_REALTIME_SSE=1`.
+WebSocket change events include `"type": "change"` plus the same fields as SSE. Channel messages use `"type": "channel.message"` and terminal events use `"type": "channel.closed"`.
+
+WebSocket realtime can be disabled by setting the environment variable `MB_DISABLE_REALTIME_WS=1` (or `true`). SSE can be disabled with `MB_DISABLE_REALTIME_SSE=1`. When the WebSocket session cap is reached, the server sends an error JSON message and closes the socket with code 1008.
+
+### User channels
+
+A channel is a named stream, not a table. Create, publish, and delete do not insert into `mb_change_log` and do not fire entity triggers. Channel state lives in memory and is cleared on restart.
+
+Channel names use `[A-Za-z0-9_-]` and the configured max length. Subscribe with topic `ch:<name>`. `publish` and `subscribe` accept `public`, `auth`, or `owner` (defaults: `auth`). Create requires authentication (**401** for guests). Exceeding a name, payload, channel, or subscriber cap returns **4xx** and does not allocate a new channel.
+
+Deleting a channel, or disconnecting the owner's last remaining SSE/WebSocket session, closes the channel and notifies current listeners.
+
+**Create**
+
+```bash
+curl -X POST http://localhost:7070/api/v1/realtime/channels \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"name":"room","publish":"auth","subscribe":"public"}'
+```
+
+**Subscribe and listen**
+
+```bash
+curl -N "http://localhost:7070/api/v1/realtime?topics=ch:room"
+```
+
+**Publish**
+
+```bash
+curl -X POST http://localhost:7070/api/v1/realtime/channels/room \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"data":{"text":"hello"}}'
+```
+
+SSE listeners receive `event: message`. WebSocket clients send:
+
+```json
+{ "type": "channel.create", "name": "room", "publish": "auth", "subscribe": "public" }
+{ "type": "channel.publish", "topic": "ch:room", "data": { "text": "hello" } }
+{ "type": "channel.delete", "topic": "ch:room" }
+```
 
 ---
 
@@ -1350,10 +1410,9 @@ The MantisBase Admin Dashboard is a comprehensive web-based interface accessible
 - **View MbEntity Support** - Create and manage SQL view entities
 
 #### Data Exploration
-- **Search & Filter** - Quickly find records with built-in search
-- **Pagination** - Navigate through large datasets
-- **Sorting** - Sort records by any column
-- **Real-time Updates** - See changes reflected immediately
+- **Search & Filter** - Filter records by exact field equality
+- **Pagination** - Cursor pagination with `limit` and `after`
+- **Real-time Updates** - The open table refreshes on insert, update, and delete
 
 #### User Management
 - **Authentication Entities** - Manage auth-type entities
@@ -1363,7 +1422,7 @@ The MantisBase Admin Dashboard is a comprehensive web-based interface accessible
 #### System Management
 - **Logs Viewer** - Access system logs directly from the dashboard
 - **Health Status** - Monitor system health
-- **Configuration** - View and manage system settings, including SMTP credentials at `/mb/settings`
+- **Configuration** - View and manage system settings, including SMTP credentials at `/mb/settings/smtp`
 
 ### Accessing the Dashboard
 
