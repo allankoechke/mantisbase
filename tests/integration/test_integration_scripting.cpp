@@ -7,12 +7,19 @@
 
 #include "../common/test_fixture.h"
 #include "../common/test_http_client.h"
+#include "mantisbase/scripting/scripting_engine.h"
 
 #ifdef MB_SCRIPTING_ENABLED
 
 namespace {
     nlohmann::json parseBody(const TestHttp::Response &res) {
         return nlohmann::json::parse(res.body);
+    }
+
+    void stopScriptWorkers(mb::MantisBase &app) {
+        if (auto *engine = app.scripting(); engine != nullptr) {
+            engine->stopWorkers();
+        }
     }
 } // namespace
 
@@ -21,6 +28,11 @@ protected:
     void SetUp() override {
         MbServerFixture::SetUp();
         client = std::make_unique<TestHttp::Client>("127.0.0.1", getPort());
+    }
+
+    void TearDown() override {
+        stopScriptWorkers(mantis());
+        MbServerFixture::TearDown();
     }
 
     std::unique_ptr<TestHttp::Client> client;
@@ -254,6 +266,14 @@ TEST_F(IntegrationScriptingTest, WorkerLoopIsStoppedOnShutdown) {
     const auto ping = client->Get("/api/v1/test/scripting/ping");
     ASSERT_TRUE(ping);
     ASSERT_EQ(ping->status, 200);
+
+    // stopWorkers() is the same join path used on process shutdown. Run it
+    // here so the looping health client cannot follow later tests.
+    stopScriptWorkers(mantis());
+
+    const auto ping_after_stop = client->Get("/api/v1/test/scripting/ping");
+    ASSERT_TRUE(ping_after_stop);
+    ASSERT_EQ(ping_after_stop->status, 200);
 }
 
 TEST_F(IntegrationScriptingTest, RateLimitBindingLetsDisabledHarnessThrough) {

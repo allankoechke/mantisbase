@@ -27,7 +27,9 @@ public:
     void unlock() {}
 };
 
-template<int64_t Twepoch, typename Lock = SnowflakeNonLock>
+// Default to a real mutex: Drogon serves requests on worker threads, and
+// unlocked nextID() can emit duplicate IDs under concurrent inserts.
+template<int64_t Twepoch, typename Lock = std::mutex>
 class Snowflake
 {
     using lock_type = Lock;
