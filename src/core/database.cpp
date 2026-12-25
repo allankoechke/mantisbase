@@ -12,6 +12,7 @@
 
 #include "mantisbase/core/metrics.h"
 #include "mantisbase/core/models/entity_schema.h"
+#include "mantisbase/core/models/entity_schema_field.h"
 
 #include <algorithm>
 #include <chrono>
@@ -188,7 +189,7 @@ namespace mb {
             }));
             *sql << tables_schema.toDDL();
 
-            // A Key - Value settings store, where the key is hashed as the table id
+            // A Key - Value settings store. The configs row id is a portable Sqids encoding.
             MbEntitySchema store_schema{mbApp, "mb_store", "base"};
             store_schema.setSystem(true);
             store_schema.addField(MbEntitySchemaField({
@@ -353,6 +354,9 @@ namespace mb {
 
             // Existing schemas stored multi-file fields as type `files`.
             migrateFilesFieldType(*sql);
+
+            // Existing schemas stored ids derived from std::hash.
+            migrateStableSchemaIds(*sql);
 
             // Commit changes
             tr.commit();
@@ -570,6 +574,56 @@ namespace mb {
             mbApp.logger().info("MbDatabase", "Schema updated",
                                 fmt::format("Rewrote `files` fields on `{}` to `file` with `multiple`.",
                                             schema.value("name", "")));
+        }
+    }
+
+    void MbDatabase::migrateStableSchemaIds(soci::session &sql) const {
+        struct Pending {
+            std::string id;
+            json schema;
+        };
+        std::vector<Pending> pending;
+        {
+            const soci::rowset<soci::row> rows = (sql.prepare << "SELECT id, schema FROM mb_tables");
+            for (const auto &row: rows)
+                pending.push_back({row.get<std::string>(0), row.get<json>(1)});
+        }
+
+        for (auto &item: pending) {
+            auto &schema = item.schema;
+            if (!schema.is_object())
+                continue;
+
+            const auto name = schema.value("name", "");
+            if (!MbEntitySchema::isValidEntityName(name))
+                continue;
+
+            const auto new_id = MbEntitySchema::genEntityId(name);
+            bool changed = item.id != new_id || schema.value("id", "") != new_id;
+            schema["id"] = new_id;
+
+            if (schema.contains("fields") && schema["fields"].is_array()) {
+                for (auto &field: schema["fields"]) {
+                    if (!field.is_object())
+                        continue;
+                    const auto field_name = field.value("name", "");
+                    if (!MbEntitySchemaField::isValidFieldName(field_name))
+                        continue;
+                    const auto new_field_id = MbEntitySchemaField::genFieldId(field_name);
+                    if (field.value("id", "") != new_field_id) {
+                        field["id"] = new_field_id;
+                        changed = true;
+                    }
+                }
+            }
+
+            if (!changed)
+                continue;
+
+            sql << "UPDATE mb_tables SET id = :new_id, schema = :schema WHERE id = :old_id",
+                    soci::use(new_id), soci::use(schema), soci::use(item.id);
+            mbApp.logger().info("MbDatabase", "Schema ids updated",
+                                fmt::format("Rewrote stored ids for `{}`.", name));
         }
     }
 

@@ -299,9 +299,9 @@ namespace mb {
         static bool isValidFieldName(const std::string &name);
 
         /**
-         * @brief Generate unique field ID from name.
+         * @brief Generate a portable field ID from name.
          * @param id Field name or identifier
-         * @return Generated field ID string
+         * @return `mbf_` plus a Sqids encoding of the name, stable across platforms
          */
         static std::string genFieldId(const std::string &id);
 

@@ -1,5 +1,6 @@
 #include "../../../include/mantisbase/core/models/entity_schema_field.h"
 #include "../../../include/mantisbase/core/models/int_precision.h"
+#include "../../../include/mantisbase/utils/name_id.h"
 #include "../../../include/mantisbase/utils/utils.h"
 #include "../../../include/mantisbase/core/exceptions.h"
 #include "../../../include/mantisbase/utils/soci_wrappers.h"
@@ -520,7 +521,7 @@ namespace mb {
     }
 
     std::string MbEntitySchemaField::genFieldId(const std::string &id) {
-        return "mbf_" + std::to_string(std::hash<std::string>{}(id));
+        return "mbf_" + encodeNameSqid(id);
     }
 
     const nlohmann::json &MbEntitySchemaField::defaultConstraints() {

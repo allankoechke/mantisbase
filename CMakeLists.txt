@@ -87,6 +87,7 @@ set( MB_SOURCES
         src/utils/path_utils.cpp
         src/utils/date_utils.cpp
         src/utils/field_crypto.cpp
+        src/utils/name_id.cpp
 
         include/mantisbase/core/private-impl/soci_custom_types.hpp
         include/mantisbase/config.hpp.in
@@ -283,6 +284,7 @@ target_include_directories(mantisbase
     ${CMAKE_CURRENT_SOURCE_DIR}/3rdParty/argparse/include
     ${CMAKE_CURRENT_SOURCE_DIR}/3rdParty/spdlog/include
     ${CMAKE_CURRENT_SOURCE_DIR}/3rdParty/jwt-cpp/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/3rdParty/sqids-cpp/include
     ${CMAKE_BINARY_DIR}/include
 )
 

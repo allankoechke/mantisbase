@@ -3,6 +3,7 @@
 #include "../../include/mantisbase/mantisbase.h"
 #include "../../include/mantisbase/core/database.h"
 #include "../../include/mantisbase/core/exceptions.h"
+#include "../../include/mantisbase/utils/name_id.h"
 #include "../../include/mantisbase/utils/utils.h"
 #include "../../include/mantisbase/core/types.h"
 #include "../../include/mantisbase/core/middlewares.h"
@@ -21,7 +22,13 @@ namespace mb
 
         std::string configRowId()
         {
-            return std::to_string(std::hash<std::string>{}("configs"));
+            return "mbs_" + encodeNameSqid("configs");
+        }
+
+        bool looksLikeSettings(const json &value)
+        {
+            return value.is_object() && (value.contains("orgName") || value.contains("smtp") ||
+                                         value.contains("siteDomain"));
         }
 
         void syncDatabaseDebugLogs(json &settings)
@@ -107,6 +114,35 @@ namespace mb
             syncDatabaseDebugLogs(m_configs);
             mApp.logger().trace("Config Loaded", "Application settings loaded from database.");
             mApp.mailer().applySettings(m_configs);
+            return;
+        }
+
+        std::string legacy_id;
+        json legacy_value;
+        int row_count = 0;
+        const soci::rowset<soci::row> rows = (sql->prepare << "SELECT id, value FROM mb_store");
+        for (const auto &row: rows)
+        {
+            ++row_count;
+            const auto row_id = row.get<std::string>(0);
+            const auto row_value = row.get<json>(1);
+            if (row_count == 1 || looksLikeSettings(row_value))
+            {
+                legacy_id = row_id;
+                legacy_value = row_value;
+                if (looksLikeSettings(row_value))
+                    break;
+            }
+        }
+
+        if (!legacy_id.empty())
+        {
+            *sql << "UPDATE mb_store SET id = :id WHERE id = :old_id",
+                soci::use(id), soci::use(legacy_id);
+            m_configs = legacy_value;
+            syncDatabaseDebugLogs(m_configs);
+            mApp.mailer().applySettings(m_configs);
+            mApp.logger().info("Config Migrated", "Rewrote the settings row to a portable id.");
             return;
         }
 

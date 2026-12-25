@@ -669,7 +669,9 @@ public:
         try {
             const auto sql = app_.db().session();
             *sql << "DROP TABLE IF EXISTS legacy_users";
-            *sql << "DELETE FROM mb_tables WHERE id = 'legacy_schema'";
+            const auto schema_id = mb::MbEntitySchema::genEntityId("legacy_users");
+            *sql << "DELETE FROM mb_tables WHERE id = 'legacy_schema' OR id = :id",
+                    soci::use(schema_id, "id");
         } catch (...) {
         }
     }
@@ -812,7 +814,8 @@ TEST_F(IntegrationAuthTest, EmailVerifiedFlagGatesLoginWhenRequired) {
         *sql << "SELECT email_verified FROM legacy_users WHERE id = 'legacy1'", soci::into(verified);
         EXPECT_EQ(verified, 0);
         nlohmann::json stored;
-        *sql << "SELECT schema FROM mb_tables WHERE id = 'legacy_schema'", soci::into(stored);
+        const auto schema_id = mb::MbEntitySchema::genEntityId("legacy_users");
+        *sql << "SELECT schema FROM mb_tables WHERE id = :id", soci::use(schema_id), soci::into(stored);
         bool found = false;
         for (const auto &field: stored["fields"]) {
             if (field.value("name", "") == "email_verified")
