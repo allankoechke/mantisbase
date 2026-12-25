@@ -432,6 +432,8 @@ Clients still connect through `GET /api/v1/realtime` and the WebSocket endpoint.
 | `is_allowed_file_extension(extension)` | Upload allow-list check. Pass the extension with its dot, as in `.png`. |
 | `safe_content_type(extension)` | MIME type for that extension, or `application/octet-stream` when it is unknown. |
 | `str_to_bool(value)` | `true`, `1`, `on`, `yes` and their opposites. |
+| `encode_name_sqid(name)` | Sqids payload for a schema, field, or settings name. At least 8 characters, stable across platforms. |
+| `decode_name_sqid(encoded)` | Original name for a canonical payload, or `None`. Schema ids are `mbt_` plus this payload; field ids use `mbf_`; the settings row uses `mbs_`. |
 
 ## Threading
 

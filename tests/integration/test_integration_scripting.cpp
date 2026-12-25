@@ -283,6 +283,19 @@ TEST_F(IntegrationScriptingTest, RateLimitBindingLetsDisabledHarnessThrough) {
     EXPECT_TRUE(parseBody(*res).value("reached", false));
 }
 
+TEST_F(IntegrationScriptingTest, NameSqidUtilsRoundTrip) {
+    const auto res = client->Get("/api/v1/test/scripting/name-sqid");
+    ASSERT_TRUE(res);
+    ASSERT_EQ(res->status, 200) << res->body;
+
+    const auto body = parseBody(*res);
+    EXPECT_EQ(body.value("encoded", ""), "LKhpnGH1wbrJ77S");
+    EXPECT_EQ(body.value("decoded", ""), "posts");
+    EXPECT_TRUE(body.contains("invalid"));
+    EXPECT_TRUE(body["invalid"].is_null());
+    EXPECT_TRUE(body.value("min_length", false));
+}
+
 #else
 
 TEST(ScriptingDisabledAtCompileTime, Skipped) {

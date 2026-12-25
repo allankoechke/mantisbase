@@ -58,4 +58,8 @@ namespace mb {
 
         return name;
     }
+
+    std::string encodeNameSqid_JSWrapper(const std::string &name) {
+        return encodeNameSqid(name);
+    }
 }

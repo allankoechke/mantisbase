@@ -441,6 +441,8 @@ Mantis exposes an object `utils` which has the following utility functions.
 - `utils.isAllowedFileExtension(extension)`
 - `utils.safeContentType(extension)`
 - `utils.strToBool(value)`
+- `utils.encodeNameSqid(name)`: Sqids payload for a schema, field, or settings name. The payload is at least 8 characters and is stable across platforms.
+- `utils.decodeNameSqid(encoded)`: Original name for a canonical payload, or `null` when the value is not a valid encoding. Schema ids are `mbt_` plus this payload; field ids use `mbf_`; the settings row uses `mbs_`.
 
 ### Files
 

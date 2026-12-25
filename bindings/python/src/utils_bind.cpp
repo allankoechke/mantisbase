@@ -1,5 +1,7 @@
+#include <mantisbase/utils/name_id.h>
 #include <mantisbase/utils/utils.h>
 #include <nanobind/nanobind.h>
+#include <nanobind/stl/optional.h>
 #include <nanobind/stl/string.h>
 
 namespace nb = nanobind;
@@ -29,4 +31,14 @@ void register_utils(nb::module_ &m) {
               nb::arg("extension"));
     utils.def("safe_content_type", &mb::safeContentType, nb::arg("extension"));
     utils.def("str_to_bool", &mb::strToBool, nb::arg("value"));
+    utils.def(
+        "encode_name_sqid",
+        [](const std::string &name) { return mb::encodeNameSqid(name); },
+        nb::arg("name"),
+        "Sqids payload for a schema, field, or settings name.");
+    utils.def(
+        "decode_name_sqid",
+        [](const std::string &encoded) { return mb::decodeNameSqid(encoded); },
+        nb::arg("encoded"),
+        "Original name for a canonical Sqids payload, or None.");
 }

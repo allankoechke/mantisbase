@@ -414,3 +414,13 @@ app.router().get("/api/v1/test/scripting/http", function (req, res) {
         res.json(500, { error: "" + err, fetched: false });
     }
 });
+
+app.router().get("/api/v1/test/scripting/name-sqid", function (req, res) {
+    const encoded = utils.encodeNameSqid("posts");
+    res.json(200, {
+        encoded: encoded,
+        decoded: utils.decodeNameSqid(encoded),
+        invalid: utils.decodeNameSqid("not-a-sqid"),
+        min_length: encoded.length >= 8
+    });
+});

@@ -519,6 +519,12 @@ class utils:
     def safe_content_type(extension: str) -> str: ...
     @staticmethod
     def str_to_bool(value: str) -> bool: ...
+    @staticmethod
+    def encode_name_sqid(name: str) -> str:
+        """Sqids payload for a schema, field, or settings name."""
+    @staticmethod
+    def decode_name_sqid(encoded: str) -> str | None:
+        """Original name for a canonical Sqids payload, or None."""
 
 class middlewares:
     """Built-in request middleware factories (``mantisbase.middlewares``)."""

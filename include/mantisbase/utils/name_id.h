@@ -28,6 +28,9 @@ namespace mb {
      * @return The name when `encoded` is a canonical encoding of a valid identifier, otherwise empty.
      */
     MANTISBASE_API std::optional<std::string> decodeNameSqid(std::string_view encoded);
+
+    /** Duktape/JS wrapper around @ref encodeNameSqid. */
+    std::string encodeNameSqid_JSWrapper(const std::string &name);
 }
 
 #endif // MANTISBASE_NAME_ID_H
