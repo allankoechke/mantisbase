@@ -139,12 +139,40 @@ EventLoop::~EventLoop()
 #endif
     }
 
+    // Close the wakeup fd only after queued callbacks and TimerQueue are gone.
+    // Their destructors can call queueInLoop()/wakeup(); if the fd is already
+    // closed, the kernel may reuse that number for a TCP socket and the 8-byte
+    // eventfd payload corrupts the next HTTP request on that connection.
+    wakeupChannelPtr_.reset();
+    {
+        Func leftover;
+        while (funcsOnQuit_.dequeue(leftover))
+        {
+        }
+        while (funcs_.dequeue(leftover))
+        {
+        }
+    }
+    timerQueue_.reset();
+
 #ifdef __linux__
-    close(wakeupFd_);
+    if (wakeupFd_ >= 0)
+    {
+        close(wakeupFd_);
+        wakeupFd_ = -1;
+    }
 #elif defined _WIN32
 #else
-    close(wakeupFd_[0]);
-    close(wakeupFd_[1]);
+    if (wakeupFd_[0] >= 0)
+    {
+        close(wakeupFd_[0]);
+        wakeupFd_[0] = -1;
+    }
+    if (wakeupFd_[1] >= 0)
+    {
+        close(wakeupFd_[1]);
+        wakeupFd_[1] = -1;
+    }
 #endif
 }
 EventLoop *EventLoop::getEventLoopOfCurrentThread()
@@ -362,11 +390,19 @@ void EventLoop::wakeup()
     //     return;
     uint64_t tmp = 1;
 #ifdef __linux__
+    if (wakeupFd_ < 0)
+    {
+        return;
+    }
     int ret = write(wakeupFd_, &tmp, sizeof(tmp));
     (void)ret;
 #elif defined _WIN32
     poller_->postEvent(1);
 #else
+    if (wakeupFd_[1] < 0)
+    {
+        return;
+    }
     int ret = write(wakeupFd_[1], &tmp, sizeof(tmp));
     (void)ret;
 #endif

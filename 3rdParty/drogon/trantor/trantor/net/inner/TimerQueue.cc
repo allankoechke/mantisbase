@@ -175,11 +175,28 @@ TimerQueue::~TimerQueue()
 #ifdef __linux__
     auto chlPtr = timerfdChannelPtr_;
     auto fd = timerfd_;
-    loop_->runInLoop([chlPtr, fd]() {
+    if (fd < 0)
+    {
+        return;
+    }
+    if (loop_->isRunning())
+    {
+        loop_->runInLoop([chlPtr, fd]() {
+            chlPtr->disableAll();
+            chlPtr->remove();
+            ::close(fd);
+        });
+        return;
+    }
+    // EventLoop is already stopped. Closing here avoids runInLoop()/wakeup()
+    // during ~EventLoop, which can write the eventfd payload onto a reused fd.
+    if (loop_->isInLoopThread() && chlPtr)
+    {
         chlPtr->disableAll();
         chlPtr->remove();
-        ::close(fd);
-    });
+    }
+    ::close(fd);
+    timerfd_ = -1;
 #endif
 }
 

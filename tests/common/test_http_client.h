@@ -160,8 +160,8 @@ namespace TestHttp {
 
         std::string host_;
         int port_;
-        drogon::HttpClientPtr client_;
         trantor::EventLoopThread loopThread_;
+        drogon::HttpClientPtr client_;
     };
 } // namespace TestHttp
 
