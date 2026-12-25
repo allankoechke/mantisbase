@@ -72,3 +72,4 @@ changes.md
 migrations/
 ./public/
 ./files/
+build-*/
