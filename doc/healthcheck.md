@@ -64,9 +64,11 @@ Process counters for hub sizing are a separate scrape. Enable `GET /api/v1/metri
 
 **Example Docker health check:**
 
+The published image already ships this probe. It uses `wget` (present in the image) against the container port `8080`:
+
 ```dockerfile
-HEALTHCHECK --interval=30s --timeout=3s --retries=3 \
-  CMD curl -f http://localhost:7070/api/v1/health || exit 1
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
+  CMD wget -q --tries=1 -O /dev/null http://127.0.0.1:8080/api/v1/health || exit 1
 ```
 
 **Example Kubernetes readiness probe:**

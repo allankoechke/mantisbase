@@ -4,13 +4,22 @@ MantisBase provides Docker support for easy deployment and containerization. Thi
 
 ---
 
-## Limitations
+## Platforms
 
-Docker builds are currently available for `linux-amd64` platform only. For ARM builds, you will need to build the project from source.
+Published images on Docker Hub (`allankoech/mantisbase`) are multi-arch manifests for `linux/amd64` and `linux/arm64`. `docker pull` selects the matching image, so `mantisbase serve` runs without a local compile on either architecture.
+
+Local `docker build` uses the same `Dockerfile`. BuildKit sets `TARGETARCH` and downloads the matching GitHub release zip (`linux-x86_64` or `linux-aarch64`).
 
 ---
 
 ## Building and Running
+
+### Using a published image
+
+```bash
+docker pull allankoech/mantisbase
+docker run -p 7070:8080 --rm allankoech/mantisbase
+```
 
 ### Using Dockerfile
 
@@ -77,6 +86,7 @@ The shipped image and compose file apply a few defaults worth knowing about:
 - **No privilege escalation**: `security_opt: [no-new-privileges:true]`, plus memory/CPU limits and a file-descriptor `ulimit`.
 - **Optional release pinning**: `docker build --build-arg MB_SHA256=<sha256 of the release zip>` verifies the downloaded archive before it is unpacked.
 - **Upload limits**: the `maxFileSize` app setting (bytes, default `10485760`) is enforced at upload time, and uploads are restricted to an allow-list of file extensions.
+- **Health check**: the image `HEALTHCHECK` probes `GET /api/v1/health` on port `8080`. That route is a **readiness** check (database `SELECT 1` and a writable data directory). See [Health Check](healthcheck.md).
 
 ---
 
