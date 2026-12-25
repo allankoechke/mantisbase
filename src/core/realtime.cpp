@@ -9,8 +9,10 @@
 #include "../../include/mantisbase/utils/soci_wrappers.h"
 #include "../../include/mantisbase/utils/utils.h"
 
+#include <chrono>
 #include <cstdlib>
 #include <sstream>
+#include <thread>
 
 #include <soci/soci.h>
 #include "soci/sqlite3/soci-sqlite3.h"
@@ -20,12 +22,17 @@ namespace {
         return value.is_object() && !value.empty();
     }
 
-    mb::json parseOptionalJson(const std::string &raw) {
+    struct ParsedJson {
+        mb::json value = nullptr;
+        bool ok = true;
+    };
+
+    ParsedJson parseOptionalJson(const std::string &raw) {
         auto [parsed, err] = mb::tryParseJsonStr(raw);
         if (!err.empty()) {
-            return nullptr;
+            return {nullptr, false};
         }
-        return parsed;
+        return {std::move(parsed), true};
     }
 
     std::string optionalText(const soci::row &row, const std::size_t index) {
@@ -541,36 +548,50 @@ void mb::MbRtDbWorker::runSQlite() {
                               );
 
                 json res = json::array();
+                size_t batch_rows = 0;
+                int batch_last_id = last_id;
 
                 for (const auto &row: row_set) {
+                    ++batch_rows;
+                    const int change_id = row.get<int>(0);
+                    batch_last_id = change_id;
+                    const auto entity = row.get<std::string>(3);
                     const auto old_data = optionalText(row, 5);
                     const auto new_data = optionalText(row, 6);
                     const auto changed_cols = optionalText(row, 7);
 
-                    auto od = parseOptionalJson(old_data);
-                    auto nd = parseOptionalJson(new_data);
-                    auto cols = parseOptionalJson(changed_cols);
+                    const auto od = parseOptionalJson(old_data);
+                    const auto nd = parseOptionalJson(new_data);
+                    const auto cols = parseOptionalJson(changed_cols);
+                    if (!od.ok || !nd.ok || !cols.ok) {
+                        mApp.logger().warn(
+                            "RTDb Worker",
+                            "Skipping malformed change-log JSON",
+                            std::format("id={} entity={}", change_id, entity));
+                        continue;
+                    }
 
                     json event = {
-                        {"id", row.get<int>(0)},
+                        {"id", change_id},
                         {"timestamp", tmToStr(row.get<std::tm>(1))},
                         {"type", row.get<std::string>(2)},
-                        {"entity", row.get<std::string>(3)},
+                        {"entity", entity},
                         {"row_id", row.get<std::string>(4)},
-                        {"old_data", isRowObject(od) ? od : nullptr},
-                        {"new_data", isRowObject(nd) ? nd : nullptr},
-                        {"changed_cols", cols.is_array() ? cols : json(nullptr)},
+                        {"old_data", isRowObject(od.value) ? od.value : nullptr},
+                        {"new_data", isRowObject(nd.value) ? nd.value : nullptr},
+                        {"changed_cols", cols.value.is_array() ? cols.value : json(nullptr)},
                     };
                     hydrateSqliteChange(event);
                     res.push_back(std::move(event));
                 }
 
-                if (res.empty()) break; // fully drained
+                if (batch_rows == 0) break; // fully drained
 
-                // Get last element's `id`
-                last_id = res.at(res.size() - 1)["id"].get<int>();
+                // Advance past every row in the batch, including skipped payloads,
+                // so a corrupt row cannot stall the worker.
+                last_id = batch_last_id;
 
-                if (m_callback)
+                if (!res.empty() && m_callback)
                     m_callback(res);
 
                 // Prune consumed rows to keep mb_change_log bounded. This worker
@@ -580,7 +601,7 @@ void mb::MbRtDbWorker::runSQlite() {
                 if (last_id - m_lastPrunedId >= kPruneThreshold)
                     pruneChangeLog(last_id);
 
-                if (res.size() < static_cast<size_t>(kBatchSize))
+                if (batch_rows < static_cast<size_t>(kBatchSize))
                     break; // partial batch => nothing more to read for now
             }
         } catch (std::exception &e) {
@@ -702,28 +723,53 @@ void mb::MbRtDbWorker::pruneChangeLog(const int up_to_id) {
 
 #if MB_HAS_POSTGRESQL
 void mb::MbRtDbWorker::runPostgreSQL() {
-    const auto sleep_for = std::chrono::milliseconds(500);
+    constexpr auto kWait = std::chrono::milliseconds(250);
+    constexpr auto kReconnectWait = std::chrono::seconds(5);
 
     while (m_running.load()) {
         {
             std::unique_lock lock(mtx);
-            cv.wait_for(lock, sleep_for);
+            cv.wait_for(lock, kWait, [this] {
+                return !m_running.load();
+            });
         }
+
+        if (!m_running.load()) break;
 
         try {
             sampleChangeLogRows();
 
-            // Wait for notifications using select()
+            if (!psql || PQstatus(psql.get()) != CONNECTION_OK) {
+                mApp.logger().warn("PSQL RTDb Worker", "Connection lost, reconnecting...");
+                psql.reset();
+                if (!m_running.load()) break;
+                if (!initPSQL()) {
+                    mApp.logger().critical("PSQL RTDb Worker",
+                                       "Reconnection failed, waiting before retry");
+                    std::unique_lock lock(mtx);
+                    cv.wait_for(lock, kReconnectWait, [this] {
+                        return !m_running.load();
+                    });
+                }
+                continue;
+            }
+
+            const int sock = PQsocket(psql.get());
+            if (sock < 0) {
+                continue;
+            }
+
             fd_set input_mask;
             FD_ZERO(&input_mask);
-            FD_SET(PQsocket(psql.get()), &input_mask);
+            FD_SET(sock, &input_mask);
 
             struct timeval timeout{};
-            timeout.tv_sec = 1; // 1 second timeout
-            timeout.tv_usec = 0;
+            timeout.tv_sec = 0;
+            timeout.tv_usec = 250000;
 
-            const int result = select(PQsocket(psql.get()) + 1, &input_mask,
-                                      nullptr, nullptr, &timeout);
+            const int result = select(sock + 1, &input_mask, nullptr, nullptr, &timeout);
+
+            if (!m_running.load()) break;
 
             if (result < 0) {
                 mApp.logger().critical("PSQL RTDb Worker", "PostgreSQL select() failed");
@@ -731,54 +777,45 @@ void mb::MbRtDbWorker::runPostgreSQL() {
             }
 
             if (result == 0) {
-                // Timeout - check if we should continue
                 continue;
             }
 
-            // Consume input from the connection
-            PQconsumeInput(psql.get());
+            if (PQconsumeInput(psql.get()) == 0) {
+                continue;
+            }
 
-            // Process all available notifications
-            PGnotify *notify;
-            // TODO add conditional var for disconnecting this inner loop
+            PGnotify *notify = nullptr;
             while ((notify = PQnotifies(psql.get())) != nullptr) {
+                if (!m_running.load()) {
+                    PQfreemem(notify);
+                    break;
+                }
+
                 try {
-                    // Parse the JSON payload
                     json notification = json::parse(notify->extra);
 
                     mApp.logger().debug("PSQL RTDb Worker",
                                     std::format("Received notification: {}", notification.dump()));
 
-                    // Call the callback
                     if (m_callback) {
                         json arr = json::array();
                         arr.push_back(notification);
                         m_callback(arr);
                     }
                 } catch (const std::exception &e) {
-                    mApp.logger().critical("PSQl RTDb Worker",
-                                       std::format("Error processing notification: {}", e.what()));
+                    mApp.logger().warn("PSQL RTDb Worker",
+                                       "Skipping malformed change notification",
+                                       e.what());
                 }
 
                 PQfreemem(notify);
             }
 
-            // Check connection health
-            if (PQstatus(psql.get()) != CONNECTION_OK) {
-                mApp.logger().warn("PSQl RTDb Worker",
-                               "Connection lost, reconnecting...");
-                PQfinish(psql.get());
-                psql.reset();
-
-                // Try to reconnect
-                if (!isDbRunning()) {
-                    mApp.logger().critical("PSQl RTDb Worker",
-                                       "Reconnection failed, waiting before retry");
-                    std::this_thread::sleep_for(std::chrono::seconds(5));
-                }
+            while (!m_running.load() && (notify = PQnotifies(psql.get())) != nullptr) {
+                PQfreemem(notify);
             }
         } catch (std::exception &e) {
-            mApp.logger().critical("PSQl RTDb Worker",
+            mApp.logger().critical("PSQL RTDb Worker",
                 "Realtime Db Worker Error",
                 e.what());
         }

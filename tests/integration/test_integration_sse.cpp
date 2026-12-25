@@ -188,6 +188,7 @@ protected:
         TestHelpers::cleanupTestEntity(*client, "hidden_notes", adminToken);
         TestHelpers::cleanupTestEntity(*client, "rebuild_rt_items", adminToken);
         TestHelpers::cleanupTestEntity(*client, "sse_json_docs", adminToken);
+        TestHelpers::cleanupTestEntity(*client, "sse_bad_json", adminToken);
         MbServerFixture::TearDown();
     }
 
@@ -474,6 +475,58 @@ TEST_F(IntegrationSSETest, SubscriberReceivesHydratedJsonPayload) {
 
     ASSERT_TRUE(sse.waitUntilContains(marker)) << sse.snapshot();
     EXPECT_NE(sse.snapshot().find("with-listener"), std::string::npos) << sse.snapshot();
+}
+
+TEST_F(IntegrationSSETest, MalformedChangeLogJsonDoesNotStallWorker) {
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+    const nlohmann::json schema = {
+        {"name", "sse_bad_json"},
+        {"type", "base"},
+        {"rules", TestHelpers::publicAccessRules()},
+        {"fields", nlohmann::json::array({
+            {{"name", "title"}, {"type", "string"}, {"required", true}}
+        })}
+    };
+    auto schemaRes = client->Post("/api/v1/schemas", headers, schema.dump(), "application/json");
+    ASSERT_TRUE(schemaRes != nullptr);
+    ASSERT_EQ(schemaRes->status, 201) << schemaRes->body;
+
+    ScopedSseConnection sse(port, "/api/v1/realtime?topics=sse_bad_json");
+    ASSERT_TRUE(sse.waitForConnected());
+
+    {
+        const auto sql = mantis().db().session();
+        *sql << "INSERT INTO mb_change_log(type, entity, row_id, new_data) "
+                "VALUES ('INSERT', 'sse_bad_json', 'bad-row', '{not-json')";
+    }
+    mantis().rt().notifyChange();
+
+    auto created = client->Post("/api/v1/entities/sse_bad_json", headers,
+                                nlohmann::json{{"title", "after-bad-json"}}.dump(),
+                                "application/json");
+    ASSERT_TRUE(created != nullptr);
+    ASSERT_EQ(created->status, 201) << created->body;
+
+    ASSERT_TRUE(sse.waitUntilContains("after-bad-json")) << sse.snapshot();
+}
+
+TEST_F(IntegrationSSETest, StopWorkerJoinsWithinShortBound) {
+    const auto started = std::chrono::steady_clock::now();
+    mantis().rt().stopWorker();
+    const auto elapsed = std::chrono::steady_clock::now() - started;
+    EXPECT_LT(std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count(), 2000);
+
+    mantis().rt().restartWorker();
+
+    ScopedSseConnection sse(port, "/api/v1/realtime?topics=sse_test_items");
+    ASSERT_TRUE(sse.waitForConnected());
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+    auto created = client->Post("/api/v1/entities/sse_test_items", headers,
+                                nlohmann::json{{"title", "after-worker-restart"}}.dump(),
+                                "application/json");
+    ASSERT_TRUE(created != nullptr);
+    ASSERT_EQ(created->status, 201) << created->body;
+    ASSERT_TRUE(sse.waitUntilContains("after-worker-restart")) << sse.snapshot();
 }
 
 TEST_F(IntegrationSSETest, EntityChangeIsIsolatedToMatchingTopic) {
