@@ -1,0 +1,61 @@
+name: Nightly hub benchmarks
+
+on:
+  schedule:
+    # 04:15 UTC — lab numbers, not a pull-request gate.
+    - cron: "15 4 * * *"
+  workflow_dispatch:
+    inputs:
+      full:
+        description: "Use hub planning windows (60s warmup, 180s measure, 3 repeats)"
+        required: false
+        default: "false"
+        type: choice
+        options:
+          - "false"
+          - "true"
+
+permissions:
+  contents: read
+
+jobs:
+  hub-bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libpq-dev uuid-dev ninja-build
+
+      - name: Configure Release
+        run: |
+          cmake -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DMB_BUILD_BENCHMARKS=ON \
+            -DMB_BUILD_TESTS=OFF \
+            -DMB_ENABLE_ASAN=OFF
+
+      - name: Build server and bench
+        run: cmake --build build --target mantisbase_app --target mantisbase_bench -j"$(nproc)"
+
+      - name: Run hub scenarios
+        run: |
+          if [ "${{ github.event.inputs.full }}" = "true" ]; then
+            bench/scripts/run_hub_bench.sh --build-dir build
+          else
+            bench/scripts/run_hub_bench.sh --quick --build-dir build
+          fi
+
+      - name: Upload bench results
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: hub-bench-results
+          path: bench-results/
+          if-no-files-found: warn

@@ -154,7 +154,7 @@ static void BM_SSEConcurrentConnections(benchmark::State& state) {
         // probes destroyed here: each client reset on its own loop first.
     }
 }
-BENCHMARK(BM_SSEConcurrentConnections)->Arg(5)->Arg(10)->Arg(25);
+BENCHMARK(BM_SSEConcurrentConnections)->Arg(5)->Arg(10)->Arg(25)->Arg(100);
 
 namespace {
 inline std::int64_t currentRssKb() {
@@ -217,5 +217,5 @@ static void BM_SSEFanout(benchmark::State& state) {
     state.counters["rss_kb_after"] = static_cast<double>(rss_after);
     state.counters["subscribers"] = subscribers;
 }
-BENCHMARK(BM_SSEFanout)->Arg(100)->Arg(250);
+BENCHMARK(BM_SSEFanout)->Arg(100)->Arg(250)->Arg(500);
 
