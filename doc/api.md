@@ -1090,6 +1090,8 @@ Authenticated clients can also open **user channels**: named in-memory streams t
 
 Fan-out looks up subscribers by topic. Each event is serialized once per transport and queued on a per-connection outbound buffer. A slow client is disconnected when that buffer is full; other subscribers still receive the event.
 
+On SQLite, entity triggers write a compact `mb_change_log` row: the record id and the changed column names. The worker loads the public row only when an SSE or WebSocket client is subscribed to that entity or record. Delete events still carry a null body. Consumed rows are pruned so the log cannot grow without bound. PostgreSQL continues to deliver the row through `LISTEN`/`NOTIFY`.
+
 ### Endpoints
 
 | Method | Endpoint | Description |

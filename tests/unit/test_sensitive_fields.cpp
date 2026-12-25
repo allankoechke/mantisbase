@@ -76,12 +76,14 @@ TEST_F(SensitiveFieldsTest, PasswordTypeHashesOnWriteAndOmitsFromRead) {
     std::string logged;
     {
         const auto sql = mantis().db().session();
-        *sql << "SELECT new_data FROM mb_change_log WHERE entity = 'pin_users' AND row_id = :id "
+        *sql << "SELECT COALESCE(old_data, '') || COALESCE(new_data, '') || COALESCE(changed_cols, '') "
+                "FROM mb_change_log WHERE entity = 'pin_users' AND row_id = :id "
                 "ORDER BY id DESC LIMIT 1",
                 soci::use(id), soci::into(logged);
     }
     EXPECT_EQ(logged.find("12345678"), std::string::npos);
     EXPECT_EQ(logged.find(before), std::string::npos);
+    EXPECT_EQ(logged.find("pin"), std::string::npos);
 }
 
 TEST_F(SensitiveFieldsTest, SecretTypeEncryptsMasksAndDecrypts) {
@@ -104,11 +106,13 @@ TEST_F(SensitiveFieldsTest, SecretTypeEncryptsMasksAndDecrypts) {
         EXPECT_EQ(stored.find("smtp-password-1"), std::string::npos);
 
         std::string logged;
-        *sql << "SELECT new_data FROM mb_change_log WHERE entity = 'vault_items' AND row_id = :id "
+        *sql << "SELECT COALESCE(old_data, '') || COALESCE(new_data, '') || COALESCE(changed_cols, '') "
+                "FROM mb_change_log WHERE entity = 'vault_items' AND row_id = :id "
                 "ORDER BY id DESC LIMIT 1",
                 soci::use(id), soci::into(logged);
         EXPECT_EQ(logged.find("smtp-password-1"), std::string::npos);
         EXPECT_EQ(logged.find(stored), std::string::npos);
+        EXPECT_EQ(logged.find("smtp_key"), std::string::npos);
     }
 
     const auto masked = entity.read(id);

@@ -290,8 +290,11 @@ namespace mb {
         /**
          * @brief Whether a field is left out of realtime change-log payloads.
          *
-         * Hidden fields, password fields, and `secret` fields are omitted so
-         * `mb_change_log` never stores hashes, masks, or plaintext secrets.
+         * Hidden fields, password fields, and `secret` fields are omitted from
+         * realtime payloads so subscribers never receive hashes, masks, or
+         * plaintext secrets. SQLite `mb_change_log` stores the row id and
+         * changed column names; the worker loads the public row only when a
+         * subscriber is listening.
          */
         [[nodiscard]] static bool fieldIsOmittedFromRealtime(const nlohmann::json &field);
 

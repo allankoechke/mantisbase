@@ -1,5 +1,6 @@
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
+#include <soci/soci.h>
 #include <trantor/net/EventLoopThread.h>
 #include <trantor/net/TcpClient.h>
 #include <trantor/net/InetAddress.h>
@@ -186,6 +187,7 @@ protected:
         TestHelpers::cleanupTestEntity(*client, "sse_auth_items", adminToken);
         TestHelpers::cleanupTestEntity(*client, "hidden_notes", adminToken);
         TestHelpers::cleanupTestEntity(*client, "rebuild_rt_items", adminToken);
+        TestHelpers::cleanupTestEntity(*client, "sse_json_docs", adminToken);
         MbServerFixture::TearDown();
     }
 
@@ -422,6 +424,56 @@ TEST_F(IntegrationSSETest, RealtimeInsertAfterSqliteConstraintRebuild) {
     ASSERT_TRUE(created != nullptr);
     ASSERT_EQ(created->status, 201) << created->body;
     ASSERT_TRUE(sse.waitUntilContains("after-rebuild")) << sse.snapshot();
+}
+
+TEST_F(IntegrationSSETest, SubscriberReceivesHydratedJsonPayload) {
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+    const nlohmann::json schema = {
+        {"name", "sse_json_docs"},
+        {"type", "base"},
+        {"rules", TestHelpers::publicAccessRules()},
+        {"fields", nlohmann::json::array({
+            {{"name", "title"}, {"type", "string"}, {"required", true}},
+            {{"name", "payload"}, {"type", "json"}}
+        })}
+    };
+    auto schemaRes = client->Post("/api/v1/schemas", headers, schema.dump(), "application/json");
+    ASSERT_TRUE(schemaRes != nullptr);
+    ASSERT_EQ(schemaRes->status, 201) << schemaRes->body;
+
+    const std::string marker = "sse-hydrated-json-marker-41c2";
+    const std::string blob = marker + std::string(4096, 'y');
+
+    {
+        auto created = client->Post("/api/v1/entities/sse_json_docs", headers,
+                                    nlohmann::json{{"title", "no-listener"}, {"payload", {{"blob", blob}}}}.dump(),
+                                    "application/json");
+        ASSERT_TRUE(created != nullptr);
+        ASSERT_EQ(created->status, 201) << created->body;
+        const auto id = nlohmann::json::parse(created->body)["data"]["id"].get<std::string>();
+
+        const auto sql = mantis().db().session();
+        std::string logged;
+        *sql << "SELECT COALESCE(old_data, '') || COALESCE(new_data, '') || COALESCE(changed_cols, '') "
+                "FROM mb_change_log WHERE entity = 'sse_json_docs' AND row_id = :id "
+                "ORDER BY id DESC LIMIT 1",
+                soci::use(id), soci::into(logged);
+        EXPECT_FALSE(logged.empty());
+        EXPECT_EQ(logged.find(marker), std::string::npos) << logged;
+        EXPECT_LT(logged.size(), blob.size());
+    }
+
+    ScopedSseConnection sse(port, "/api/v1/realtime?topics=sse_json_docs");
+    ASSERT_TRUE(sse.waitForConnected());
+
+    auto created = client->Post("/api/v1/entities/sse_json_docs", headers,
+                                nlohmann::json{{"title", "with-listener"}, {"payload", {{"blob", blob}}}}.dump(),
+                                "application/json");
+    ASSERT_TRUE(created != nullptr);
+    ASSERT_EQ(created->status, 201) << created->body;
+
+    ASSERT_TRUE(sse.waitUntilContains(marker)) << sse.snapshot();
+    EXPECT_NE(sse.snapshot().find("with-listener"), std::string::npos) << sse.snapshot();
 }
 
 TEST_F(IntegrationSSETest, EntityChangeIsIsolatedToMatchingTopic) {

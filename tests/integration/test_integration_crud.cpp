@@ -444,11 +444,13 @@ TEST_F(IntegrationCRUDTest, HiddenFieldIsStoredButOmittedFromResponses) {
         EXPECT_EQ(stored, "topsecret");
 
         std::string logged;
-        *sql << "SELECT new_data FROM mb_change_log WHERE entity = 'hidden_notes' AND row_id = :id "
+        *sql << "SELECT COALESCE(old_data, '') || COALESCE(new_data, '') || COALESCE(changed_cols, '') "
+                "FROM mb_change_log WHERE entity = 'hidden_notes' AND row_id = :id "
                 "ORDER BY id DESC LIMIT 1",
                 soci::use(id), soci::into(logged);
         EXPECT_EQ(logged.find("topsecret"), std::string::npos);
-        EXPECT_NE(logged.find("note"), std::string::npos);
+        EXPECT_EQ(logged.find("secret"), std::string::npos);
+        EXPECT_NE(logged.find("title"), std::string::npos);
     }
 
     auto got = client->Get("/api/v1/entities/hidden_notes/" + id, headers);
