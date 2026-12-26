@@ -101,6 +101,16 @@ namespace mb {
          */
         void notifyChange() const;
 
+        /**
+         * Create, publish, or delete a user channel as an in-process caller.
+         * Optional @p opts may set `owner_entity` and `owner_id`. Throws
+         * @ref MbException when the hub rejects the call.
+         */
+        [[nodiscard]] json createChannel(const json &body, const json &opts = json::object()) const;
+        [[nodiscard]] json publishChannel(const std::string &name, const json &payload,
+                                          const json &opts = json::object()) const;
+        [[nodiscard]] json deleteChannel(const std::string &name, const json &opts = json::object()) const;
+
 #ifdef MB_SCRIPTING_ENABLED
         [[nodiscard]] MbScriptJson createChannelJs(const MbScriptJson &body) const;
         [[nodiscard]] MbScriptJson publishChannelJs(const std::string &name, const MbScriptJson &payload) const;

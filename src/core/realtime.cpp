@@ -886,13 +886,31 @@ bool mb::MbRtDbWorker::initPSQL() {
 }
 #endif
 
-#ifdef MB_SCRIPTING_ENABLED
 namespace {
-    mb::MbScriptJson channelResultOrThrow(const mb::ChannelOpResult &result) {
+    mb::json channelJsonOrThrow(const mb::ChannelOpResult &result) {
         if (!result.ok) {
             throw mb::MbException(result.status, result.error);
         }
-        return mb::MbScriptJson(result.data);
+        return result.data;
+    }
+}
+
+mb::json mb::MbRealtimeDB::createChannel(const json &body, const json &opts) const {
+    return channelJsonOrThrow(mbApp().router().sseMgr().hub().createChannelForCaller(body, opts));
+}
+
+mb::json mb::MbRealtimeDB::publishChannel(const std::string &name, const json &payload, const json &opts) const {
+    return channelJsonOrThrow(mbApp().router().sseMgr().hub().publishChannelForCaller(name, payload, opts));
+}
+
+mb::json mb::MbRealtimeDB::deleteChannel(const std::string &name, const json &opts) const {
+    return channelJsonOrThrow(mbApp().router().sseMgr().hub().deleteChannelForCaller(name, opts));
+}
+
+#ifdef MB_SCRIPTING_ENABLED
+namespace {
+    mb::MbScriptJson channelResultOrThrow(const mb::ChannelOpResult &result) {
+        return mb::MbScriptJson(channelJsonOrThrow(result));
     }
 }
 

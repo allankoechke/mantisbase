@@ -154,6 +154,27 @@ void register_entity(nb::module_ &m) {
                 },
                 nb::arg("id"))
             .def(
+                "create_many",
+                [](const mb::MbEntity &self, nb::handle records) {
+                    const nlohmann::json body = mbpy::python_to_json(records);
+                    return mbpy::call_json([&] { return self.createMany(body); });
+                },
+                nb::arg("records"))
+            .def(
+                "update_many",
+                [](const mb::MbEntity &self, nb::handle records) {
+                    const nlohmann::json body = mbpy::python_to_json(records);
+                    return mbpy::call_json([&] { return self.updateMany(body); });
+                },
+                nb::arg("records"))
+            .def(
+                "remove_many",
+                [](const mb::MbEntity &self, nb::handle ids) {
+                    const nlohmann::json body = mbpy::python_to_json(ids);
+                    return mbpy::call_json([&] { return self.removeMany(body); });
+                },
+                nb::arg("ids"))
+            .def(
                 "count",
                 [](const mb::MbEntity &self, nb::handle filter) {
                     const nlohmann::json query = opts_of(filter);

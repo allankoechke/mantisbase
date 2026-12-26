@@ -3,6 +3,7 @@
 #include <mantisbase/core/kv_store.h>
 #include <mantisbase/core/logger/logger.h>
 #include <mantisbase/core/realtime.h>
+#include <mantisbase/core/router.h>
 #include <mantisbase/core/sse.h>
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/string.h>
@@ -251,7 +252,31 @@ void register_services(nb::module_ &m) {
                     nb::gil_scoped_release release;
                     self.mbApp().router().sseMgr().broadcastChange(body);
                 },
-                nb::arg("event"));
+                nb::arg("event"))
+            .def(
+                "create_channel",
+                [](const mb::MbRealtimeDB &self, nb::handle body, nb::handle opts) {
+                    const nlohmann::json payload = mbpy::python_to_json(body);
+                    const nlohmann::json options = mbpy::object_or_empty(opts);
+                    return mbpy::call_json([&] { return self.createChannel(payload, options); });
+                },
+                nb::arg("body"), nb::arg("opts") = nb::none())
+            .def(
+                "publish_channel",
+                [](const mb::MbRealtimeDB &self, const std::string &name, nb::handle payload,
+                   nb::handle opts) {
+                    const nlohmann::json body = mbpy::python_to_json(payload);
+                    const nlohmann::json options = mbpy::object_or_empty(opts);
+                    return mbpy::call_json([&] { return self.publishChannel(name, body, options); });
+                },
+                nb::arg("name"), nb::arg("payload"), nb::arg("opts") = nb::none())
+            .def(
+                "delete_channel",
+                [](const mb::MbRealtimeDB &self, const std::string &name, nb::handle opts) {
+                    const nlohmann::json options = mbpy::object_or_empty(opts);
+                    return mbpy::call_json([&] { return self.deleteChannel(name, options); });
+                },
+                nb::arg("name"), nb::arg("opts") = nb::none());
 
     nb::class_<mb::MbSSEMgr>(m, "Sse", "Server-Sent Events and WebSocket fan-out")
             .def(
