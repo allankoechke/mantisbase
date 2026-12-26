@@ -6,6 +6,7 @@
 #include <mantisbase/core/sse.h>
 #include <nanobind/nanobind.h>
 #include <nanobind/stl/string.h>
+#include <filesystem>
 #include <unordered_map>
 
 #include "py_conv.h"
@@ -146,7 +147,48 @@ void register_services(nb::module_ &m) {
                 nb::arg("path"))
             .def_prop_ro("base_dir", [](const mb::MbFilesMgr &self) {
                 return self.filesBaseDir().string();
-            });
+            })
+            .def(
+                "save_custom",
+                [](const mb::MbFilesMgr &self, const std::string &filename,
+                   const std::string &content, const std::string &owner_id,
+                   const std::string &owner_entity) {
+                    return mbpy::call_json([&] {
+                        return self.saveCustomFile(owner_entity, owner_id, filename, content,
+                                                   mb::safeContentType(
+                                                       std::filesystem::path(filename).extension().string()));
+                    });
+                },
+                nb::arg("filename"), nb::arg("content"), nb::arg("owner_id"),
+                nb::arg("owner_entity") = "")
+            .def(
+                "list_custom",
+                [](const mb::MbFilesMgr &self, const std::string &owner_id) {
+                    return mbpy::call_json([&] { return self.listCustomFiles(owner_id); });
+                },
+                nb::arg("owner_id") = "")
+            .def(
+                "get_custom",
+                [](const mb::MbFilesMgr &self, const std::string &filename) -> nb::object {
+                    const auto catalog = self.findCatalogFile("@scripts", filename);
+                    if (!catalog.has_value())
+                        return nb::none();
+                    const auto owner = catalog->value("owner_id", "");
+                    const auto path = self.customFilePath(owner, filename);
+                    if (!path.has_value())
+                        return nb::none();
+                    return nb::cast(*path);
+                },
+                nb::arg("filename"))
+            .def(
+                "remove_custom",
+                [](const mb::MbFilesMgr &self, const std::string &filename) {
+                    const auto catalog = self.findCatalogFile("@scripts", filename);
+                    if (!catalog.has_value())
+                        return false;
+                    return self.removeCustomFile(catalog->value("owner_id", ""), filename);
+                },
+                nb::arg("filename"));
 
     nb::class_<mb::MbKVStore>(m, "Settings",
                               "Application settings stored in the database")

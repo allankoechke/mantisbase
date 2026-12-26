@@ -408,6 +408,14 @@ interface MbFiles {
     isCanonical(path: string): boolean;
     /** Absolute files directory (`<dataDir>/files`). */
     baseDir(): string;
+    /** Store a custom `@scripts` file. Uses the current route auth id when `ownerId` is omitted. */
+    saveCustom(filename: string, content: string, ownerId?: string): Record<string, unknown>;
+    /** List custom catalog rows. */
+    listCustom(ownerId?: string): Record<string, unknown>[];
+    /** Stored custom file path, or empty when missing. */
+    getCustom(filename: string): string;
+    /** Delete a custom file and its catalog row. */
+    removeCustom(filename: string): boolean;
 }
 
 /** Structured logging unit returned by `app.logs()`. */

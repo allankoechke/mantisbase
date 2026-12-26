@@ -438,6 +438,12 @@ namespace mb {
 
                 // FOREIGN KEY CONSTRAINT CHECK
                 if (const auto err = foreignKeyConstraintCheck(entity.mbApp(), field, body); err.has_value()) return err;
+
+                if (MbEntitySchemaField::isFileField(field) && body.contains(name) && body[name].is_array()) {
+                    const int max_select = field.value("maxSelect", field.value("multiple", false) ? 99 : 1);
+                    if (static_cast<int>(body[name].size()) > max_select)
+                        return std::format("Field `{}` accepts at most {} files.", name, max_select);
+                }
             }
         }
 
@@ -488,6 +494,12 @@ namespace mb {
 
                 // FOREIGN KEY CONSTRAINT CHECK
                 if (const auto err = foreignKeyConstraintCheck(entity.mbApp(), field, body); err.has_value()) return err;
+
+                if (MbEntitySchemaField::isFileField(field) && val.is_array()) {
+                    const int max_select = field.value("maxSelect", field.value("multiple", false) ? 99 : 1);
+                    if (static_cast<int>(val.size()) > max_select)
+                        return std::format("Field `{}` accepts at most {} files.", key, max_select);
+                }
             }
         }
 

@@ -2,11 +2,26 @@
 
 #ifdef MB_SCRIPTING_ENABLED
 
+#include "../../../include/mantisbase/utils/name_id.h"
 #include "../../../include/mantisbase/utils/utils.h"
 
+#include <duktape.h>
 #include <dukglue/dukglue.h>
 
 namespace mb {
+    namespace {
+        duk_ret_t decodeNameSqid_JSWrapper(duk_context *ctx) {
+            const char *encoded = duk_require_string(ctx, 0);
+            const auto name = decodeNameSqid(encoded ? encoded : "");
+            if (!name) {
+                duk_push_null(ctx);
+                return 1;
+            }
+            duk_push_string(ctx, name->c_str());
+            return 1;
+        }
+    }
+
     void registerUtilsBindings(duk_context *ctx) {
         dukglue_register_function(ctx, &generateTimeBasedId, "generateTimeBasedId");
         dukglue_register_function(ctx, &generateReadableTimeId, "generateReadableTimeId");
@@ -18,6 +33,9 @@ namespace mb {
         dukglue_register_function(ctx, &isAllowedFileExtension, "isAllowedFileExtension");
         dukglue_register_function(ctx, &safeContentType, "safeContentType");
         dukglue_register_function(ctx, &strToBool, "strToBool");
+        dukglue_register_function(ctx, &encodeNameSqid_JSWrapper, "encodeNameSqid");
+        duk_push_c_function(ctx, decodeNameSqid_JSWrapper, 1);
+        duk_put_global_string(ctx, "decodeNameSqid");
 
         duk_peval_string(ctx,
                          "utils = {"
@@ -30,7 +48,9 @@ namespace mb {
                          "  verifyPassword: verifyPassword,"
                          "  isAllowedFileExtension: isAllowedFileExtension,"
                          "  safeContentType: safeContentType,"
-                         "  strToBool: strToBool"
+                         "  strToBool: strToBool,"
+                         "  encodeNameSqid: encodeNameSqid,"
+                         "  decodeNameSqid: decodeNameSqid"
                          "};");
     }
 }

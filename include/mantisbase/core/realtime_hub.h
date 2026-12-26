@@ -182,6 +182,8 @@ namespace mb {
         [[nodiscard]] size_t wsCount() const;
         [[nodiscard]] size_t channelCount() const;
         [[nodiscard]] bool hasSubscriber(const std::string &client_id) const;
+        /** True when any SSE/WS client is subscribed to the entity, row, or `entity:*` topic. */
+        [[nodiscard]] bool hasEntitySubscribers(const std::string &entity, const std::string &row_id) const;
         [[nodiscard]] std::shared_ptr<RealtimeOutbound> outbound(const std::string &client_id) const;
 
         bool enqueueTo(const std::string &client_id, RealtimeFrame frame);

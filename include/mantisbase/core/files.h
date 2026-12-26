@@ -14,11 +14,14 @@
 #include <vector>
 #include "../utils/utils.h"
 #include "mantisbase/mantisbase.h"
+#include "models/entity.h"
 #ifdef MB_SCRIPTING_ENABLED
 #include "../scripting/script_json.h"
 #endif
 
 namespace mb {
+    class MbRequest;
+
     /**
      * @brief File management for entity file assets.
      *
@@ -130,7 +133,15 @@ namespace mb {
         [[nodiscard]] std::string canonicalPathString(const std::string &path) const;
         [[nodiscard]] bool isCanonicalPathString(const std::string &path) const;
         [[nodiscard]] std::string filesBaseDirString() const;
+        [[nodiscard]] MbScriptJson saveCustomJson(const std::string &original_name, const std::string &content,
+                                                  const std::string &owner_id = "") const;
+        [[nodiscard]] MbScriptJson listCustomJson(const std::string &owner_id = "") const;
+        [[nodiscard]] std::string getCustomPathJson(const std::string &filename) const;
+        bool removeCustomJson(const std::string &filename) const;
 #endif
+
+        /** Bind the script route request so custom file helpers can read auth. */
+        static void bindScriptRequest(MbRequest *req);
 
         /**
          * @brief Remove a file from an entity's directory.
@@ -189,6 +200,47 @@ namespace mb {
          * @return Filesystem path to the base files directory
          */
         [[nodiscard]] fs::path filesBaseDir() const;
+
+        /** Insert or refresh catalog rows for files currently stored on @p record. */
+        void syncRecordFiles(const MbEntity &entity, const json &record,
+                             const std::string &owner_entity = "",
+                             const std::string &owner_id = "") const;
+
+        /** Remove catalog rows for the given entity filenames. */
+        void removeCatalogFiles(const std::string &entity_name, const std::vector<std::string> &filenames) const;
+
+        /** Remove every catalog row that belongs to @p entity_name. */
+        void removeCatalogEntity(const std::string &entity_name) const;
+
+        /** @return Catalog row for an entity filename, or nullopt when missing. */
+        [[nodiscard]] std::optional<json> findCatalogFile(const std::string &entity_name,
+                                                          const std::string &filename) const;
+
+        /** Insert catalog rows for existing entity files that are still referenced by records. */
+        void backfillCatalog() const;
+
+        /** Copy original name, size, and owner from an upload onto existing catalog rows. */
+        void applyUploadMetadata(const std::string &entity_name, const json &files_metadata,
+                                 const std::string &owner_entity, const std::string &owner_id) const;
+
+        /** Replace a file's access rules and mark them as overridden. */
+        void updateCatalogRules(const std::string &entity_name, const std::string &filename,
+                                const json &get_rule, const json &update_rule, const json &delete_rule) const;
+
+        /** Persist a custom `@scripts` file for @p owner_id and insert its catalog row. */
+        json saveCustomFile(const std::string &owner_entity, const std::string &owner_id,
+                            const std::string &original_name, const std::string &content,
+                            const std::string &content_type) const;
+
+        /** List custom `@scripts` catalog rows. Empty @p owner_id lists every owner. */
+        [[nodiscard]] json listCustomFiles(const std::string &owner_id = "") const;
+
+        /** Absolute path for a stored custom file, or nullopt when missing. */
+        [[nodiscard]] std::optional<std::string> customFilePath(const std::string &owner_id,
+                                                                const std::string &filename) const;
+
+        /** Remove a custom file from disk and the catalog. */
+        bool removeCustomFile(const std::string &owner_id, const std::string &filename) const;
     };
 } // mb
 

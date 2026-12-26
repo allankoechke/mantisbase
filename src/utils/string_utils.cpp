@@ -189,6 +189,22 @@ namespace mb {
         {".mov", "video/quicktime"}, {".webm", "video/webm"}, {".mkv", "video/x-matroska"},
     };
 
+    bool isSafeStoredFilename(const std::string &filename) {
+        if (filename.empty() || filename == "." || filename == "..") {
+            return false;
+        }
+        if (filename.find("..") != std::string::npos) {
+            return false;
+        }
+        for (const unsigned char c: filename) {
+            if (c < 0x20 || c == 0x7F || c == '/' || c == '\\' || c == ':') {
+                return false;
+            }
+        }
+        const auto base = fs::path(filename).filename().string();
+        return !base.empty() && base == filename;
+    }
+
     bool isAllowedFileExtension(const std::string &extension) {
         if (extension.empty()) return false;
         std::string ext_lower = extension;
@@ -203,6 +219,147 @@ namespace mb {
             return it->second;
         }
         return "application/octet-stream";
+    }
+
+    namespace {
+        bool startsWithBytes(const std::string_view content, const std::string_view magic) {
+            return content.size() >= magic.size() && content.substr(0, magic.size()) == magic;
+        }
+
+        bool containsAt(const std::string_view content, const std::size_t offset, const std::string_view magic) {
+            return content.size() >= offset + magic.size() && content.substr(offset, magic.size()) == magic;
+        }
+
+        bool looksLikeKnownBinary(const std::string_view content) {
+            static constexpr std::string_view kPdf = "%PDF";
+            static constexpr std::string_view kPng = "\x89PNG\r\n\x1a\n";
+            static constexpr std::string_view kGif87 = "GIF87a";
+            static constexpr std::string_view kGif89 = "GIF89a";
+            static constexpr std::string_view kMz = "MZ";
+            static constexpr std::string_view kElf = "\x7F""ELF";
+            if (content.size() >= 3 &&
+                static_cast<unsigned char>(content[0]) == 0xFF &&
+                static_cast<unsigned char>(content[1]) == 0xD8 &&
+                static_cast<unsigned char>(content[2]) == 0xFF) {
+                return true;
+            }
+            if (startsWithBytes(content, kPng) || startsWithBytes(content, kGif87) ||
+                startsWithBytes(content, kGif89) || startsWithBytes(content, kPdf) ||
+                startsWithBytes(content, kMz) || startsWithBytes(content, kElf) ||
+                startsWithBytes(content, "PK\x03\x04") || startsWithBytes(content, "PK\x05\x06") ||
+                startsWithBytes(content, "\x1F\x8B") || startsWithBytes(content, "Rar!\x1A\x07") ||
+                startsWithBytes(content, "7z\xBC\xAF\x27\x1C") || startsWithBytes(content, "\xD0\xCF\x11\xE0") ||
+                startsWithBytes(content, "fLaC") || startsWithBytes(content, "OggS") ||
+                startsWithBytes(content, "ID3") || startsWithBytes(content, "\x1A\x45\xDF\xA3")) {
+                return true;
+            }
+            if (startsWithBytes(content, "RIFF") && content.size() >= 12) {
+                const auto kind = content.substr(8, 4);
+                return kind == "WEBP" || kind == "WAVE" || kind == "AVI ";
+            }
+            return containsAt(content, 4, "ftyp");
+        }
+
+        bool matchesZip(const std::string_view content) {
+            return startsWithBytes(content, "PK\x03\x04") || startsWithBytes(content, "PK\x05\x06") ||
+                   startsWithBytes(content, "PK\x07\x08");
+        }
+
+        bool isTextLikeExtension(const std::string &ext) {
+            return ext == ".txt" || ext == ".csv" || ext == ".tsv" || ext == ".json" ||
+                   ext == ".xml" || ext == ".yaml" || ext == ".yml" || ext == ".svg" ||
+                   ext == ".rtf";
+        }
+    }
+
+    bool fileContentMatchesExtension(const std::string &extension, const std::string_view content) {
+        std::string ext = extension;
+        toLowerCase(ext);
+        if (ext.empty()) {
+            return !looksLikeKnownBinary(content);
+        }
+
+        if (ext == ".jpg" || ext == ".jpeg") {
+            return content.size() >= 3 &&
+                   static_cast<unsigned char>(content[0]) == 0xFF &&
+                   static_cast<unsigned char>(content[1]) == 0xD8 &&
+                   static_cast<unsigned char>(content[2]) == 0xFF;
+        }
+        if (ext == ".png") {
+            return startsWithBytes(content, "\x89PNG\r\n\x1a\n");
+        }
+        if (ext == ".gif") {
+            return startsWithBytes(content, "GIF87a") || startsWithBytes(content, "GIF89a");
+        }
+        if (ext == ".bmp") {
+            return startsWithBytes(content, "BM");
+        }
+        if (ext == ".webp") {
+            return startsWithBytes(content, "RIFF") && containsAt(content, 8, "WEBP");
+        }
+        if (ext == ".ico") {
+            return content.size() >= 4 &&
+                   static_cast<unsigned char>(content[0]) == 0x00 &&
+                   static_cast<unsigned char>(content[1]) == 0x00 &&
+                   static_cast<unsigned char>(content[2]) == 0x01 &&
+                   static_cast<unsigned char>(content[3]) == 0x00;
+        }
+        if (ext == ".tif" || ext == ".tiff") {
+            return startsWithBytes(content, "II*\0") || startsWithBytes(content, "MM\0*");
+        }
+        if (ext == ".pdf") {
+            return startsWithBytes(content, "%PDF");
+        }
+        if (ext == ".zip" || ext == ".docx" || ext == ".xlsx" || ext == ".pptx" ||
+            ext == ".odt" || ext == ".ods" || ext == ".odp") {
+            return matchesZip(content);
+        }
+        if (ext == ".doc" || ext == ".xls" || ext == ".ppt") {
+            return startsWithBytes(content, "\xD0\xCF\x11\xE0");
+        }
+        if (ext == ".gz") {
+            return startsWithBytes(content, "\x1F\x8B");
+        }
+        if (ext == ".tar") {
+            return containsAt(content, 257, "ustar");
+        }
+        if (ext == ".7z") {
+            return startsWithBytes(content, "7z\xBC\xAF\x27\x1C");
+        }
+        if (ext == ".rar") {
+            return startsWithBytes(content, "Rar!\x1A\x07");
+        }
+        if (ext == ".mp3") {
+            if (startsWithBytes(content, "ID3")) return true;
+            return content.size() >= 2 &&
+                   static_cast<unsigned char>(content[0]) == 0xFF &&
+                   (static_cast<unsigned char>(content[1]) & 0xE0) == 0xE0;
+        }
+        if (ext == ".wav") {
+            return startsWithBytes(content, "RIFF") && containsAt(content, 8, "WAVE");
+        }
+        if (ext == ".ogg") {
+            return startsWithBytes(content, "OggS");
+        }
+        if (ext == ".flac") {
+            return startsWithBytes(content, "fLaC");
+        }
+        if (ext == ".mp4" || ext == ".mov") {
+            return containsAt(content, 4, "ftyp");
+        }
+        if (ext == ".avi") {
+            return startsWithBytes(content, "RIFF") && containsAt(content, 8, "AVI ");
+        }
+        if (ext == ".webm" || ext == ".mkv") {
+            return startsWithBytes(content, "\x1A\x45\xDF\xA3");
+        }
+        if (isTextLikeExtension(ext)) {
+            if (ext == ".rtf") {
+                return startsWithBytes(content, "{\\rtf") && !looksLikeKnownBinary(content);
+            }
+            return !looksLikeKnownBinary(content);
+        }
+        return !looksLikeKnownBinary(content);
     }
 
     std::string sanitizeFilename(const std::string_view original,

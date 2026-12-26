@@ -1,5 +1,6 @@
 #include "../../../include/mantisbase/core/models/entity_schema.h"
 #include "../../../include/mantisbase/core/models/validators.h"
+#include "../../../include/mantisbase/utils/name_id.h"
 #include "../../../include/mantisbase/utils/utils.h"
 #include "mantisbase/core/exceptions.h"
 
@@ -769,7 +770,7 @@ namespace mb {
     }
 
     std::string MbEntitySchema::genEntityId(const std::string &entity_name) {
-        return "mbt_" + std::to_string(std::hash<std::string>{}(entity_name));
+        return "mbt_" + encodeNameSqid(entity_name);
     }
 
     std::optional<std::string> MbEntitySchema::validate(const MbEntitySchema &table_schema) {

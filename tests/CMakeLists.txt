@@ -43,10 +43,16 @@ file(GLOB TEST_FILES
         unit/test_validators.cpp
         unit/test_http_request.cpp
         unit/test_snowflake.cpp
+        unit/test_name_ids.cpp
         unit/test_realtime_session.cpp
         unit/test_realtime_hub.cpp
+        unit/test_change_log.cpp
         unit/test_email.cpp
         integration/test_integration_crud.cpp
+        integration/test_integration_expand.cpp
+        integration/test_integration_query.cpp
+        integration/test_integration_batch.cpp
+        integration/test_integration_files.cpp
         integration/test_integration_schema.cpp
         integration/test_integration_health.cpp
         integration/test_integration_auth.cpp

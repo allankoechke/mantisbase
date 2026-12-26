@@ -880,6 +880,16 @@ namespace mb {
         return m_subscribers.contains(client_id);
     }
 
+    bool RealtimeHub::hasEntitySubscribers(const std::string &entity, const std::string &row_id) const {
+        if (entity.empty()) {
+            return false;
+        }
+        std::lock_guard lock(m_mutex);
+        return m_index.subscriberCount(entity) > 0
+            || (!row_id.empty() && m_index.subscriberCount(entity + ":" + row_id) > 0)
+            || m_index.subscriberCount(entity + ":*") > 0;
+    }
+
     std::shared_ptr<RealtimeOutbound> RealtimeHub::outbound(const std::string &client_id) const {
         std::lock_guard lock(m_mutex);
         if (auto it = m_subscribers.find(client_id); it != m_subscribers.end()) {

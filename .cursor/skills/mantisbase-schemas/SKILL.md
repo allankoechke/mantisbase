@@ -38,11 +38,11 @@ description: >-
 
 `string`, `int`, `double`, `bool`, `date`, `json`, `file`, `password`, `secret`
 
-A `file` field stores one filename. Set `"multiple": true` to store a JSON array of filenames:
+A `file` field stores one filename. Set `"multiple": true` to store a JSON array of filenames. Optional file keys: `maxSelect`, `mimeTypes`, `maxSize`, `protected`.
 
 ```json
 {"name": "attachment", "type": "file"}
-{"name": "gallery", "type": "file", "multiple": true}
+{"name": "gallery", "type": "file", "multiple": true, "maxSelect": 5}
 ```
 
 `password` hashes with bcrypt on write and is always omitted from API and realtime payloads. `secret` encrypts with AES-256-GCM using `MB_FIELD_ENCRYPTION_KEY` (32+ chars). Default reads return `********`. Admin GET/list may pass `decrypt_secrets=1`. `--dev` uses a documented insecure key when the env var is unset. Do not reuse `MB_JWT_SECRET`.
@@ -81,6 +81,10 @@ Referenced entity must exist before the dependent schema (self-references are al
 ```
 
 See [`examples/03-ecommerce/schemas/`](../../examples/03-ecommerce/schemas/).
+
+`GET` and list accept `expand=author` for foreign-key fields on that entity (depth 1). Related rows follow the target `get`/`list` rules; a denied expand keeps the id. Unknown names return **400**.
+
+List accepts `sort=created:desc`, operator filters such as `filter={"price":{"gte":10}}`, and `fields=id,title`. Equality filters such as `filter={"title":"Hello"}` still work.
 
 ## Apply schema
 

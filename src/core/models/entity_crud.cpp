@@ -5,6 +5,7 @@
 #include "../../../include/mantisbase/core/exceptions.h"
 #include "../../../include/mantisbase/utils/utils.h"
 #include "../../../include/mantisbase/utils/uuidv7.h"
+#include "entity_query.h"
 #include "mantisbase/utils/soci_wrappers.h"
 #include "mantisbase/utils/field_crypto.h"
 #include "mantisbase/core/realtime.h"
@@ -12,104 +13,6 @@
 #include <sstream>
 
 namespace mb {
-    namespace {
-        json parseFilterOpt(const json &opts) {
-            if (!opts.contains("filter")) {
-                return json::object();
-            }
-
-            const auto &filter = opts["filter"];
-            if (filter.is_null()) {
-                return json::object();
-            }
-            if (filter.is_object()) {
-                return filter;
-            }
-            if (filter.is_string()) {
-                const auto trimmed = trim(filter.get<std::string>());
-                if (trimmed.empty()) {
-                    return json::object();
-                }
-                try {
-                    const auto parsed = json::parse(trimmed);
-                    if (!parsed.is_object()) {
-                        throw MbException(400, "Filter must be a JSON object.");
-                    }
-                    return parsed;
-                } catch (const json::parse_error &) {
-                    throw MbException(400, "Invalid filter JSON.");
-                }
-            }
-
-            throw MbException(400, "Invalid filter parameter.");
-        }
-
-        void bindFilterValue(soci::values &vals, const std::string &field, const json &value,
-                             const json &field_def) {
-            const auto field_type = field_def.at("type").get<std::string>();
-
-            if (field_type == "string" ||
-                (field_type == "file" && !MbEntitySchemaField::allowsMultipleFiles(field_def))) {
-                vals.set(field, value.get<std::string>());
-            } else if (field_type == "double") {
-                vals.set(field, value.get<double>());
-            } else if (field_type == "date") {
-                const auto dt_str = value.get<std::string>();
-                std::tm tm{};
-                std::istringstream ss{dt_str};
-                ss >> std::get_time(&tm, "%Y-%m-%dT%H:%M:%S");
-                vals.set(field, tm);
-            } else if (field_type == "int") {
-                bindIntFieldValue(vals, field, value, intPrecisionFromField(field_def));
-            } else if (field_type == "bool") {
-                vals.set(field, value.get<bool>());
-            } else if (field_type == "json") {
-                vals.set(field, value);
-            } else {
-                throw MbException(400,
-                                      std::format("Filtering by `{}` (type `{}`) is not supported.", field,
-                                                    field_type));
-            }
-        }
-
-        std::string buildFilterWhere(const MbEntity &entity, const json &filter_obj, const std::string &after,
-                                     soci::values &binds) {
-            std::vector<std::string> conditions;
-
-            if (!after.empty()) {
-                conditions.push_back(sqlIdentifier("id") + " > :after");
-                binds.set("after", after);
-            }
-
-            for (const auto &[field, value]: filter_obj.items()) {
-                const auto field_def = entity.field(field);
-                if (!field_def.has_value()) {
-                    throw MbException(400, std::format("Unknown filter field `{}`.", field));
-                }
-
-                if (value.is_null()) {
-                    conditions.push_back(sqlIdentifier(field) + " IS NULL");
-                    continue;
-                }
-
-                conditions.push_back(sqlIdentifier(field) + " = :" + field);
-                bindFilterValue(binds, field, value, *field_def);
-            }
-
-            if (conditions.empty()) {
-                return {};
-            }
-
-            std::string where = " WHERE ";
-            for (size_t i = 0; i < conditions.size(); ++i) {
-                if (i > 0) {
-                    where += " AND ";
-                }
-                where += conditions[i];
-            }
-            return where;
-        }
-    }
     // --------------------------------------------------------------------------- //
     // CRUD OPS                                                                    //
     // --------------------------------------------------------------------------- //
@@ -225,6 +128,7 @@ namespace mb {
                 mbApp().rt().notifyChange();
 
                 auto added_row = sociRow2Json(mbApp().dbType(), r, fields());
+                mbApp().files().syncRecordFiles(*this, added_row);
                 redactSensitiveFields(added_row);
 #ifdef MB_SCRIPTING_ENABLED
                 mbApp().notifyScriptRecordCreated(name(), added_row.value("id", std::string{}));
@@ -270,13 +174,33 @@ namespace mb {
         }
 
         const auto filter_obj = parseFilterOpt(opts);
+        const auto sort = parseSortOpt(*this, opts);
+        const auto projected = parseFieldsOpt(*this, opts);
         const int fetch_limit = limit + 1;
 
         soci::values binds;
-        const auto where_clause = buildFilterWhere(*this, filter_obj, after, binds);
+        auto where_clause = buildFilterWhere(*this, filter_obj, binds);
 
-        std::string query = "SELECT * FROM " + sqlIdentifier(name()) + where_clause
-                            + " ORDER BY " + sqlIdentifier("id") + " ASC LIMIT :limit";
+        if (!after.empty()) {
+            std::string keyset;
+            if (sort.size() == 1 && sort.front().field == "id") {
+                keyset = sqlIdentifier("id") + (sort.front().desc ? " < :after" : " > :after");
+                binds.set("after", after);
+            } else {
+                soci::row cursor_row;
+                *sql << std::format("SELECT * FROM {} WHERE id = :id", sqlIdentifier(name())), soci::use(after),
+                        soci::into(cursor_row);
+                if (!sql->got_data()) {
+                    throw MbException(400, "Invalid cursor.");
+                }
+                const auto cursor = sociRow2Json(mbApp().dbType(), cursor_row, fields());
+                keyset = buildKeysetWhere(*this, sort, cursor, binds);
+            }
+            where_clause = combineWhere(where_clause, keyset);
+        }
+
+        std::string query = "SELECT * FROM " + sqlIdentifier(name()) + where_clause + buildOrderBySql(sort) +
+                            " LIMIT :limit";
         binds.set("limit", fetch_limit);
 
         const soci::rowset<soci::row> rs = (sql->prepare << query, soci::use(binds));
@@ -287,6 +211,7 @@ namespace mb {
             // Drop hidden columns after the row is built so a fields projection
             // cannot add them back into the response.
             redactSensitiveFields(row_json, false, optsFlag(opts, "decrypt_secrets"));
+            projectRecordFields(row_json, projected);
             page.items.push_back(std::move(row_json));
         }
 
@@ -317,6 +242,7 @@ namespace mb {
 
         const bool keep_password = optsFlag(opts, "keep_passwords");
         redactSensitiveFields(record, keep_password, optsFlag(opts, "decrypt_secrets"));
+        projectRecordFields(record, parseFieldsOpt(*this, opts));
         return record;
     }
 
@@ -478,8 +404,10 @@ namespace mb {
 
             // Delete files, if any were removed ...
             mbApp().files().removeFiles(name(), files_to_delete);
+            mbApp().files().removeCatalogFiles(name(), files_to_delete);
 
             Record new_record = sociRow2Json(mbApp().dbType(), r, fields());
+            mbApp().files().syncRecordFiles(*this, new_record);
             redactSensitiveFields(new_record);
 #ifdef MB_SCRIPTING_ENABLED
             mbApp().notifyScriptRecordUpdated(name(), new_record.value("id", std::string{}));
@@ -542,6 +470,7 @@ namespace mb {
 
         // For each file field, remove it in the filesystem
         mbApp().files().removeFiles(name(), files_in_fields);
+        mbApp().files().removeCatalogFiles(name(), files_in_fields);
     }
 
     // --------------------------------------------------------------------------- //
@@ -555,7 +484,7 @@ namespace mb {
             const auto filter_obj = parseFilterOpt(opts);
 
             soci::values binds;
-            const auto where_clause = buildFilterWhere(*this, filter_obj, "", binds);
+            const auto where_clause = buildFilterWhere(*this, filter_obj, binds);
 
             int count = 0;
             *sql << std::format("SELECT COUNT(*) FROM {}{}", sqlIdentifier(name()), where_clause),

@@ -6,6 +6,7 @@
 #include <cctype>
 #include <map>
 #include <memory>
+#include <sstream>
 #include <vector>
 #include <utility>
 #include <future>
@@ -33,6 +34,34 @@ namespace TestHttp {
             return it != headers.end() ? it->second : std::string{};
         }
     };
+
+    struct MultipartFile {
+        std::string field;
+        std::string filename;
+        std::string content;
+        std::string content_type = "application/octet-stream";
+    };
+
+    inline std::pair<std::string, std::string> buildMultipart(
+        const std::vector<std::pair<std::string, std::string>> &fields,
+        const std::vector<MultipartFile> &files) {
+        const std::string boundary = "----MantisTestBoundary7MA4YWxkTrZu0gW";
+        std::ostringstream body;
+        for (const auto &[name, value]: fields) {
+            body << "--" << boundary << "\r\n"
+                 << "Content-Disposition: form-data; name=\"" << name << "\"\r\n\r\n"
+                 << value << "\r\n";
+        }
+        for (const auto &file: files) {
+            body << "--" << boundary << "\r\n"
+                 << "Content-Disposition: form-data; name=\"" << file.field
+                 << "\"; filename=\"" << file.filename << "\"\r\n"
+                 << "Content-Type: " << file.content_type << "\r\n\r\n"
+                 << file.content << "\r\n";
+        }
+        body << "--" << boundary << "--\r\n";
+        return {body.str(), "multipart/form-data; boundary=" + boundary};
+    }
 
     class Client {
     public:
@@ -114,6 +143,19 @@ namespace TestHttp {
             return sendRequest(drogon::Delete, path, headers);
         }
 
+        std::unique_ptr<Response> Delete(const std::string &path,
+                                         const std::string &body,
+                                         const std::string &content_type) {
+            return sendRequest(drogon::Delete, path, {}, body, content_type);
+        }
+
+        std::unique_ptr<Response> Delete(const std::string &path,
+                                         const Headers &headers,
+                                         const std::string &body,
+                                         const std::string &content_type) {
+            return sendRequest(drogon::Delete, path, headers, body, content_type);
+        }
+
     private:
         std::unique_ptr<Response> sendRequest(drogon::HttpMethod method,
                                               const std::string &path,
@@ -160,8 +202,8 @@ namespace TestHttp {
 
         std::string host_;
         int port_;
-        drogon::HttpClientPtr client_;
         trantor::EventLoopThread loopThread_;
+        drogon::HttpClientPtr client_;
     };
 } // namespace TestHttp
 

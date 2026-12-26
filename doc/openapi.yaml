@@ -787,13 +787,16 @@ paths:
     get:
       tags: [Entities]
       summary: List entity records
-      description: Authorization depends on the entity `list` access rule. Results are ordered by record `id` ascending.
+      description: Authorization depends on the entity `list` access rule. Default order is record `id` ascending. `sort` always appends `id` as a tie-break.
       security: []
       parameters:
         - $ref: "#/components/parameters/DynamicEntityName"
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/AfterCursor"
         - $ref: "#/components/parameters/Filter"
+        - $ref: "#/components/parameters/Sort"
+        - $ref: "#/components/parameters/Fields"
+        - $ref: "#/components/parameters/Expand"
       responses:
         "200":
           description: Paginated record list
@@ -806,6 +809,8 @@ paths:
                     properties:
                       data:
                         $ref: "#/components/schemas/EntityListPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -877,6 +882,8 @@ paths:
       parameters:
         - $ref: "#/components/parameters/DynamicEntityName"
         - $ref: "#/components/parameters/ResourceId"
+        - $ref: "#/components/parameters/Fields"
+        - $ref: "#/components/parameters/Expand"
       responses:
         "200":
           description: Record found
@@ -889,6 +896,8 @@ paths:
                     properties:
                       data:
                         $ref: "#/components/schemas/EntityRecord"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -966,6 +975,136 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /batch/entities/{entity_name}:
+    post:
+      tags: [Entities]
+      summary: Create many entity records
+      description: Authorization depends on the entity `add` access rule. Body is a JSON array of at most 100 records.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/DynamicEntityName"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              maxItems: 100
+              items:
+                $ref: "#/components/schemas/EntityRecord"
+      responses:
+        "201":
+          description: All records created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "207":
+          description: Some records failed after validation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          description: Batch endpoints accept JSON only
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    patch:
+      tags: [Entities]
+      summary: Update many entity records
+      description: Authorization depends on the entity `update` access rule. Each item must include `id`.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/DynamicEntityName"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              maxItems: 100
+              items:
+                $ref: "#/components/schemas/EntityRecord"
+      responses:
+        "200":
+          description: All records updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "207":
+          description: Some records failed after validation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    delete:
+      tags: [Entities]
+      summary: Delete many entity records
+      description: Authorization depends on the entity `delete` access rule. Body is an array of ids or `{id}` objects.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/DynamicEntityName"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              maxItems: 100
+              items:
+                oneOf:
+                  - type: string
+                  - type: object
+                    properties:
+                      id:
+                        type: string
+      responses:
+        "200":
+          description: All records deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "207":
+          description: Some records failed after validation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -1126,10 +1265,11 @@ paths:
       description: |
         Returns the stored file for a given entity upload field.
 
-        Enforces the entity's **get** access rule: non-public entities require a verified token;
-        admin-only get rules require an `mb_admins` token. Responses use a fixed `Content-Type`
-        derived from the file extension plus `X-Content-Type-Options: nosniff`. Images (except SVG),
-        audio, and video are served inline; everything else is sent as an attachment.
+        Resolves the `mb_files` catalog row, then enforces the file get rule. Unprotected files
+        with default rules follow the entity **get** rule. Protected fields require authentication.
+        Overridden files use their own get rule, and custom expressions receive the owning record
+        as `@record`. Responses use the catalog content type plus `X-Content-Type-Options: nosniff`.
+        Images (except SVG), audio, and video are served inline; everything else is sent as an attachment.
       security: []
       parameters:
         - name: entity
@@ -1150,6 +1290,148 @@ paths:
               schema:
                 type: string
                 format: binary
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: File not found
+    patch:
+      tags: [Files]
+      summary: Override one file's access rules
+      description: Admin or the recorded file owner may replace `get`, `update`, and `delete` rules for a single entity file.
+      parameters:
+        - name: entity
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: file
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: Rules updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /files:
+    get:
+      tags: [Files]
+      summary: List custom files
+      description: Authenticated callers list their `@scripts` files. Admins list every custom file.
+      responses:
+        "200":
+          description: Catalog rows
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [Files]
+      summary: Upload a custom file
+      description: Authenticated multipart upload stored under `files/@scripts/<ownerId>/`.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "201":
+          description: File stored
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "413":
+          description: File exceeds maxFileSize
+        "415":
+          description: Extension or content type rejected
+
+  /files/@scripts/{file}:
+    get:
+      tags: [Files]
+      summary: Serve a custom file
+      parameters:
+        - name: file
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: File content
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: File not found
+    patch:
+      tags: [Files]
+      summary: Override a custom file's access rules
+      parameters:
+        - name: file
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Rules updated
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    delete:
+      tags: [Files]
+      summary: Delete a custom file
+      parameters:
+        - name: file
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: File deleted
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -2216,7 +2498,25 @@ components:
       in: query
       schema:
         type: string
-      description: "URL-encoded JSON object of `{field: value}` equality filters."
+      description: "URL-encoded JSON object of field filters. A scalar is equality. An object may use eq, ne, gt, gte, lt, lte, in, like, and null."
+    Sort:
+      name: sort
+      in: query
+      schema:
+        type: string
+      description: Comma-separated `field` or `field:asc` / `field:desc`. `id` is always appended as a tie-break.
+    Fields:
+      name: fields
+      in: query
+      schema:
+        type: string
+      description: Comma-separated or JSON list of columns to return. `id` is always included. Password and hidden fields stay omitted.
+    Expand:
+      name: expand
+      in: query
+      schema:
+        type: string
+      description: Comma-separated foreign-key field names to load related records (depth 1). Unknown names return 400. Denied related rows stay as ids.
 
   responses:
     BadRequest:
@@ -2514,7 +2814,7 @@ components:
               Field `name` must match `^[A-Za-z0-9_]{1,64}$`.
               `type` is one of string, int, double, bool, date, json, file, password, secret.
               A `file` field stores one filename unless `"multiple": true`, in which case it stores
-              a JSON array of filenames.
+              a JSON array of filenames. Optional file keys: `maxSelect`, `mimeTypes`, `maxSize`, `protected`.
               `password` is hashed and omitted from responses. `secret` is encrypted at rest and
               returned as `********` unless an admin sets `decrypt_secrets=1`.
         rules:

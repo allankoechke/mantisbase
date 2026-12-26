@@ -104,7 +104,10 @@ namespace mb {
         static void createNotifyFunction(const MantisBase& app, soci::session &sql);
 #endif
 
-        static std::string buildTriggerObject(const MbEntity &entity, const std::string &action /*"NEW" or "OLD"*/);
+        static std::string buildFieldNameArray(const MbEntity &entity);
+        static std::string buildUpdateChangedCols(const MbEntity &entity);
+        void ensureChangeLogColumns(soci::session &sql) const;
+        void reinstallSqliteHooks() const;
 
         std::unique_ptr<MbRtDbWorker> m_rtDbWorker;
     };
@@ -146,6 +149,9 @@ namespace mb {
 
         void pruneChangeLog(int up_to_id); // Delete consumed rows from mb_change_log (SQLite)
         void sampleChangeLogRows(); // COUNT(*) on the read-only connection, once per wake
+        [[nodiscard]] bool hasEntitySubscribers(const std::string &entity, const std::string &row_id) const;
+        [[nodiscard]] json loadPublicRow(const std::string &entity, const std::string &row_id) const;
+        void hydrateSqliteChange(json &event) const;
 
         const MantisBase &mApp; // Owning application (injected)
         int last_id = -1; // Last db ID to be queried, only query newer than this

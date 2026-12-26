@@ -355,9 +355,9 @@ namespace mb {
         static bool tableExists(const MbEntitySchema &table);
 
         /**
-         * @brief Generate unique entity ID from name.
+         * @brief Generate a portable entity ID from name.
          * @param entity_name MbEntity name
-         * @return Generated ID string
+         * @return `mbt_` plus a Sqids encoding of the name, stable across platforms
          */
         static std::string genEntityId(const std::string &entity_name);
 

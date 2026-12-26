@@ -3,11 +3,45 @@
 #include "../../include/mantisbase/core/exceptions.h"
 #include "../../include/mantisbase/core/database.h"
 #include "../../include/mantisbase/core/metrics.h"
+#include "../../include/mantisbase/core/models/entity.h"
+#include "../../include/mantisbase/core/router.h"
+#include "../../include/mantisbase/core/sse.h"
+#include "../../include/mantisbase/utils/soci_wrappers.h"
+#include "../../include/mantisbase/utils/utils.h"
 
+#include <chrono>
 #include <cstdlib>
+#include <sstream>
+#include <thread>
 
 #include <soci/soci.h>
 #include "soci/sqlite3/soci-sqlite3.h"
+
+namespace {
+    bool isRowObject(const mb::json &value) {
+        return value.is_object() && !value.empty();
+    }
+
+    struct ParsedJson {
+        mb::json value = nullptr;
+        bool ok = true;
+    };
+
+    ParsedJson parseOptionalJson(const std::string &raw) {
+        auto [parsed, err] = mb::tryParseJsonStr(raw);
+        if (!err.empty()) {
+            return {nullptr, false};
+        }
+        return {std::move(parsed), true};
+    }
+
+    std::string optionalText(const soci::row &row, const std::size_t index) {
+        if (row.get_indicator(index) == soci::i_null) {
+            return {};
+        }
+        return row.get<std::string>(index);
+    }
+}
 
 mb::MbRealtimeDB::MbRealtimeDB(const MantisBase &app)
     : MbAppMixin(app) {}
@@ -28,7 +62,8 @@ bool mb::MbRealtimeDB::init() const {
                 entity      TEXT NOT NULL,
                 row_id      TEXT NOT NULL,
                 old_data    TEXT,
-                new_data    TEXT
+                new_data    TEXT,
+                changed_cols TEXT
             )
             )";
         }
@@ -43,7 +78,8 @@ bool mb::MbRealtimeDB::init() const {
                 entity      TEXT NOT NULL,
                 row_id      TEXT NOT NULL,
                 old_data    TEXT,
-                new_data    TEXT
+                new_data    TEXT,
+                changed_cols TEXT
             )
             )";
         }
@@ -55,12 +91,20 @@ bool mb::MbRealtimeDB::init() const {
         *sql << "CREATE INDEX IF NOT EXISTS idx_change_log_entity ON mb_change_log(entity)";
         *sql << "CREATE INDEX IF NOT EXISTS idx_change_log_row_id ON mb_change_log(row_id)";
 
+        ensureChangeLogColumns(*sql);
+
 #if MB_HAS_POSTGRESQL
         // For PostgreSQL, create the hook function
         if (sql->get_backend_name() == "postgresql") {
             createNotifyFunction(mbApp(), *sql);
         }
 #endif
+
+        // Existing SQLite databases keep the previous full-row triggers until
+        // they are dropped and recreated. Reinstall so upgrades write compact rows.
+        if (sql->get_backend_name() == "sqlite3") {
+            reinstallSqliteHooks();
+        }
 
         return true;
     } catch (std::exception &e) {
@@ -98,32 +142,31 @@ void mb::MbRealtimeDB::addDbHooks(const MbEntity &entity, const std::shared_ptr<
     dropDbHooks(entity_name, sess);
 
     if (const auto db_type = sess->get_backend_name(); db_type == "sqlite3") {
-        auto old_obj = buildTriggerObject(entity, "OLD");
-        auto new_obj = buildTriggerObject(entity, "NEW");
+        const auto field_names = buildFieldNameArray(entity);
+        const auto changed_cols = buildUpdateChangedCols(entity);
 
-        // Create INSERT trigger
+        // Compact log rows: primary key plus changed column names. The worker
+        // loads the public row later if a subscriber is listening.
         *sess << std::format(
             "CREATE TRIGGER mb_{0}_insert_trigger AFTER INSERT ON {0} "
             "\n\tBEGIN "
-            "\n\t\tINSERT INTO mb_change_log(type, entity, row_id, new_data) "
+            "\n\t\tINSERT INTO mb_change_log(type, entity, row_id, changed_cols) "
             "\n\t\tVALUES ('INSERT', '{0}', NEW.id, {1}); "
-            "\n\tEND;", entity_name, new_obj);
+            "\n\tEND;", entity_name, field_names);
 
-        // Create UPDATE trigger
         *sess << std::format(
             "CREATE TRIGGER mb_{0}_update_trigger AFTER UPDATE ON {0} "
             "\n\tBEGIN "
-            "\n\t\tINSERT INTO mb_change_log(type, entity, row_id, old_data, new_data) "
-            "\n\t\tVALUES ('UPDATE', '{0}', NEW.id, {1}, {2}); "
-            "\n\tEND;", entity_name, old_obj, new_obj);
+            "\n\t\tINSERT INTO mb_change_log(type, entity, row_id, changed_cols) "
+            "\n\t\tVALUES ('UPDATE', '{0}', NEW.id, {1}); "
+            "\n\tEND;", entity_name, changed_cols);
 
-        // Create DELETE trigger
         *sess << std::format(
             "CREATE TRIGGER mb_{0}_delete_trigger AFTER DELETE ON {0} "
             "\n\tBEGIN "
-            "\n\t\tINSERT INTO mb_change_log(type, entity, row_id, old_data) "
+            "\n\t\tINSERT INTO mb_change_log(type, entity, row_id, changed_cols) "
             "\n\t\tVALUES ('DELETE', '{0}', OLD.id, {1}); "
-            "\n\tEND;", entity_name, old_obj);
+            "\n\tEND;", entity_name, field_names);
     }
 
 #if MB_HAS_POSTGRESQL
@@ -279,24 +322,77 @@ void mb::MbRealtimeDB::createNotifyFunction(const MantisBase& app, soci::session
 }
 #endif
 
-std::string mb::MbRealtimeDB::buildTriggerObject(const MbEntity &entity, const std::string &action) {
+std::string mb::MbRealtimeDB::buildFieldNameArray(const MbEntity &entity) {
     std::stringstream ss;
-    ss << "json_object(";
+    ss << "json_array(";
     bool first = true;
     for (const auto &field: entity.fields()) {
-        auto field_name = field["name"].get<std::string>();
         if (MbEntity::fieldIsOmittedFromRealtime(field))
             continue;
 
-        auto name = sqlIdentifier(field_name);
+        auto name = sqlIdentifier(field["name"].get<std::string>());
         if (!first)
             ss << ", ";
-        ss << "'" << name << "', " << action << "." << name;
+        ss << "'" << name << "'";
         first = false;
     }
     ss << ")";
-
     return ss.str();
+}
+
+std::string mb::MbRealtimeDB::buildUpdateChangedCols(const MbEntity &entity) {
+    std::stringstream ss;
+    ss << "(SELECT json_group_array(col) FROM (";
+    bool first = true;
+    for (const auto &field: entity.fields()) {
+        if (MbEntity::fieldIsOmittedFromRealtime(field))
+            continue;
+
+        auto name = sqlIdentifier(field["name"].get<std::string>());
+        if (!first)
+            ss << " UNION ALL ";
+        ss << "SELECT '" << name << "' AS col WHERE OLD." << name << " IS NOT NEW." << name;
+        first = false;
+    }
+    if (first)
+        return "'[]'";
+    ss << "))";
+    return ss.str();
+}
+
+void mb::MbRealtimeDB::ensureChangeLogColumns(soci::session &sql) const {
+    bool has_changed_cols = false;
+    if (sql.get_backend_name() == "sqlite3") {
+        const soci::rowset<soci::row> cols = (sql.prepare << "PRAGMA table_info(mb_change_log)");
+        for (const auto &col: cols) {
+            if (col.get<std::string>(1) == "changed_cols")
+                has_changed_cols = true;
+        }
+    }
+#if MB_HAS_POSTGRESQL
+    else if (sql.get_backend_name() == "postgresql") {
+        int count = 0;
+        sql << "SELECT COUNT(*) FROM information_schema.columns "
+               "WHERE table_schema = 'public' AND table_name = 'mb_change_log' "
+               "AND column_name = 'changed_cols'",
+                soci::into(count);
+        has_changed_cols = count > 0;
+    }
+#endif
+    if (!has_changed_cols) {
+        sql << "ALTER TABLE mb_change_log ADD COLUMN changed_cols TEXT";
+    }
+}
+
+void mb::MbRealtimeDB::reinstallSqliteHooks() const {
+    const auto sql = mbApp().db().session();
+    const soci::rowset<soci::row> rows = (sql->prepare << "SELECT schema FROM mb_tables");
+    for (const auto &row: rows) {
+        json schema = row.get<nlohmann::json>("schema");
+        if (schema.value("type", "") == "view")
+            continue;
+        addDbHooks(MbEntity{mbApp(), schema}, sql);
+    }
 }
 
 mb::MbRtDbWorker::MbRtDbWorker(const MantisBase &app)
@@ -436,49 +532,66 @@ void mb::MbRtDbWorker::runSQlite() {
         // writes is delivered promptly rather than one batch per wake-up.
         try {
             while (m_running.load()) {
-                soci::rowset row_set
+                soci::rowset<soci::row> row_set
                         = last_id < 0
                               ? (
                                   sql_ro->prepare <<
-                                  "SELECT id, timestamp, type, entity, row_id, old_data, new_data from mb_change_log "
+                                  "SELECT id, timestamp, type, entity, row_id, old_data, new_data, changed_cols from mb_change_log "
                                   "WHERE timestamp > :ts ORDER BY id ASC LIMIT 100"
                                   , soci::use(last_ts)
                               )
                               : (
                                   sql_ro->prepare <<
-                                  "SELECT id, timestamp, type, entity, row_id, old_data, new_data from mb_change_log "
+                                  "SELECT id, timestamp, type, entity, row_id, old_data, new_data, changed_cols from mb_change_log "
                                   "WHERE id > :last_id ORDER BY id ASC LIMIT 100"
                                   , soci::use(last_id)
                               );
 
                 json res = json::array();
+                size_t batch_rows = 0;
+                int batch_last_id = last_id;
 
                 for (const auto &row: row_set) {
-                    auto old_data = row.get_indicator(5) == soci::i_null ? "" : row.get<std::string>(5);
-                    auto new_data = row.get_indicator(6) == soci::i_null ? "" : row.get<std::string>(6);
+                    ++batch_rows;
+                    const int change_id = row.get<int>(0);
+                    batch_last_id = change_id;
+                    const auto entity = row.get<std::string>(3);
+                    const auto old_data = optionalText(row, 5);
+                    const auto new_data = optionalText(row, 6);
+                    const auto changed_cols = optionalText(row, 7);
 
-                    auto [od, _0] = tryParseJsonStr(old_data);
-                    auto [nd, _1] = tryParseJsonStr(new_data);
+                    const auto od = parseOptionalJson(old_data);
+                    const auto nd = parseOptionalJson(new_data);
+                    const auto cols = parseOptionalJson(changed_cols);
+                    if (!od.ok || !nd.ok || !cols.ok) {
+                        mApp.logger().warn(
+                            "RTDb Worker",
+                            "Skipping malformed change-log JSON",
+                            std::format("id={} entity={}", change_id, entity));
+                        continue;
+                    }
 
-                    // TODO: Handle the error gracefully?
-
-                    res.push_back({
-                        {"id", row.get<int>(0)},
+                    json event = {
+                        {"id", change_id},
                         {"timestamp", tmToStr(row.get<std::tm>(1))},
                         {"type", row.get<std::string>(2)},
-                        {"entity", row.get<std::string>(3)},
+                        {"entity", entity},
                         {"row_id", row.get<std::string>(4)},
-                        {"old_data", od.empty() ? nullptr : od},
-                        {"new_data", nd.empty() ? nullptr : nd},
-                    });
+                        {"old_data", isRowObject(od.value) ? od.value : nullptr},
+                        {"new_data", isRowObject(nd.value) ? nd.value : nullptr},
+                        {"changed_cols", cols.value.is_array() ? cols.value : json(nullptr)},
+                    };
+                    hydrateSqliteChange(event);
+                    res.push_back(std::move(event));
                 }
 
-                if (res.empty()) break; // fully drained
+                if (batch_rows == 0) break; // fully drained
 
-                // Get last element's `id`
-                last_id = res.at(res.size() - 1)["id"].get<int>();
+                // Advance past every row in the batch, including skipped payloads,
+                // so a corrupt row cannot stall the worker.
+                last_id = batch_last_id;
 
-                if (m_callback)
+                if (!res.empty() && m_callback)
                     m_callback(res);
 
                 // Prune consumed rows to keep mb_change_log bounded. This worker
@@ -488,7 +601,7 @@ void mb::MbRtDbWorker::runSQlite() {
                 if (last_id - m_lastPrunedId >= kPruneThreshold)
                     pruneChangeLog(last_id);
 
-                if (res.size() < static_cast<size_t>(kBatchSize))
+                if (batch_rows < static_cast<size_t>(kBatchSize))
                     break; // partial batch => nothing more to read for now
             }
         } catch (std::exception &e) {
@@ -532,6 +645,69 @@ void mb::MbRtDbWorker::sampleChangeLogRows() {
     }
 }
 
+bool mb::MbRtDbWorker::hasEntitySubscribers(const std::string &entity, const std::string &row_id) const {
+    try {
+        return mApp.router().sseMgr().hub().hasEntitySubscribers(entity, row_id);
+    } catch (const std::exception &) {
+        // Fail open so a hub lookup error cannot drop a live payload.
+        return true;
+    }
+}
+
+mb::json mb::MbRtDbWorker::loadPublicRow(const std::string &entity, const std::string &row_id) const {
+    if (entity.empty() || row_id.empty() || !mApp.hasEntity(entity) || !sql_ro) {
+        return nullptr;
+    }
+
+    try {
+        const auto table = sqlIdentifier(entity);
+        soci::row data_row;
+        *sql_ro << std::format("SELECT * FROM {} WHERE id = :id", table),
+                soci::use(row_id), soci::into(data_row);
+        if (!sql_ro->got_data()) {
+            return nullptr;
+        }
+
+        auto record_entity = mApp.entity(entity);
+        auto record = sociRow2Json(mApp.dbType(), data_row, record_entity.fields());
+        for (const auto &field: record_entity.fields()) {
+            if (!MbEntity::fieldIsOmittedFromRealtime(field))
+                continue;
+            if (field.contains("name") && field["name"].is_string())
+                record.erase(field["name"].get<std::string>());
+        }
+        record.erase("password");
+        return record;
+    } catch (const std::exception &e) {
+        mApp.logger().warn("RTDb Worker", "Failed to load change-log row", e.what());
+        return nullptr;
+    }
+}
+
+void mb::MbRtDbWorker::hydrateSqliteChange(mb::json &event) const {
+    if (isRowObject(event.value("new_data", json(nullptr)))
+        || isRowObject(event.value("old_data", json(nullptr)))) {
+        return; // Legacy full-row payload already stored in the log.
+    }
+
+    auto type = event.value("type", std::string{});
+    toLowerCase(type);
+    if (type == "delete") {
+        return; // Client delete events carry a null body.
+    }
+    if (type != "insert" && type != "update") {
+        return;
+    }
+
+    const auto entity = event.value("entity", std::string{});
+    const auto row_id = event.value("row_id", std::string{});
+    if (!hasEntitySubscribers(entity, row_id)) {
+        return;
+    }
+
+    event["new_data"] = loadPublicRow(entity, row_id);
+}
+
 void mb::MbRtDbWorker::pruneChangeLog(const int up_to_id) {
     // The poller connection (sql_ro) is read-only, so acquire a writable
     // session from the main pool for the delete. The pk index on `id` makes
@@ -547,28 +723,53 @@ void mb::MbRtDbWorker::pruneChangeLog(const int up_to_id) {
 
 #if MB_HAS_POSTGRESQL
 void mb::MbRtDbWorker::runPostgreSQL() {
-    const auto sleep_for = std::chrono::milliseconds(500);
+    constexpr auto kWait = std::chrono::milliseconds(250);
+    constexpr auto kReconnectWait = std::chrono::seconds(5);
 
     while (m_running.load()) {
         {
             std::unique_lock lock(mtx);
-            cv.wait_for(lock, sleep_for);
+            cv.wait_for(lock, kWait, [this] {
+                return !m_running.load();
+            });
         }
+
+        if (!m_running.load()) break;
 
         try {
             sampleChangeLogRows();
 
-            // Wait for notifications using select()
+            if (!psql || PQstatus(psql.get()) != CONNECTION_OK) {
+                mApp.logger().warn("PSQL RTDb Worker", "Connection lost, reconnecting...");
+                psql.reset();
+                if (!m_running.load()) break;
+                if (!initPSQL()) {
+                    mApp.logger().critical("PSQL RTDb Worker",
+                                       "Reconnection failed, waiting before retry");
+                    std::unique_lock lock(mtx);
+                    cv.wait_for(lock, kReconnectWait, [this] {
+                        return !m_running.load();
+                    });
+                }
+                continue;
+            }
+
+            const int sock = PQsocket(psql.get());
+            if (sock < 0) {
+                continue;
+            }
+
             fd_set input_mask;
             FD_ZERO(&input_mask);
-            FD_SET(PQsocket(psql.get()), &input_mask);
+            FD_SET(sock, &input_mask);
 
             struct timeval timeout{};
-            timeout.tv_sec = 1; // 1 second timeout
-            timeout.tv_usec = 0;
+            timeout.tv_sec = 0;
+            timeout.tv_usec = 250000;
 
-            const int result = select(PQsocket(psql.get()) + 1, &input_mask,
-                                      nullptr, nullptr, &timeout);
+            const int result = select(sock + 1, &input_mask, nullptr, nullptr, &timeout);
+
+            if (!m_running.load()) break;
 
             if (result < 0) {
                 mApp.logger().critical("PSQL RTDb Worker", "PostgreSQL select() failed");
@@ -576,54 +777,45 @@ void mb::MbRtDbWorker::runPostgreSQL() {
             }
 
             if (result == 0) {
-                // Timeout - check if we should continue
                 continue;
             }
 
-            // Consume input from the connection
-            PQconsumeInput(psql.get());
+            if (PQconsumeInput(psql.get()) == 0) {
+                continue;
+            }
 
-            // Process all available notifications
-            PGnotify *notify;
-            // TODO add conditional var for disconnecting this inner loop
+            PGnotify *notify = nullptr;
             while ((notify = PQnotifies(psql.get())) != nullptr) {
+                if (!m_running.load()) {
+                    PQfreemem(notify);
+                    break;
+                }
+
                 try {
-                    // Parse the JSON payload
                     json notification = json::parse(notify->extra);
 
                     mApp.logger().debug("PSQL RTDb Worker",
                                     std::format("Received notification: {}", notification.dump()));
 
-                    // Call the callback
                     if (m_callback) {
                         json arr = json::array();
                         arr.push_back(notification);
                         m_callback(arr);
                     }
                 } catch (const std::exception &e) {
-                    mApp.logger().critical("PSQl RTDb Worker",
-                                       std::format("Error processing notification: {}", e.what()));
+                    mApp.logger().warn("PSQL RTDb Worker",
+                                       "Skipping malformed change notification",
+                                       e.what());
                 }
 
                 PQfreemem(notify);
             }
 
-            // Check connection health
-            if (PQstatus(psql.get()) != CONNECTION_OK) {
-                mApp.logger().warn("PSQl RTDb Worker",
-                               "Connection lost, reconnecting...");
-                PQfinish(psql.get());
-                psql.reset();
-
-                // Try to reconnect
-                if (!isDbRunning()) {
-                    mApp.logger().critical("PSQl RTDb Worker",
-                                       "Reconnection failed, waiting before retry");
-                    std::this_thread::sleep_for(std::chrono::seconds(5));
-                }
+            while (!m_running.load() && (notify = PQnotifies(psql.get())) != nullptr) {
+                PQfreemem(notify);
             }
         } catch (std::exception &e) {
-            mApp.logger().critical("PSQl RTDb Worker",
+            mApp.logger().critical("PSQL RTDb Worker",
                 "Realtime Db Worker Error",
                 e.what());
         }

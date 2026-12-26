@@ -11,6 +11,7 @@
 #include "../../include/mantisbase/scripting/migration_schemas.h"
 #include "../../include/mantisbase/scripting/workers.h"
 #include "../../include/mantisbase/core/exceptions.h"
+#include "../../include/mantisbase/core/files.h"
 #include "../../include/mantisbase/core/http.h"
 
 #include <filesystem>
@@ -218,11 +219,14 @@ namespace mb {
 
     bool MbScriptingEngine::pcallBool(const DukValue &fn, MbRequest &req, MbResponse &res) {
         return withLock([&]() -> bool {
+            MbFilesMgr::bindScriptRequest(&req);
             try {
                 const bool ok = dukglue_pcall<bool>(m_ctx, fn, &req, &res);
+                MbFilesMgr::bindScriptRequest(nullptr);
                 duk_gc(m_ctx, 0);
                 return ok;
             } catch (const DukErrorException &e) {
+                MbFilesMgr::bindScriptRequest(nullptr);
                 duk_gc(m_ctx, 0);
                 m_app.logger().critical("Scripting", fmt::format("JS middleware error: {}", e.what()));
                 return false;
@@ -232,10 +236,13 @@ namespace mb {
 
     void MbScriptingEngine::pcallVoid(const DukValue &fn, MbRequest &req, MbResponse &res) {
         withLock([&]() {
+            MbFilesMgr::bindScriptRequest(&req);
             try {
                 dukglue_pcall<void>(m_ctx, fn, &req, &res);
+                MbFilesMgr::bindScriptRequest(nullptr);
                 duk_gc(m_ctx, 0);
             } catch (const DukErrorException &e) {
+                MbFilesMgr::bindScriptRequest(nullptr);
                 duk_gc(m_ctx, 0);
                 m_app.logger().critical("Scripting", fmt::format("JS handler error: {}", e.what()));
             }

@@ -282,11 +282,27 @@ namespace mb {
     /** Duktape/JS wrapper around @ref sanitizeFilename (string arguments). */
     std::string sanitizeFilename_JSWrapper(const std::string &original);
 
+    /**
+     * @brief Whether @p filename is a stored basename with no path segments.
+     *
+     * Rejects empty names, `.` / `..`, path separators, and names whose
+     * filesystem basename differs from the input.
+     */
+    MANTISBASE_API bool isSafeStoredFilename(const std::string &filename);
+
     /** @return `true` if @p extension is on the upload allow-list. */
     MANTISBASE_API bool isAllowedFileExtension(const std::string &extension);
 
     /** Map a file extension to a safe MIME type for `Content-Type` headers. */
     MANTISBASE_API std::string safeContentType(const std::string &extension);
+
+    /**
+     * @brief Whether @p content matches the magic bytes expected for @p extension.
+     *
+     * Types with a reliable signature are checked against that signature.
+     * Text-like types are accepted unless the bytes match a known binary format.
+     */
+    MANTISBASE_API bool fileContentMatchesExtension(const std::string &extension, std::string_view content);
 
     // ----------------------------------------------------------------- //
     // AUTH UTILS
@@ -366,6 +382,16 @@ namespace mb {
      * @return std::tm structure representing the datetime
      */
     MANTISBASE_API std::tm strToTM(const std::string &value);
+
+    /**
+     * @brief Parse an entity date/time filter or write value into UTC `std::tm`.
+     *
+     * Accepts `YYYY-MM-DD`, `YYYY-MM-DDTHH:MM:SS`, a space instead of `T`,
+     * optional fractional seconds, and a trailing `Z` or numeric offset.
+     * Date-only values use `00:00:00`. Throws `MbException(400)` when the
+     * value cannot be parsed.
+     */
+    MANTISBASE_API std::tm parseEntityDateTime(const std::string &value);
 
     /**
      * @brief Convert database date value from SOCI row to string.

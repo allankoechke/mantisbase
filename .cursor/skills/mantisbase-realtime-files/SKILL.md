@@ -50,11 +50,12 @@ curl -X POST "$BASE_URL/api/v1/realtime/channels/room" \
 
 ## File fields
 
-Schema field type: `file`. One file by default; set `"multiple": true` for several files on the same field.
+Schema field type: `file`. One file by default; set `"multiple": true` for several files on the same field. Optional keys: `maxSelect`, `mimeTypes`, `maxSize`, `protected`.
 
 ```json
 {"name": "attachment", "type": "file"}
-{"name": "gallery", "type": "file", "multiple": true}
+{"name": "gallery", "type": "file", "multiple": true, "maxSelect": 5}
+{"name": "secret", "type": "file", "protected": true}
 ```
 
 Upload via multipart:
@@ -70,13 +71,16 @@ Serve files:
 GET /api/v1/files/{entity}/{filename}
 ```
 
+PATCH `gallery+` / `gallery-` to append or remove stored names. Omitting the field keeps existing files. Override one file's rules with `PATCH /api/v1/files/{entity}/{filename}`. Authenticated custom uploads use `POST /api/v1/files` and `GET /api/v1/files/@scripts/{filename}`.
+
 Example: [`examples/06-files/`](../../examples/06-files/).
 
 ## Notes
 
 - Filenames are sanitized and prefixed to prevent collisions.
-- PATCH with `"multiple": true`: include all files to keep; omitted files are deleted.
-- Disable uploads in production if unused: `MB_DISABLE_FILE_UPLOADS=1`.
+- PATCH with `"multiple": true`: omit the field to keep files; use `field+` / `field-`, or send `[]` to clear.
+- Content that does not match the extension is **415**. Over `maxSelect` is **400**.
+- Protected files require auth. Disable uploads in production if unused: `MB_DISABLE_FILE_UPLOADS=1`.
 
 ## Docs
 

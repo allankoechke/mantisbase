@@ -238,6 +238,11 @@ class BindingsTest(unittest.TestCase):
         self.assertTrue(mantisbase.utils.generate_readable_time_id())
         self.assertGreaterEqual(len(mantisbase.utils.generate_short_id(8)), 8)
 
+        encoded = mantisbase.utils.encode_name_sqid("posts")
+        self.assertEqual(encoded, "LKhpnGH1wbrJ77S")
+        self.assertEqual(mantisbase.utils.decode_name_sqid(encoded), "posts")
+        self.assertIsNone(mantisbase.utils.decode_name_sqid("not-a-sqid"))
+
     def test_app_metadata(self):
         self.assertEqual(self.app.host, HOST)
         self.assertEqual(self.app.port, STATE["port"])
@@ -347,6 +352,13 @@ class BindingsTest(unittest.TestCase):
         self.assertIsNone(self.app.files.get_file_path("notes", "missing.txt"))
         with self.assertRaises(mantisbase.MantisError):
             self.app.files.canonical_path("../outside")
+
+        saved = self.app.files.save_custom("note.txt", "hello custom", "py_owner")
+        self.assertTrue(saved["filename"])
+        listed = self.app.files.list_custom("py_owner")
+        self.assertEqual(len(listed), 1)
+        self.assertTrue(self.app.files.get_custom(saved["filename"]))
+        self.assertTrue(self.app.files.remove_custom(saved["filename"]))
 
     def test_auth_token_and_api_key(self):
         token = self.app.auth.create_token(

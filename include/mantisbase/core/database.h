@@ -162,6 +162,12 @@ namespace mb {
          */
         void migrateFilesFieldType(soci::session &sql) const;
 
+        /**
+         * Rewrite schema and field ids from `std::hash` values to portable Sqids ids.
+         * Existing rows are matched by `schema.name`, then `mb_tables.id` and the stored JSON ids are updated.
+         */
+        void migrateStableSchemaIds(soci::session &sql) const;
+
 #ifdef MB_SCRIPTING_ENABLED
         duk_ret_t runScriptQuery(duk_context *ctx, const std::shared_ptr<soci::session> &sql, int sql_arg) const;
 #endif

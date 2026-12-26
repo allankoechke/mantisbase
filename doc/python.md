@@ -268,7 +268,9 @@ List options:
 
 - `pagination.limit` — page size from 1 to 500, default 50. `list` and `list_page` both apply it.
 - `pagination.after` — id of the last row from the previous page
-- `filter` — `{field: value}` equality filters, as a dict or a JSON string
+- `filter` — `{field: value}` equality filters, as a dict or a JSON string. Operator objects such as `{"price": {"gte": 10}}` are also accepted.
+- `sort` — `created:desc` or another comma-separated field list. `id` is always the tie-break.
+- `fields` — comma-separated names or a list of columns to return. `id` is always included.
 
 `list`, `list_page`, `read`, `create`, and `update` omit password fields and any field marked `hidden: true`. `secret` fields are returned as `********`. `read(id, {"keep_passwords": True})` returns password hashes and still omits other hidden fields. `read(id, {"decrypt_secrets": True})` returns decrypted secrets. A field with `writable: false` is rejected on create and update.
 
@@ -352,6 +354,10 @@ OTP, verification, and reset calls require SMTP. See [Authentication](auth.md) f
 | `file_exists(entity, filename)` / `remove_file(entity, filename)` / `remove_files(entity, filenames)` | Existence and deletion. |
 | `canonical_path(path)` | Canonical path inside the files root, or `MantisError` 400. |
 | `is_canonical(path)` | Whether `canonical_path` would succeed. |
+| `save_custom(filename, content, owner_id, owner_entity="")` | Store a `@scripts` file for `owner_id`. |
+| `list_custom(owner_id="")` | Custom catalog rows. Empty `owner_id` lists every owner. |
+| `get_custom(filename)` | Stored path, or `None` when missing. |
+| `remove_custom(filename)` | Delete the custom file and catalog row. |
 
 ## Settings
 
@@ -432,6 +438,8 @@ Clients still connect through `GET /api/v1/realtime` and the WebSocket endpoint.
 | `is_allowed_file_extension(extension)` | Upload allow-list check. Pass the extension with its dot, as in `.png`. |
 | `safe_content_type(extension)` | MIME type for that extension, or `application/octet-stream` when it is unknown. |
 | `str_to_bool(value)` | `true`, `1`, `on`, `yes` and their opposites. |
+| `encode_name_sqid(name)` | Sqids payload for a schema, field, or settings name. At least 8 characters, stable across platforms. |
+| `decode_name_sqid(encoded)` | Original name for a canonical payload, or `None`. Schema ids are `mbt_` plus this payload; field ids use `mbf_`; the settings row uses `mbs_`. |
 
 ## Threading
 

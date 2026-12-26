@@ -34,6 +34,7 @@ namespace mb {
         const nlohmann::json &auth;          ///< Resolved auth block from middleware
         const nlohmann::json &verification;  ///< JWT/API-key verification metadata
         MbRequest *req = nullptr;        ///< Optional HTTP request (custom rules)
+        const nlohmann::json *record = nullptr; ///< Optional owning record for custom file rules
     };
 
     /**

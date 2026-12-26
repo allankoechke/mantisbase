@@ -44,7 +44,9 @@ auth.id != "" && auth.id != null
 (auth.entity == "mb_admins") || (auth.id == req.body.owner_id)
 ```
 
-Available in expressions: `auth.id`, `auth.entity`, `auth.user.*`, `req.body.*`
+Available in expressions: `auth.id`, `auth.entity`, `auth.user.*`, `req.body.*`. File custom rules also receive the owning record as `record` (`@record.owner_id`).
+
+Batch routes (`POST`/`PATCH`/`DELETE /api/v1/batch/entities/<entity>`) use the same `add`, `update`, and `delete` rules. Custom expressions run once per item, with that item as `req.body`.
 
 ## Examples
 
