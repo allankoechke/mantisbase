@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 
+#include <filesystem>
 #include <string>
 
 #include "../common/test_fixture.h"
@@ -163,4 +164,99 @@ TEST_F(IntegrationFilesTest, CapsGalleryAndAppendsWithModifier) {
     ASSERT_TRUE(listed != nullptr);
     ASSERT_EQ(listed->status, 200) << listed->body;
     EXPECT_EQ(nlohmann::json::parse(listed->body)["data"]["gallery"].size(), 5u);
+}
+
+TEST_F(IntegrationFilesTest, ServesThroughCatalogAndOwningRecordRule) {
+    const nlohmann::json users = {
+        {"name", "file_users"},
+        {"type", "auth"},
+        {"rules", {
+            {"list", {{"mode", "auth"}}},
+            {"get", {{"mode", "auth"}}},
+            {"add", {{"mode", "public"}}},
+            {"update", {{"mode", "auth"}}},
+            {"delete", {{"mode", ""}}}
+        }},
+        {"fields", nlohmann::json::array({
+            {{"name", "name"}, {"type", "string"}, {"required", true}},
+            {{"name", "email"}, {"type", "string"}, {"required", true}, {"unique", true}},
+            {{"name", "password"}, {"type", "password"}, {"required", true}}
+        })}
+    };
+    auto users_created = client->Post("/api/v1/schemas", adminHeaders(), users.dump(), "application/json");
+    ASSERT_TRUE(users_created != nullptr);
+    ASSERT_TRUE(users_created->status == 201 || users_created->status == 200) << users_created->body;
+
+    const auto password = TestConfig::getTestPassword();
+    client->Post("/api/v1/entities/file_users", adminHeaders(),
+                 nlohmann::json{{"name", "Owner"}, {"email", "owner@files.test"}, {"password", password}}.dump(),
+                 "application/json");
+    client->Post("/api/v1/entities/file_users", adminHeaders(),
+                 nlohmann::json{{"name", "Other"}, {"email", "other@files.test"}, {"password", password}}.dump(),
+                 "application/json");
+    const auto owner_token = TestHelpers::loginUser(*client, "file_users", "owner@files.test", password);
+    const auto other_token = TestHelpers::loginUser(*client, "file_users", "other@files.test", password);
+    ASSERT_FALSE(owner_token.empty());
+    ASSERT_FALSE(other_token.empty());
+
+    auto owners = client->Get(R"(/api/v1/entities/file_users?filter={"email":"owner@files.test"})", adminHeaders());
+    ASSERT_TRUE(owners != nullptr);
+    ASSERT_EQ(owners->status, 200) << owners->body;
+    auto owner_list = nlohmann::json::parse(owners->body);
+    ASSERT_TRUE(owner_list["data"]["items"].is_array()) << owners->body;
+    ASSERT_FALSE(owner_list["data"]["items"].empty()) << owners->body;
+    const auto owner_id = owner_list["data"]["items"][0]["id"].get<std::string>();
+
+    const nlohmann::json owned = {
+        {"name", "file_owned"},
+        {"type", "base"},
+        {"rules", {
+            {"list", {{"mode", "public"}}},
+            {"get", {{"mode", "custom"}, {"expr", "@auth.id == @record.owner_id"}}},
+            {"add", {{"mode", "auth"}}},
+            {"update", {{"mode", "auth"}}},
+            {"delete", {{"mode", "auth"}}}
+        }},
+        {"fields", nlohmann::json::array({
+            {{"name", "owner_id"}, {"type", "string"}, {"required", true}},
+            {{"name", "document"}, {"type", "file"}}
+        })}
+    };
+    auto owned_created = client->Post("/api/v1/schemas", adminHeaders(), owned.dump(), "application/json");
+    ASSERT_TRUE(owned_created != nullptr);
+    ASSERT_EQ(owned_created->status, 201) << owned_created->body;
+
+    const auto [body, content_type] = TestHttp::buildMultipart(
+        {{"owner_id", owner_id}},
+        {{"document", "owned.pdf", kPdf, "application/pdf"}});
+    auto uploaded = client->Post("/api/v1/entities/file_owned",
+                                 {{"Authorization", "Bearer " + owner_token}}, body, content_type);
+    ASSERT_TRUE(uploaded != nullptr);
+    ASSERT_EQ(uploaded->status, 201) << uploaded->body;
+    const auto filename = nlohmann::json::parse(uploaded->body)["data"]["document"].get<std::string>();
+
+    auto owner_get = client->Get("/api/v1/files/file_owned/" + filename,
+                                 {{"Authorization", "Bearer " + owner_token}});
+    ASSERT_TRUE(owner_get != nullptr);
+    EXPECT_EQ(owner_get->status, 200) << owner_get->body;
+
+    auto guest_get = client->Get("/api/v1/files/file_owned/" + filename);
+    ASSERT_TRUE(guest_get != nullptr);
+    EXPECT_EQ(guest_get->status, 403) << guest_get->body;
+
+    auto other_get = client->Get("/api/v1/files/file_owned/" + filename,
+                                 {{"Authorization", "Bearer " + other_token}});
+    ASSERT_TRUE(other_get != nullptr);
+    EXPECT_EQ(other_get->status, 403) << other_get->body;
+
+    const auto disk = std::filesystem::path(mantis().dataDir()) / "files" / "file_owned" / filename;
+    ASSERT_TRUE(std::filesystem::exists(disk));
+    std::filesystem::remove(disk);
+    auto missing = client->Get("/api/v1/files/file_owned/" + filename,
+                               {{"Authorization", "Bearer " + owner_token}});
+    ASSERT_TRUE(missing != nullptr);
+    EXPECT_EQ(missing->status, 404) << missing->body;
+
+    TestHelpers::cleanupTestEntity(*client, "file_owned", adminToken);
+    TestHelpers::cleanupTestEntity(*client, "file_users", adminToken);
 }

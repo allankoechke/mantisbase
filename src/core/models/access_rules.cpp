@@ -285,6 +285,9 @@ namespace mb {
             } else {
                 vars = buildAccessExprVars(ctx.auth, "", 0, "", 0);
             }
+            if (ctx.record != nullptr) {
+                vars["record"] = *ctx.record;
+            }
 
             if (Expr::eval(rule.expr(), vars)) {
                 return MbAccessEvalResult::Allow;

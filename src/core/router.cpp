@@ -540,13 +540,43 @@ namespace mb {
                 return;
             }
 
+            const auto catalog = req.mbApp().files().findCatalogFile(table_name, file_name);
+            if (!catalog.has_value()) {
+                res.sendJSON(404, {
+                    {"error", "File not found!"},
+                    {"status", 404},
+                    {"data", json::object()}
+                });
+                return;
+            }
+
             const auto entity = req.mbApp().entity(table_name);
             const auto &auth = req.get<json>("auth", json::object());
             const auto &verification = req.get<json>("verification", json::object());
-            const auto rule = entity.getRule();
+
+            MbAccessRule rule = entity.getRule();
+            try {
+                if (catalog->contains("get_rule") && (*catalog)["get_rule"].is_string()) {
+                    const auto stored = json::parse((*catalog)["get_rule"].get<std::string>());
+                    rule = MbAccessRule::fromJSON(stored);
+                }
+            } catch (...) {
+                rule = entity.getRule();
+            }
+
+            json record = json::object();
+            if (catalog->contains("record_id") && (*catalog)["record_id"].is_string()) {
+                const auto record_id = (*catalog)["record_id"].get<std::string>();
+                if (!record_id.empty()) {
+                    if (const auto loaded = entity.read(record_id); loaded.has_value()) {
+                        record = *loaded;
+                        entity.omitHiddenFields(record);
+                    }
+                }
+            }
 
             if (!req.isAdminAuth()) {
-                MbAccessEvalContext ctx{auth, verification, const_cast<MbRequest *>(&req)};
+                MbAccessEvalContext ctx{auth, verification, const_cast<MbRequest *>(&req), &record};
                 const auto result = evaluateAccessRule(rule, ctx);
                 if (result != MbAccessEvalResult::Allow) {
                     const auto [status, error] = accessEvalHttpError(result, rule);
@@ -569,7 +599,9 @@ namespace mb {
                 const fs::path served_path{file_name};
                 const std::string ext = served_path.has_extension()
                     ? served_path.extension().string() : std::string{};
-                const auto content_type = safeContentType(ext);
+                auto content_type = catalog->value("content_type", "");
+                if (content_type.empty())
+                    content_type = safeContentType(ext);
 
                 // The file name reaches us URL-decoded, so strip anything that could
                 // break out of the Content-Disposition header (quotes, CR/LF, ...).
