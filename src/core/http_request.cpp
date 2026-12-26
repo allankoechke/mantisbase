@@ -2,6 +2,7 @@
 #include <algorithm>
 
 #include "../../include/mantisbase/mantisbase.h"
+#include "../../include/mantisbase/core/files.h"
 #include "../../include/mantisbase/core/http.h"
 #include "../../include/mantisbase/core/models/access_rules.h"
 #include "../../include/mantisbase/core/auth.h"
@@ -347,6 +348,11 @@ namespace mb {
                 file_record["path"] = filepath;
                 file_record["name"] = form_data.name;
                 file_record["hash"] = MbRequest::hashMultipartMetadata(form_data);
+                file_record["original_name"] = upload_path.filename().string();
+                file_record["size"] = static_cast<long long>(form_data.content.size());
+                std::string ext_for_type = ext;
+                toLowerCase(ext_for_type);
+                file_record["content_type"] = safeContentType(ext_for_type);
 
                 const auto body_key = form_data.name;
                 if (!e_field.multiple()) {

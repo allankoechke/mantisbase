@@ -352,6 +352,26 @@ namespace mb {
             // Existing auth schemas stored the login field as type string.
             migrateAuthPasswordType(*sql);
 
+            *sql << "CREATE TABLE IF NOT EXISTS mb_files ("
+                    "id TEXT PRIMARY KEY, "
+                    "filename TEXT NOT NULL, "
+                    "original_name TEXT NOT NULL DEFAULT '', "
+                    "size BIGINT NOT NULL DEFAULT 0, "
+                    "content_type TEXT NOT NULL DEFAULT '', "
+                    "owner_entity TEXT NOT NULL DEFAULT '', "
+                    "owner_id TEXT NOT NULL DEFAULT '', "
+                    "entity_name TEXT NOT NULL DEFAULT '', "
+                    "record_id TEXT NOT NULL DEFAULT '', "
+                    "field_name TEXT NOT NULL DEFAULT '', "
+                    "get_rule TEXT NOT NULL DEFAULT '{}', "
+                    "update_rule TEXT NOT NULL DEFAULT '{}', "
+                    "delete_rule TEXT NOT NULL DEFAULT '{}', "
+                    "created TEXT NOT NULL, "
+                    "updated TEXT NOT NULL"
+                    ")";
+            *sql << "CREATE UNIQUE INDEX IF NOT EXISTS idx_mb_files_entity_filename ON mb_files(entity_name, filename)";
+            *sql << "CREATE INDEX IF NOT EXISTS idx_mb_files_record ON mb_files(entity_name, record_id)";
+
             // Existing schemas stored multi-file fields as type `files`.
             migrateFilesFieldType(*sql);
 

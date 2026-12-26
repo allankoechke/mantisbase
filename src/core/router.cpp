@@ -93,6 +93,12 @@ namespace mb {
             m_entityMap.emplace(service_entity.name(), std::move(service_entity));
         }
 
+        try {
+            mbApp().files().backfillCatalog();
+        } catch (const std::exception &e) {
+            mbApp().logger().warn("File Catalog", fmt::format("Backfill failed: {}", e.what()));
+        }
+
         // Misc Endpoints [admin, auth, etc]
         generateMiscEndpoints();
 

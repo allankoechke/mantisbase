@@ -49,7 +49,7 @@ protected:
         const std::vector<std::pair<std::string, std::string>> &fields,
         const std::vector<TestHttp::MultipartFile> &files) {
         const auto [body, content_type] = TestHttp::buildMultipart(fields, files);
-        return client->Post(path, body, content_type);
+        return client->Post(path, adminHeaders(), body, content_type);
     }
 
     std::unique_ptr<TestHttp::Response> patchMultipart(
@@ -57,7 +57,7 @@ protected:
         const std::vector<std::pair<std::string, std::string>> &fields,
         const std::vector<TestHttp::MultipartFile> &files) {
         const auto [body, content_type] = TestHttp::buildMultipart(fields, files);
-        return client->Patch(path, {}, body, content_type);
+        return client->Patch(path, adminHeaders(), body, content_type);
     }
 
     std::unique_ptr<TestHttp::Client> client;
@@ -78,6 +78,14 @@ TEST_F(IntegrationFilesTest, CreateReplaceDeleteAndKeepOmittedFiles) {
     auto served = client->Get("/api/v1/files/file_docs/" + first_name);
     ASSERT_TRUE(served != nullptr);
     EXPECT_EQ(served->status, 200) << served->body;
+
+    const auto catalog = mantis().files().findCatalogFile("file_docs", first_name);
+    ASSERT_TRUE(catalog.has_value());
+    EXPECT_EQ((*catalog)["record_id"], id);
+    EXPECT_EQ((*catalog)["field_name"], "document");
+    EXPECT_EQ((*catalog)["original_name"], "notes.pdf");
+    EXPECT_EQ((*catalog)["owner_entity"], "mb_admins");
+    EXPECT_FALSE((*catalog)["owner_id"].get<std::string>().empty());
 
     auto replaced = patchMultipart("/api/v1/entities/file_docs/" + id, {}, {
         {"document", "updated.pdf", kPdf2, "application/pdf"}
@@ -110,6 +118,7 @@ TEST_F(IntegrationFilesTest, CreateReplaceDeleteAndKeepOmittedFiles) {
     auto deleted = client->Get("/api/v1/files/file_docs/" + second_name);
     ASSERT_TRUE(deleted != nullptr);
     EXPECT_EQ(deleted->status, 404);
+    EXPECT_FALSE(mantis().files().findCatalogFile("file_docs", second_name).has_value());
 }
 
 TEST_F(IntegrationFilesTest, RejectsOversizeMismatchedAndTraversalUploads) {

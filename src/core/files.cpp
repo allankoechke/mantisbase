@@ -4,11 +4,18 @@
  */
 
 #include "../../include/mantisbase/core/files.h"
+#include "../../include/mantisbase/core/database.h"
 #include "../../include/mantisbase/core/logger/logger.h"
+#include "../../include/mantisbase/core/models/entity_schema.h"
+#include "../../include/mantisbase/core/models/entity_schema_field.h"
+#include "../../include/mantisbase/core/private-impl/soci_custom_types.hpp"
 #include "../../include/mantisbase/mantisbase.h"
 #include "../../include/mantisbase/utils/utils.h"
 
+#include <chrono>
+#include <ctime>
 #include <filesystem>
+#include <soci/soci.h>
 
 namespace mb {
     namespace fs = std::filesystem;
@@ -51,6 +58,13 @@ namespace mb {
 
         logger().trace("Directory Rename", fmt::format("Renaming folder name from `files/{}` to `files/{}`",
                                                        old_entity_name, new_entity_name));
+        try {
+            const auto sql = mbApp().db().session();
+            *sql << "UPDATE mb_files SET entity_name = :new_name WHERE entity_name = :old_name",
+                    soci::use(new_entity_name), soci::use(old_entity_name);
+        } catch (const std::exception &e) {
+            logger().warn("File Catalog", fmt::format("Failed to rename catalog rows: {}", e.what()));
+        }
 
         // Rename folder if it exists, else, create it
         if (const auto old_path = dirPath(old_entity_name); fs::exists(old_path))
@@ -63,6 +77,7 @@ namespace mb {
     void MbFilesMgr::deleteDir(const std::string &entity_name) const {
         logger().trace("Directory Deletion", fmt::format("Dropping dir files/{}/* started.", entity_name));
         fs::remove_all(dirPath(entity_name));
+        removeCatalogEntity(entity_name);
         logger().trace("Directory Deletion", fmt::format("Dropping dir files/{}/* completed.", entity_name));
     }
 
@@ -281,5 +296,205 @@ namespace mb {
 
     fs::path MbFilesMgr::filesBaseDir() const {
         return fs::path(mbApp().dataDir()) / "files";
+    }
+
+    namespace {
+        std::string catalogNow() {
+            const std::time_t current_t = std::time(nullptr);
+            std::tm utc{};
+#ifdef _WIN32
+            gmtime_s(&utc, &current_t);
+#else
+            gmtime_r(&current_t, &utc);
+#endif
+            char buf[20];
+            if (std::strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M:%S", &utc) == 0)
+                return {};
+            return buf;
+        }
+
+        void appendFileNames(std::vector<std::pair<std::string, std::string>> &entries,
+                             const std::string &field_name, const json &value) {
+            if (value.is_null()) return;
+            if (value.is_array()) {
+                for (const auto &item: value)
+                    appendFileNames(entries, field_name, item);
+                return;
+            }
+            if (!value.is_string()) return;
+            const auto filename = value.get<std::string>();
+            if (filename.empty()) return;
+            if (filename.front() == '[') {
+                try {
+                    appendFileNames(entries, field_name, json::parse(filename));
+                    return;
+                } catch (...) {
+                }
+            }
+            entries.emplace_back(field_name, filename);
+        }
+
+        std::vector<std::pair<std::string, std::string>> recordFileEntries(const MbEntity &entity, const json &record) {
+            std::vector<std::pair<std::string, std::string>> entries;
+            for (const auto &field: entity.fields()) {
+                if (!MbEntitySchemaField::isFileField(field)) continue;
+                const auto field_name = field.value("name", "");
+                if (field_name.empty() || !record.contains(field_name)) continue;
+                appendFileNames(entries, field_name, record[field_name]);
+            }
+            return entries;
+        }
+
+        void forEachUploadMeta(const json &files_metadata, const auto &fn) {
+            if (!files_metadata.is_object()) return;
+            for (const auto &[_, meta]: files_metadata.items()) {
+                if (meta.is_array()) {
+                    for (const auto &item: meta)
+                        if (item.is_object()) fn(item);
+                } else if (meta.is_object()) {
+                    fn(meta);
+                }
+            }
+        }
+    }
+
+    void MbFilesMgr::syncRecordFiles(const MbEntity &entity, const json &record,
+                                     const std::string &owner_entity, const std::string &owner_id) const {
+        if (!record.contains("id") || !record["id"].is_string()) return;
+        const auto record_id = record["id"].get<std::string>();
+        const auto entity_name = entity.name();
+        const auto now = catalogNow();
+        const auto get_rule = entity.getRule().toJSON().dump();
+        const auto update_rule = entity.updateRule().toJSON().dump();
+        const auto delete_rule = entity.deleteRule().toJSON().dump();
+        const auto sql = mbApp().db().session();
+
+        for (const auto &[field_name, filename]: recordFileEntries(entity, record)) {
+            if (!fileExists(entity.name(), filename)) continue;
+
+            long long count = 0;
+            *sql << "SELECT COUNT(*) FROM mb_files WHERE entity_name = :entity AND filename = :filename",
+                    soci::use(entity_name), soci::use(filename), soci::into(count);
+            if (count > 0) {
+                *sql << "UPDATE mb_files SET record_id = :record_id, field_name = :field, updated = :updated "
+                        "WHERE entity_name = :entity AND filename = :filename",
+                        soci::use(record_id), soci::use(field_name), soci::use(now),
+                        soci::use(entity_name), soci::use(filename);
+                continue;
+            }
+
+            std::int64_t size = 0;
+            try {
+                size = static_cast<std::int64_t>(fs::file_size(filePath(entity.name(), filename)));
+            } catch (...) {
+            }
+            const auto ext = fs::path(filename).extension().string();
+            const auto content_type = safeContentType(ext);
+            const auto id = mbApp().snowflakeId();
+            *sql << "INSERT INTO mb_files (id, filename, original_name, size, content_type, owner_entity, owner_id, "
+                    "entity_name, record_id, field_name, get_rule, update_rule, delete_rule, created, updated) "
+                    "VALUES (:id, :filename, :original, :size, :ctype, :owner_entity, :owner_id, :entity, :record_id, "
+                    ":field, :get_rule, :update_rule, :delete_rule, :created, :updated)",
+                    soci::use(id), soci::use(filename), soci::use(filename), soci::use(size), soci::use(content_type),
+                    soci::use(owner_entity), soci::use(owner_id), soci::use(entity_name), soci::use(record_id),
+                    soci::use(field_name), soci::use(get_rule), soci::use(update_rule), soci::use(delete_rule),
+                    soci::use(now), soci::use(now);
+        }
+    }
+
+    void MbFilesMgr::removeCatalogFiles(const std::string &entity_name, const std::vector<std::string> &filenames) const {
+        if (filenames.empty()) return;
+        const auto sql = mbApp().db().session();
+        for (const auto &filename: filenames) {
+            *sql << "DELETE FROM mb_files WHERE entity_name = :entity AND filename = :filename",
+                    soci::use(entity_name), soci::use(filename);
+        }
+    }
+
+    void MbFilesMgr::removeCatalogEntity(const std::string &entity_name) const {
+        const auto sql = mbApp().db().session();
+        *sql << "DELETE FROM mb_files WHERE entity_name = :entity", soci::use(entity_name);
+    }
+
+    std::optional<json> MbFilesMgr::findCatalogFile(const std::string &entity_name, const std::string &filename) const {
+        const auto sql = mbApp().db().session();
+        soci::row row;
+        *sql << "SELECT * FROM mb_files WHERE entity_name = :entity AND filename = :filename LIMIT 1",
+                soci::use(entity_name), soci::use(filename), soci::into(row);
+        if (!sql->got_data()) return std::nullopt;
+
+        json out = json::object();
+        for (std::size_t i = 0; i < row.size(); ++i) {
+            const auto &prop = row.get_properties(i);
+            if (row.get_indicator(i) == soci::i_null) {
+                out[prop.get_name()] = nullptr;
+                continue;
+            }
+            if (prop.get_data_type() == soci::dt_integer || prop.get_data_type() == soci::dt_long_long ||
+                prop.get_data_type() == soci::dt_unsigned_long_long) {
+                out[prop.get_name()] = row.get<long long>(i);
+            } else {
+                out[prop.get_name()] = row.get<std::string>(i);
+            }
+        }
+        return out;
+    }
+
+    void MbFilesMgr::backfillCatalog() const {
+        std::vector<std::string> names;
+        {
+            const auto sql = mbApp().db().session();
+            const soci::rowset<soci::row> rows = (sql->prepare << "SELECT schema FROM mb_tables");
+            for (const auto &row: rows) {
+                const auto schema = row.get<json>("schema");
+                names.push_back(schema.value("name", ""));
+            }
+        }
+
+        for (const auto &name: names) {
+            if (name.empty() || !mbApp().hasEntity(name)) continue;
+            try {
+                const auto entity = mbApp().entity(name);
+                if (entity.type() == "view") continue;
+                std::string after;
+                while (true) {
+                    json opts = {
+                        {"sort", "id"},
+                        {"pagination", {{"limit", MAX_LIST_PAGE_SIZE}, {"after", after}}}
+                    };
+                    const auto page = entity.listPage(opts);
+                    for (const auto &record: page.items)
+                        syncRecordFiles(entity, record);
+                    if (!page.has_more || page.items.empty()) break;
+                    after = page.items.back().value("id", "");
+                    if (after.empty()) break;
+                }
+            } catch (const std::exception &e) {
+                logger().warn("File Catalog", fmt::format("Backfill skipped `{}`: {}", name, e.what()));
+            }
+        }
+    }
+
+    void MbFilesMgr::applyUploadMetadata(const std::string &entity_name, const json &files_metadata,
+                                         const std::string &owner_entity, const std::string &owner_id) const {
+        const auto sql = mbApp().db().session();
+        const auto now = catalogNow();
+        forEachUploadMeta(files_metadata, [&](const json &meta) {
+            if (!meta.contains("filename") || !meta["filename"].is_string()) return;
+            const auto filename = meta["filename"].get<std::string>();
+            if (filename.empty()) return;
+            const auto original = meta.value("original_name", filename);
+            const auto content_type = meta.value("content_type", "");
+            const long long size = meta.contains("size") && meta["size"].is_number()
+                                       ? meta["size"].get<long long>()
+                                       : 0;
+            *sql << "UPDATE mb_files SET original_name = :original, size = :size, content_type = :ctype, "
+                    "owner_entity = CASE WHEN owner_entity = '' THEN :owner_entity ELSE owner_entity END, "
+                    "owner_id = CASE WHEN owner_id = '' THEN :owner_id ELSE owner_id END, "
+                    "updated = :updated WHERE entity_name = :entity AND filename = :filename",
+                    soci::use(original), soci::use(size), soci::use(content_type),
+                    soci::use(owner_entity), soci::use(owner_id), soci::use(now),
+                    soci::use(entity_name), soci::use(filename);
+        });
     }
 } // mantis

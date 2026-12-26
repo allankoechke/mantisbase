@@ -3,12 +3,19 @@
 #include "../../include/mantisbase/core/models/entity_schema_field.h"
 #include "../../include/mantisbase/core/models/entity_expand.h"
 #include "../../include/mantisbase/core/auth.h"
+#include "../../include/mantisbase/core/files.h"
+#include "../../include/mantisbase/core/http.h"
 #include "../../include/mantisbase/core/middlewares.h"
 #include "../../include/mantisbase/mantisbase.h"
 #include "entity_query.h"
 
 namespace mb {
     namespace {
+        std::string authString(const json &auth, const char *key) {
+            if (!auth.contains(key) || !auth[key].is_string()) return {};
+            return auth[key].get<std::string>();
+        }
+
         json authWriteRecord(MbRequest &req, json body, const MbEntity &entity, const json &existing = json{}) {
             if (entity.type() != "auth" || entity.isSystem() || !entity.field("email_verified").has_value())
                 return body;
@@ -214,6 +221,10 @@ namespace mb {
 
                 req.writeFiles(entity_name);
                 auto record = entity.create(authWriteBody(req, entity));
+                const auto auth = req.get<json>("auth", json::object());
+                req.mbApp().files().applyUploadMetadata(
+                    entity_name, req.filesMetadata(),
+                    authString(auth, "entity"), authString(auth, "id"));
                 entity.omitHiddenFields(record);
                 maybeSendVerification(req, entity, record);
 
@@ -267,6 +278,10 @@ namespace mb {
 
                 req.writeFiles(entity_name);
                 auto record = entity.update(entity_id, authWriteBody(req, entity, existing));
+                const auto auth = req.get<json>("auth", json::object());
+                req.mbApp().files().applyUploadMetadata(
+                    entity_name, req.filesMetadata(),
+                    authString(auth, "entity"), authString(auth, "id"));
                 entity.omitHiddenFields(record);
                 if (existing.contains("email") && record.contains("email") &&
                     existing["email"] != record["email"])

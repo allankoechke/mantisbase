@@ -128,6 +128,7 @@ namespace mb {
                 mbApp().rt().notifyChange();
 
                 auto added_row = sociRow2Json(mbApp().dbType(), r, fields());
+                mbApp().files().syncRecordFiles(*this, added_row);
                 redactSensitiveFields(added_row);
 #ifdef MB_SCRIPTING_ENABLED
                 mbApp().notifyScriptRecordCreated(name(), added_row.value("id", std::string{}));
@@ -403,8 +404,10 @@ namespace mb {
 
             // Delete files, if any were removed ...
             mbApp().files().removeFiles(name(), files_to_delete);
+            mbApp().files().removeCatalogFiles(name(), files_to_delete);
 
             Record new_record = sociRow2Json(mbApp().dbType(), r, fields());
+            mbApp().files().syncRecordFiles(*this, new_record);
             redactSensitiveFields(new_record);
 #ifdef MB_SCRIPTING_ENABLED
             mbApp().notifyScriptRecordUpdated(name(), new_record.value("id", std::string{}));
@@ -467,6 +470,7 @@ namespace mb {
 
         // For each file field, remove it in the filesystem
         mbApp().files().removeFiles(name(), files_in_fields);
+        mbApp().files().removeCatalogFiles(name(), files_in_fields);
     }
 
     // --------------------------------------------------------------------------- //

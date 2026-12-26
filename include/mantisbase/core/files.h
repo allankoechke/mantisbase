@@ -14,6 +14,7 @@
 #include <vector>
 #include "../utils/utils.h"
 #include "mantisbase/mantisbase.h"
+#include "models/entity.h"
 #ifdef MB_SCRIPTING_ENABLED
 #include "../scripting/script_json.h"
 #endif
@@ -189,6 +190,28 @@ namespace mb {
          * @return Filesystem path to the base files directory
          */
         [[nodiscard]] fs::path filesBaseDir() const;
+
+        /** Insert or refresh catalog rows for files currently stored on @p record. */
+        void syncRecordFiles(const MbEntity &entity, const json &record,
+                             const std::string &owner_entity = "",
+                             const std::string &owner_id = "") const;
+
+        /** Remove catalog rows for the given entity filenames. */
+        void removeCatalogFiles(const std::string &entity_name, const std::vector<std::string> &filenames) const;
+
+        /** Remove every catalog row that belongs to @p entity_name. */
+        void removeCatalogEntity(const std::string &entity_name) const;
+
+        /** @return Catalog row for an entity filename, or nullopt when missing. */
+        [[nodiscard]] std::optional<json> findCatalogFile(const std::string &entity_name,
+                                                          const std::string &filename) const;
+
+        /** Insert catalog rows for existing entity files that are still referenced by records. */
+        void backfillCatalog() const;
+
+        /** Copy original name, size, and owner from an upload onto existing catalog rows. */
+        void applyUploadMetadata(const std::string &entity_name, const json &files_metadata,
+                                 const std::string &owner_entity, const std::string &owner_id) const;
     };
 } // mb
 

@@ -15,6 +15,7 @@
 #include "mantisbase/core/migrations.h"
 #include "mantisbase/core/realtime.h"
 #include "mantisbase/core/database.h"
+#include "mantisbase/core/files.h"
 #include "mantisbase/mantisbase.h"
 
 #include <optional>
@@ -1035,14 +1036,19 @@ namespace mb {
                 // Drop hooks for this table
                 app.rt().dropDbHooks(entity_name, sql);
 
-                // Delete files directory
-                app.files().deleteDir(entity_name);
+                // Catalog cleanup uses this transaction's session. A second
+                // writer would block on SQLite while SchemaTx is still open.
+                *sql << "DELETE FROM mb_files WHERE entity_name = :entity", soci::use(entity_name);
             }
 
             // Remove route for this MbEntity
             app.router().removeSchemaCache(entity_name);
 
             tx.commit();
+
+            if (entity_type != "view")
+                app.files().deleteDir(entity_name);
+
             maybeAutomigrateSchemaChange(app, entity_name, is_system);
         } catch (const MbException &e) {
             tx.rollback();
