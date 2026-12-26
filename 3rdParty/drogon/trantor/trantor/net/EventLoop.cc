@@ -143,7 +143,9 @@ EventLoop::~EventLoop()
     // Their destructors can call queueInLoop()/wakeup(); if the fd is already
     // closed, the kernel may reuse that number for a TCP socket and the 8-byte
     // eventfd payload corrupts the next HTTP request on that connection.
+#ifndef _WIN32
     wakeupChannelPtr_.reset();
+#endif
     {
         Func leftover;
         while (funcsOnQuit_.dequeue(leftover))
