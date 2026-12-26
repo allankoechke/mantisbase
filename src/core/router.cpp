@@ -426,6 +426,11 @@ namespace mb {
         registerAuthRoutes();
 
         // /api/v1/files/*
+        router.Post("/api/v1/files", customFileUploadHandler());
+        router.Get("/api/v1/files", customFileListHandler());
+        router.Get("/api/v1/files/@scripts/:file", customFileServeHandler());
+        router.Delete("/api/v1/files/@scripts/:file", customFileDeleteHandler());
+        router.Patch("/api/v1/files/@scripts/:file", customFilePatchHandler());
         router.Get("/api/v1/files/:entity/:file", fileServingHandler());
         router.Patch("/api/v1/files/:entity/:file", fileRulePatchHandler());
 
@@ -732,6 +737,204 @@ namespace mb {
                     {"status", 400},
                     {"data", json::object()}
                 });
+            }
+        };
+    }
+
+    namespace {
+        bool requireFileAuth(MbRequest &req, MbResponse &res) {
+            if (!req.isGuestAuth()) {
+                const auto &auth = req.get<json>("auth", json::object());
+                if (auth.contains("id") && auth["id"].is_string() && !auth["id"].get<std::string>().empty())
+                    return true;
+            }
+            res.sendJSON(401, {
+                {"error", "Authentication required to access this file."},
+                {"status", 401},
+                {"data", json::object()}
+            });
+            return false;
+        }
+
+        std::string authId(MbRequest &req) {
+            const auto &auth = req.get<json>("auth", json::object());
+            if (auth.contains("id") && auth["id"].is_string())
+                return auth["id"].get<std::string>();
+            return {};
+        }
+
+        std::string authEntity(MbRequest &req) {
+            const auto &auth = req.get<json>("auth", json::object());
+            if (auth.contains("entity") && auth["entity"].is_string())
+                return auth["entity"].get<std::string>();
+            return {};
+        }
+
+        bool catalogOwnerOrAdmin(MbRequest &req, const json &catalog) {
+            if (req.isAdminAuth()) return true;
+            const auto owner = catalog.value("owner_id", "");
+            return !owner.empty() && owner == authId(req);
+        }
+    }
+
+    std::function<void(MbRequest &, MbResponse &)> MbRouter::customFileUploadHandler() {
+        return [](MbRequest &req, MbResponse &res) {
+            if (!requireFileAuth(req, res)) return;
+            try {
+                if (getEnvOrDefault("MB_DISABLE_FILE_UPLOADS", "0") == "1")
+                    throw MbException(503, "File uploads are disabled.");
+                if (!req.isMultipartFormData())
+                    throw MbException(400, "Expected a multipart file upload.");
+
+                const MbFormDataItem *upload = nullptr;
+                for (const auto &part: req.formData()) {
+                    if (!part.filename.empty()) {
+                        upload = &part;
+                        break;
+                    }
+                }
+                if (upload == nullptr)
+                    throw MbException(400, "Missing file upload.");
+
+                const fs::path upload_path{upload->filename};
+                const std::string ext = upload_path.has_extension() ? upload_path.extension().string() : std::string{};
+                if (!ext.empty() && !isAllowedFileExtension(ext))
+                    throw MbException(415, fmt::format("File extension `{}` is not allowed.", ext));
+                if (!fileContentMatchesExtension(ext, upload->content))
+                    throw MbException(415, fmt::format("File `{}` content does not match extension `{}`.",
+                                                       upload->filename, ext.empty() ? "(none)" : ext));
+
+                const auto max_file_size = req.mbApp().settings().configs().value("maxFileSize", 10 * 1024 * 1024);
+                if (max_file_size > 0 && upload->content.size() > static_cast<size_t>(max_file_size))
+                    throw MbException(413, fmt::format("File `{}` exceeds the maximum allowed size of {} bytes.",
+                                                       upload->filename, max_file_size));
+
+                std::string ext_lower = ext;
+                toLowerCase(ext_lower);
+                const auto stored = req.mbApp().files().saveCustomFile(
+                    authEntity(req), authId(req), upload->filename, upload->content, safeContentType(ext_lower));
+                res.sendJSON(201, {{"data", stored}, {"error", ""}, {"status", 201}});
+            } catch (const MbException &e) {
+                res.sendJSON(e.code(), {{"error", e.what()}, {"status", e.code()}, {"data", json::object()}});
+            }
+        };
+    }
+
+    std::function<void(MbRequest &, MbResponse &)> MbRouter::customFileListHandler() {
+        return [](MbRequest &req, MbResponse &res) {
+            if (!requireFileAuth(req, res)) return;
+            const auto items = req.isAdminAuth()
+                                   ? req.mbApp().files().listCustomFiles()
+                                   : req.mbApp().files().listCustomFiles(authId(req));
+            res.sendJSON(200, {{"data", items}, {"error", ""}, {"status", 200}});
+        };
+    }
+
+    std::function<void(MbRequest &, MbResponse &)> MbRouter::customFileServeHandler() {
+        return [](MbRequest &req, MbResponse &res) {
+            if (!requireFileAuth(req, res)) return;
+            const auto file_name = req.pathParamValue("file");
+            if (!isSafeStoredFilename(file_name)) {
+                res.sendJSON(400, {{"error", "Invalid file name."}, {"status", 400}, {"data", json::object()}});
+                return;
+            }
+            const auto catalog = req.mbApp().files().findCatalogFile("@scripts", file_name);
+            if (!catalog.has_value()) {
+                res.sendJSON(404, {{"error", "File not found!"}, {"status", 404}, {"data", json::object()}});
+                return;
+            }
+
+            if (!catalogOwnerOrAdmin(req, *catalog)) {
+                MbAccessRule rule;
+                try {
+                    if (catalog->contains("get_rule") && (*catalog)["get_rule"].is_string())
+                        rule = MbAccessRule::fromJSON(json::parse((*catalog)["get_rule"].get<std::string>()));
+                } catch (...) {
+                }
+                const auto &auth = req.get<json>("auth", json::object());
+                const auto &verification = req.get<json>("verification", json::object());
+                json record = *catalog;
+                MbAccessEvalContext ctx{auth, verification, &req, &record};
+                if (evaluateAccessRule(rule, ctx) != MbAccessEvalResult::Allow) {
+                    res.sendJSON(403, {{"error", "Access denied!"}, {"status", 403}, {"data", json::object()}});
+                    return;
+                }
+            }
+
+            const auto owner_id = catalog->value("owner_id", "");
+            const auto path = req.mbApp().files().customFilePath(owner_id, file_name);
+            if (!path.has_value()) {
+                res.sendJSON(404, {{"error", "File not found!"}, {"status", 404}, {"data", json::object()}});
+                return;
+            }
+            auto content_type = catalog->value("content_type", "application/octet-stream");
+            res.setStatus(200);
+            res.setFileContent(*path, content_type);
+            res.setHeader("X-Content-Type-Options", "nosniff");
+        };
+    }
+
+    std::function<void(MbRequest &, MbResponse &)> MbRouter::customFileDeleteHandler() {
+        return [](MbRequest &req, MbResponse &res) {
+            if (!requireFileAuth(req, res)) return;
+            const auto file_name = req.pathParamValue("file");
+            if (!isSafeStoredFilename(file_name)) {
+                res.sendJSON(400, {{"error", "Invalid file name."}, {"status", 400}, {"data", json::object()}});
+                return;
+            }
+            const auto catalog = req.mbApp().files().findCatalogFile("@scripts", file_name);
+            if (!catalog.has_value()) {
+                res.sendJSON(404, {{"error", "File not found!"}, {"status", 404}, {"data", json::object()}});
+                return;
+            }
+            if (!catalogOwnerOrAdmin(req, *catalog)) {
+                res.sendJSON(403, {{"error", "Access denied!"}, {"status", 403}, {"data", json::object()}});
+                return;
+            }
+            req.mbApp().files().removeCustomFile(catalog->value("owner_id", ""), file_name);
+            res.sendJSON(200, {{"data", {{"filename", file_name}}}, {"error", ""}, {"status", 200}});
+        };
+    }
+
+    std::function<void(MbRequest &, MbResponse &)> MbRouter::customFilePatchHandler() {
+        return [](MbRequest &req, MbResponse &res) {
+            if (!requireFileAuth(req, res)) return;
+            const auto file_name = req.pathParamValue("file");
+            if (!isSafeStoredFilename(file_name)) {
+                res.sendJSON(400, {{"error", "Invalid file name."}, {"status", 400}, {"data", json::object()}});
+                return;
+            }
+            const auto catalog = req.mbApp().files().findCatalogFile("@scripts", file_name);
+            if (!catalog.has_value()) {
+                res.sendJSON(404, {{"error", "File not found!"}, {"status", 404}, {"data", json::object()}});
+                return;
+            }
+            if (!catalogOwnerOrAdmin(req, *catalog)) {
+                res.sendJSON(403, {{"error", "Access denied!"}, {"status", 403}, {"data", json::object()}});
+                return;
+            }
+            try {
+                const auto &body = req.jsonBody();
+                const json &rules = body.contains("rules") && body["rules"].is_object() ? body["rules"] : body;
+                auto parse_rule = [&](const char *key, const char *stored_key) {
+                    if (rules.contains(key))
+                        return MbAccessRule::fromJSON(rules[key]).toJSON();
+                    if (catalog->contains(stored_key) && (*catalog)[stored_key].is_string())
+                        return json::parse((*catalog)[stored_key].get<std::string>());
+                    return json::object();
+                };
+                const auto get_rule = parse_rule("get", "get_rule");
+                const auto update_rule = parse_rule("update", "update_rule");
+                const auto delete_rule = parse_rule("delete", "delete_rule");
+                req.mbApp().files().updateCatalogRules("@scripts", file_name, get_rule, update_rule, delete_rule);
+                res.sendJSON(200, {
+                    {"data", {{"filename", file_name},
+                              {"rules", {{"get", get_rule}, {"update", update_rule}, {"delete", delete_rule}}}}},
+                    {"error", ""},
+                    {"status", 200}
+                });
+            } catch (const MbException &e) {
+                res.sendJSON(e.code(), {{"error", e.what()}, {"status", e.code()}, {"data", json::object()}});
             }
         };
     }

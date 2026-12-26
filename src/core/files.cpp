@@ -6,6 +6,7 @@
 #include "../../include/mantisbase/core/files.h"
 #include "../../include/mantisbase/core/database.h"
 #include "../../include/mantisbase/core/logger/logger.h"
+#include "../../include/mantisbase/core/models/access_rules.h"
 #include "../../include/mantisbase/core/models/entity_schema.h"
 #include "../../include/mantisbase/core/models/entity_schema_field.h"
 #include "../../include/mantisbase/core/private-impl/soci_custom_types.hpp"
@@ -15,6 +16,7 @@
 #include <chrono>
 #include <ctime>
 #include <filesystem>
+#include <fstream>
 #include <soci/soci.h>
 
 namespace mb {
@@ -345,6 +347,31 @@ namespace mb {
             return entries;
         }
 
+        json catalogRowToJson(const soci::row &row) {
+            json out = json::object();
+            for (std::size_t i = 0; i < row.size(); ++i) {
+                const auto &prop = row.get_properties(i);
+                if (row.get_indicator(i) == soci::i_null) {
+                    out[prop.get_name()] = nullptr;
+                    continue;
+                }
+                if (prop.get_data_type() == soci::dt_integer || prop.get_data_type() == soci::dt_long_long ||
+                    prop.get_data_type() == soci::dt_unsigned_long_long) {
+                    out[prop.get_name()] = row.get<long long>(i);
+                } else {
+                    out[prop.get_name()] = row.get<std::string>(i);
+                }
+            }
+            return out;
+        }
+
+        void requireSafeOwnerId(const std::string &owner_id) {
+            if (owner_id.empty() || owner_id.find("..") != std::string::npos ||
+                owner_id.find('/') != std::string::npos || owner_id.find('\\') != std::string::npos) {
+                throw MbException(400, "Invalid file owner.");
+            }
+        }
+
         void forEachUploadMeta(const json &files_metadata, const auto &fn) {
             if (!files_metadata.is_object()) return;
             for (const auto &[_, meta]: files_metadata.items()) {
@@ -423,22 +450,7 @@ namespace mb {
         *sql << "SELECT * FROM mb_files WHERE entity_name = :entity AND filename = :filename LIMIT 1",
                 soci::use(entity_name), soci::use(filename), soci::into(row);
         if (!sql->got_data()) return std::nullopt;
-
-        json out = json::object();
-        for (std::size_t i = 0; i < row.size(); ++i) {
-            const auto &prop = row.get_properties(i);
-            if (row.get_indicator(i) == soci::i_null) {
-                out[prop.get_name()] = nullptr;
-                continue;
-            }
-            if (prop.get_data_type() == soci::dt_integer || prop.get_data_type() == soci::dt_long_long ||
-                prop.get_data_type() == soci::dt_unsigned_long_long) {
-                out[prop.get_name()] = row.get<long long>(i);
-            } else {
-                out[prop.get_name()] = row.get<std::string>(i);
-            }
-        }
-        return out;
+        return catalogRowToJson(row);
     }
 
     void MbFilesMgr::backfillCatalog() const {
@@ -512,5 +524,85 @@ namespace mb {
                 "WHERE entity_name = :entity AND filename = :filename",
                 soci::use(get_dump), soci::use(update_dump), soci::use(delete_dump),
                 soci::use(overridden), soci::use(now), soci::use(entity_name), soci::use(filename);
+    }
+
+    json MbFilesMgr::saveCustomFile(const std::string &owner_entity, const std::string &owner_id,
+                                    const std::string &original_name, const std::string &content,
+                                    const std::string &content_type) const {
+        requireSafeOwnerId(owner_id);
+        const auto stored = sanitizeFilename(original_name);
+        if (!isSafeStoredFilename(stored))
+            throw MbException(400, "Invalid File Name", "Sanitized file name is invalid.");
+
+        const auto dir = filesBaseDir() / "@scripts" / owner_id;
+        fs::create_directories(dir);
+        const auto path = getCanonicalPath(dir / stored);
+        {
+            std::ofstream ofs(path, std::ios::binary);
+            if (!ofs.is_open())
+                throw MbException(500, "Failed to store custom file.");
+            ofs.write(content.data(), static_cast<std::streamsize>(content.size()));
+        }
+
+        const auto sql = mbApp().db().session();
+        const auto now = catalogNow();
+        const auto id = mbApp().snowflakeId();
+        const auto entity_name = std::string("@scripts");
+        const auto filename = stored;
+        const auto original = fs::path(original_name).filename().string();
+        const long long size = static_cast<long long>(content.size());
+        const auto empty = std::string();
+        const auto admin_rule = MbAccessRule{}.toJSON().dump();
+        const int rules_overridden = 0;
+        *sql << "INSERT INTO mb_files (id, filename, original_name, size, content_type, owner_entity, owner_id, "
+                "entity_name, record_id, field_name, get_rule, update_rule, delete_rule, rules_overridden, created, updated) "
+                "VALUES (:id, :filename, :original, :size, :ctype, :owner_entity, :owner_id, :entity, :record_id, "
+                ":field, :get_rule, :update_rule, :delete_rule, :rules_overridden, :created, :updated)",
+                soci::use(id), soci::use(filename), soci::use(original), soci::use(size), soci::use(content_type),
+                soci::use(owner_entity), soci::use(owner_id), soci::use(entity_name), soci::use(empty),
+                soci::use(empty), soci::use(admin_rule), soci::use(admin_rule), soci::use(admin_rule),
+                soci::use(rules_overridden), soci::use(now), soci::use(now);
+        return findCatalogFile(entity_name, filename).value_or(json::object());
+    }
+
+    json MbFilesMgr::listCustomFiles(const std::string &owner_id) const {
+        const auto sql = mbApp().db().session();
+        const auto entity_name = std::string("@scripts");
+        json items = json::array();
+        if (owner_id.empty()) {
+            const soci::rowset<soci::row> rows =
+                (sql->prepare << "SELECT * FROM mb_files WHERE entity_name = :entity ORDER BY created",
+                 soci::use(entity_name));
+            for (const auto &row: rows)
+                items.push_back(catalogRowToJson(row));
+        } else {
+            requireSafeOwnerId(owner_id);
+            const soci::rowset<soci::row> rows =
+                (sql->prepare << "SELECT * FROM mb_files WHERE entity_name = :entity AND owner_id = :owner ORDER BY created",
+                 soci::use(entity_name), soci::use(owner_id));
+            for (const auto &row: rows)
+                items.push_back(catalogRowToJson(row));
+        }
+        return items;
+    }
+
+    std::optional<std::string> MbFilesMgr::customFilePath(const std::string &owner_id,
+                                                          const std::string &filename) const {
+        requireSafeOwnerId(owner_id);
+        if (!isSafeStoredFilename(filename))
+            throw MbException(400, "Invalid File Name",
+                                  std::format("File name `{}` is empty or invalid!", filename));
+        const auto path = getCanonicalPath(filesBaseDir() / "@scripts" / owner_id / filename);
+        if (!fs::exists(path)) return std::nullopt;
+        return path.string();
+    }
+
+    bool MbFilesMgr::removeCustomFile(const std::string &owner_id, const std::string &filename) const {
+        const auto path = customFilePath(owner_id, filename);
+        if (path.has_value())
+            fs::remove(*path);
+        const auto entity_name = std::string("@scripts");
+        removeCatalogFiles(entity_name, {filename});
+        return path.has_value();
     }
 } // mantis

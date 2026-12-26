@@ -320,3 +320,77 @@ TEST_F(IntegrationFilesTest, ProtectedFieldsAndPerFileRuleOverrides) {
 
     TestHelpers::cleanupTestEntity(*client, "file_locked", adminToken);
 }
+
+TEST_F(IntegrationFilesTest, CustomScriptFilesRequireAuthAndOwner) {
+    auto guest_upload = client->Post("/api/v1/files",
+                                     TestHttp::buildMultipart({}, {{"file", "notes.pdf", kPdf, "application/pdf"}}).first,
+                                     TestHttp::buildMultipart({}, {{"file", "notes.pdf", kPdf, "application/pdf"}}).second);
+    ASSERT_TRUE(guest_upload != nullptr);
+    EXPECT_EQ(guest_upload->status, 401) << guest_upload->body;
+
+    const auto [body, content_type] = TestHttp::buildMultipart({}, {{"file", "notes.pdf", kPdf, "application/pdf"}});
+    auto uploaded = client->Post("/api/v1/files", adminHeaders(), body, content_type);
+    ASSERT_TRUE(uploaded != nullptr);
+    ASSERT_EQ(uploaded->status, 201) << uploaded->body;
+    const auto stored = nlohmann::json::parse(uploaded->body)["data"]["filename"].get<std::string>();
+    ASSERT_FALSE(stored.empty());
+
+    auto listed = client->Get("/api/v1/files", adminHeaders());
+    ASSERT_TRUE(listed != nullptr);
+    ASSERT_EQ(listed->status, 200) << listed->body;
+    EXPECT_FALSE(nlohmann::json::parse(listed->body)["data"].empty());
+
+    auto served = client->Get("/api/v1/files/@scripts/" + stored, adminHeaders());
+    ASSERT_TRUE(served != nullptr);
+    EXPECT_EQ(served->status, 200) << served->body;
+
+    auto guest_get = client->Get("/api/v1/files/@scripts/" + stored);
+    ASSERT_TRUE(guest_get != nullptr);
+    EXPECT_EQ(guest_get->status, 401) << guest_get->body;
+
+    auto traversal = client->Get("/api/v1/files/@scripts/..%2Fsecret.pdf", adminHeaders());
+    ASSERT_TRUE(traversal != nullptr);
+    EXPECT_EQ(traversal->status, 400) << traversal->body;
+
+    const nlohmann::json users = {
+        {"name", "file_script_users"},
+        {"type", "auth"},
+        {"rules", {
+            {"list", {{"mode", "auth"}}},
+            {"get", {{"mode", "auth"}}},
+            {"add", {{"mode", "public"}}},
+            {"update", {{"mode", "auth"}}},
+            {"delete", {{"mode", ""}}}
+        }},
+        {"fields", nlohmann::json::array({
+            {{"name", "name"}, {"type", "string"}, {"required", true}},
+            {{"name", "email"}, {"type", "string"}, {"required", true}, {"unique", true}},
+            {{"name", "password"}, {"type", "password"}, {"required", true}}
+        })}
+    };
+    ASSERT_EQ(client->Post("/api/v1/schemas", adminHeaders(), users.dump(), "application/json")->status, 201);
+    const auto password = TestConfig::getTestPassword();
+    client->Post("/api/v1/entities/file_script_users", adminHeaders(),
+                 nlohmann::json{{"name", "Pat"}, {"email", "pat@files.test"}, {"password", password}}.dump(),
+                 "application/json");
+    const auto user_token = TestHelpers::loginUser(*client, "file_script_users", "pat@files.test", password);
+    ASSERT_FALSE(user_token.empty());
+
+    auto other_get = client->Get("/api/v1/files/@scripts/" + stored, {{"Authorization", "Bearer " + user_token}});
+    ASSERT_TRUE(other_get != nullptr);
+    EXPECT_EQ(other_get->status, 403) << other_get->body;
+
+    auto opened = client->Patch("/api/v1/files/@scripts/" + stored, adminHeaders(),
+                                nlohmann::json{{"get", {{"mode", "auth"}}}}.dump(), "application/json");
+    ASSERT_TRUE(opened != nullptr);
+    ASSERT_EQ(opened->status, 200) << opened->body;
+    auto allowed = client->Get("/api/v1/files/@scripts/" + stored, {{"Authorization", "Bearer " + user_token}});
+    ASSERT_TRUE(allowed != nullptr);
+    EXPECT_EQ(allowed->status, 200) << allowed->body;
+
+    auto removed = client->Delete("/api/v1/files/@scripts/" + stored, adminHeaders());
+    ASSERT_TRUE(removed != nullptr);
+    EXPECT_EQ(removed->status, 200) << removed->body;
+
+    TestHelpers::cleanupTestEntity(*client, "file_script_users", adminToken);
+}

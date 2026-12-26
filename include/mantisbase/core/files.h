@@ -216,6 +216,21 @@ namespace mb {
         /** Replace a file's access rules and mark them as overridden. */
         void updateCatalogRules(const std::string &entity_name, const std::string &filename,
                                 const json &get_rule, const json &update_rule, const json &delete_rule) const;
+
+        /** Persist a custom `@scripts` file for @p owner_id and insert its catalog row. */
+        json saveCustomFile(const std::string &owner_entity, const std::string &owner_id,
+                            const std::string &original_name, const std::string &content,
+                            const std::string &content_type) const;
+
+        /** List custom `@scripts` catalog rows. Empty @p owner_id lists every owner. */
+        [[nodiscard]] json listCustomFiles(const std::string &owner_id = "") const;
+
+        /** Absolute path for a stored custom file, or nullopt when missing. */
+        [[nodiscard]] std::optional<std::string> customFilePath(const std::string &owner_id,
+                                                                const std::string &filename) const;
+
+        /** Remove a custom file from disk and the catalog. */
+        bool removeCustomFile(const std::string &owner_id, const std::string &filename) const;
     };
 } // mb
 

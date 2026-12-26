@@ -174,6 +174,11 @@ namespace mb {
 
         static std::function<void(MbRequest &, MbResponse &)> fileServingHandler();
         static std::function<void(MbRequest &, MbResponse &)> fileRulePatchHandler();
+        static std::function<void(MbRequest &, MbResponse &)> customFileUploadHandler();
+        static std::function<void(MbRequest &, MbResponse &)> customFileListHandler();
+        static std::function<void(MbRequest &, MbResponse &)> customFileServeHandler();
+        static std::function<void(MbRequest &, MbResponse &)> customFileDeleteHandler();
+        static std::function<void(MbRequest &, MbResponse &)> customFilePatchHandler();
 
         static std::function<void(const MbRequest &, MbResponse &)> healthCheckHandler();
         static std::function<void(MbRequest &, MbResponse &)> metricsHandler();
