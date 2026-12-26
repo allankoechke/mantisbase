@@ -21,6 +21,12 @@ protected:
         adminToken = TestHelpers::createTestAdminToken(*client, mantis());
         ASSERT_FALSE(adminToken.empty());
 
+        const auto settings = client->Patch("/api/v1/sys/settings/config", adminHeaders(),
+                                            nlohmann::json{{"maxFileSize", 10 * 1024 * 1024}}.dump(),
+                                            "application/json");
+        ASSERT_TRUE(settings != nullptr);
+        ASSERT_EQ(settings->status, 200) << settings->body;
+
         const nlohmann::json schema = {
             {"name", "file_docs"},
             {"type", "base"},

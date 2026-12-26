@@ -92,6 +92,15 @@ TEST_F(IntegrationSettingsTest, PatchUpdatesConfig) {
     EXPECT_EQ(getRes->status, 200);
     auto getBody = parseBody(*getRes);
     EXPECT_EQ(getBody["data"]["orgName"].get<std::string>(), "Test Org");
+
+    const nlohmann::json restore = {
+        {"orgName", "ACME Corp"},
+        {"siteDomain", "https://acme.example.com"},
+        {"maxFileSize", 10 * 1024 * 1024}
+    };
+    auto restored = client->Patch("/api/v1/sys/settings/config", headers, restore.dump(), "application/json");
+    ASSERT_TRUE(restored != nullptr);
+    EXPECT_EQ(restored->status, 200);
 }
 
 TEST_F(IntegrationSettingsTest, PatchAutomigrateUpdatesEffectiveFlag) {
