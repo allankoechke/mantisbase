@@ -48,7 +48,7 @@ By default, container restarts will clear all data. To persist data, mount volum
 
 - `/mb/data` - MbDatabase files, logs, and uploaded files
 - `/mb/public` - Static files to serve
-- `/mb/scripts` - JavaScript extension scripts (entry point: `index.mantis.js`)
+- `/mb/scripts` - JavaScript extension scripts (entry point: `main.mb.js`)
 
 **Example with volumes:**
 

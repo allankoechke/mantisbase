@@ -38,7 +38,7 @@ All HTTP responses include:
 
 ### Reverse Proxies and Client IP
 
-When running behind a reverse proxy or load balancer, set `MB_TRUSTED_PROXIES` to a comma-separated list of proxy IP addresses. Only then is `X-Forwarded-For` trusted for client-IP resolution (rate limits, logging). If unset, the direct peer address is used so the header cannot be spoofed. See [Docker Guide](docker.md#environment-variables).
+When running behind a reverse proxy or load balancer, set `MB_TRUSTED_PROXIES` to a comma-separated list of proxy IP addresses. Only then is `X-Forwarded-For` trusted for client-IP resolution (rate limits, logging). If unset, the direct peer address is used so the header cannot be spoofed. See [Docker Guide](docker.md#configuration).
 
 ---
 
@@ -184,7 +184,7 @@ router.Post("/api/v1/sys/admins", handler, {
 | `false`, `0`, or any other non-truthy string | Normal operation (ignored) |
 | `true`, `1`, `on`, `yes`, `t` | **503** — `{"status":503,"error":"Resource action temporarily disabled","data":{}}` |
 
-See [Docker environment variables](docker.md#environment-variables) for production flags.
+See [Docker environment variables](docker.md#configuration) for production flags.
 
 ### Using Middlewares
 
