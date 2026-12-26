@@ -46,6 +46,8 @@ auth.id != "" && auth.id != null
 
 Available in expressions: `auth.id`, `auth.entity`, `auth.user.*`, `req.body.*`
 
+Batch routes (`POST`/`PATCH`/`DELETE /api/v1/batch/entities/<entity>`) use the same `add`, `update`, and `delete` rules. Custom expressions run once per item, with that item as `req.body`.
+
 ## Examples
 
 - Owner-only update: [`examples/04-access-rules/schemas/posts-owner-only.json`](../../examples/04-access-rules/schemas/posts-owner-only.json)

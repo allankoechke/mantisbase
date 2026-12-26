@@ -33,6 +33,7 @@ MantisBase is a self-hosted C++ BaaS: define JSON schemas → get instant REST A
 |---------|----------|
 | Create schema | `POST /api/v1/schemas` (admin) |
 | CRUD | `/api/v1/entities/{name}` |
+| Batch CRUD | `/api/v1/batch/entities/{name}` |
 | Login | `POST /api/v1/auth/{entity}/login` |
 | Verify | `GET /api/v1/auth/verify` |
 | Realtime SSE | `GET /api/v1/realtime?topics={entity}` |

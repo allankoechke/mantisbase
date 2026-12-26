@@ -114,6 +114,19 @@ namespace TestHttp {
             return sendRequest(drogon::Delete, path, headers);
         }
 
+        std::unique_ptr<Response> Delete(const std::string &path,
+                                         const std::string &body,
+                                         const std::string &content_type) {
+            return sendRequest(drogon::Delete, path, {}, body, content_type);
+        }
+
+        std::unique_ptr<Response> Delete(const std::string &path,
+                                         const Headers &headers,
+                                         const std::string &body,
+                                         const std::string &content_type) {
+            return sendRequest(drogon::Delete, path, headers, body, content_type);
+        }
+
     private:
         std::unique_ptr<Response> sendRequest(drogon::HttpMethod method,
                                               const std::string &path,

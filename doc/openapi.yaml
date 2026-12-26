@@ -984,6 +984,136 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /batch/entities/{entity_name}:
+    post:
+      tags: [Entities]
+      summary: Create many entity records
+      description: Authorization depends on the entity `add` access rule. Body is a JSON array of at most 100 records.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/DynamicEntityName"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              maxItems: 100
+              items:
+                $ref: "#/components/schemas/EntityRecord"
+      responses:
+        "201":
+          description: All records created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "207":
+          description: Some records failed after validation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          description: Batch endpoints accept JSON only
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    patch:
+      tags: [Entities]
+      summary: Update many entity records
+      description: Authorization depends on the entity `update` access rule. Each item must include `id`.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/DynamicEntityName"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              maxItems: 100
+              items:
+                $ref: "#/components/schemas/EntityRecord"
+      responses:
+        "200":
+          description: All records updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "207":
+          description: Some records failed after validation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    delete:
+      tags: [Entities]
+      summary: Delete many entity records
+      description: Authorization depends on the entity `delete` access rule. Body is an array of ids or `{id}` objects.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/DynamicEntityName"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              maxItems: 100
+              items:
+                oneOf:
+                  - type: string
+                  - type: object
+                    properties:
+                      id:
+                        type: string
+      responses:
+        "200":
+          description: All records deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "207":
+          description: Some records failed after validation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /schemas:
     get:
       tags: [Schemas]

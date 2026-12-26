@@ -27,6 +27,15 @@ namespace mb {
     /** `DELETE /api/v1/entities/:entity_name/:id` — delete one record. */
     MbHandlerFn entityDeleteHandler();
 
+    /** `POST /api/v1/batch/entities/:entity_name` — create many records. */
+    MbHandlerFn entityBatchPostHandler();
+
+    /** `PATCH /api/v1/batch/entities/:entity_name` — update many records. */
+    MbHandlerFn entityBatchPatchHandler();
+
+    /** `DELETE /api/v1/batch/entities/:entity_name` — delete many records. */
+    MbHandlerFn entityBatchDeleteHandler();
+
     /** Register built-in admin entity routes (`mb_admins`, etc.) on the app router. */
     void registerAdminEntityRoutes(const MantisBase& app);
 }

@@ -21,6 +21,9 @@ Every entity supports five access rule types, one for each CRUD operation:
 | `add`     | POST        | `/api/v1/entities/<entity>`           | Controls who can create records |
 | `update`  | PATCH       | `/api/v1/entities/<entity>/:id`       | Controls who can update records |
 | `delete`  | DELETE      | `/api/v1/entities/<entity>/:id`       | Controls who can delete records |
+| `add`     | POST        | `/api/v1/batch/entities/<entity>`     | Same `add` rule, evaluated per item for custom expressions |
+| `update`  | PATCH       | `/api/v1/batch/entities/<entity>`     | Same `update` rule, evaluated per item for custom expressions |
+| `delete`  | DELETE      | `/api/v1/batch/entities/<entity>`     | Same `delete` rule, evaluated per item for custom expressions |
 
 Each rule has these properties:
 - **`mode`** - Determines the access control strategy

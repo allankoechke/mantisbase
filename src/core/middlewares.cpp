@@ -106,7 +106,39 @@ namespace mb {
 
                 const auto &verification = req.get<json>("verification", json::object());
                 const MbAccessEvalContext ctx{.auth = auth, .verification = verification, .req = &req};
-                const auto result = evaluateAccessRule(rule, ctx);
+                auto result = evaluateAccessRule(rule, ctx);
+                const bool batch_route = req.path().rfind("/api/v1/batch/entities/", 0) == 0;
+                if (batch_route && rule.mode() == "custom" && !req.isAdminAuth()) {
+                    const auto &[parsed, err] = req.bodyAsJson();
+                    json items = json::array();
+                    if (err.empty() && parsed.is_array()) {
+                        items = parsed;
+                    } else if (err.empty() && parsed.is_object() && parsed.contains("records") &&
+                               parsed["records"].is_array()) {
+                        items = parsed["records"];
+                    } else if (err.empty() && parsed.is_object() && parsed.contains("ids") &&
+                               parsed["ids"].is_array()) {
+                        items = parsed["ids"];
+                    }
+                    if (!items.empty() && static_cast<int>(items.size()) <= MAX_BATCH_SIZE) {
+                        result = MbAccessEvalResult::Allow;
+                        for (const auto &item: items) {
+                            json body = json::object();
+                            if (item.is_object()) {
+                                body = item;
+                            } else if (item.is_string()) {
+                                body = {{"id", item.get<std::string>()}};
+                            }
+                            const auto vars = buildAccessExprVars(
+                                auth, req.remoteAddr(), static_cast<int>(req.remotePort()),
+                                req.localAddr(), static_cast<int>(req.localPort()), body);
+                            if (!Expr::eval(rule.expr(), vars)) {
+                                result = MbAccessEvalResult::DenyForbidden;
+                                break;
+                            }
+                        }
+                    }
+                }
                 if (result == MbAccessEvalResult::Allow) {
                     return MbHandlerResponse::Unhandled;
                 }

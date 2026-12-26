@@ -40,6 +40,7 @@ All REST endpoints live under `/api/v1/` and are grouped by namespace:
 |--------|-------------|
 | `/api/v1/auth/` | MbEntity user authentication: token verify (`/verify`), plus per-entity login, email OTP login, refresh, logout, API keys, and OAuth |
 | `/api/v1/entities/` | MbEntity record CRUD |
+| `/api/v1/batch/entities/` | Batch create, update, and delete |
 | `/api/v1/schemas/` | Schema management (admin only) |
 | `/api/v1/files/` | Uploaded file serving |
 | `/api/v1/health` | Readiness check (database + data directory) |
@@ -66,6 +67,9 @@ MantisBase automatically exposes CRUD endpoints for each entity (table or view):
 | POST   | `/api/v1/entities/<entity>`           | Create a new record   |
 | PATCH  | `/api/v1/entities/<entity>/:id`       | Update partial fields |
 | DELETE | `/api/v1/entities/<entity>/:id`       | Delete a record       |
+| POST   | `/api/v1/batch/entities/<entity>`     | Create many records   |
+| PATCH  | `/api/v1/batch/entities/<entity>`     | Update many records   |
+| DELETE | `/api/v1/batch/entities/<entity>`     | Delete many records   |
 
 List, get, create, and update responses omit password fields and any field marked `"hidden": true`. `secret` fields are returned as `********`. Realtime change payloads omit password, secret, and hidden fields. Hidden fields are omitted for every caller, including admins. A `fields` projection cannot add them back. Admins can pass `decrypt_secrets=1` on GET to read decrypted secret values.
 
@@ -93,6 +97,12 @@ curl -X PATCH http://localhost:7070/api/v1/entities/users/123 \
 # Delete user
 curl -X DELETE http://localhost:7070/api/v1/entities/users/123 \
   -H "Authorization: Bearer <token>"
+
+# Batch create
+curl -X POST http://localhost:7070/api/v1/batch/entities/posts \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '[{"title": "One"}, {"title": "Two"}]'
 ```
 
 ---
@@ -481,6 +491,26 @@ curl "http://localhost:7070/api/v1/entities/posts?expand=author"
 ```
 
 When `has_more` is `false`, you have reached the last page.
+
+### Batch create, update, and delete
+
+Batch routes use the same `add`, `update`, and `delete` access rules as the single-record endpoints. Custom rules are evaluated once per item, with that item as `req.body`. If any item fails a custom rule, the request returns **403** and writes nothing.
+
+The body is a JSON array of at most 100 items. Create items are record objects. Update items are objects that include `id`. Delete items are id strings or `{ "id": "..." }` objects. `{ "records": [...] }` and `{ "ids": [...] }` wrappers are also accepted.
+
+Successful batch calls return `{ items, ok, failed }`. Each item has its own `status`. The HTTP status is **201** or **200** when every item succeeds, **207** when some items fail after validation, and **400** when the body is invalid. File fields are not accepted; use the single-record multipart endpoints.
+
+```bash
+curl -X PATCH http://localhost:7070/api/v1/batch/entities/posts \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '[{"id": "<id>", "title": "Updated"}]'
+
+curl -X DELETE http://localhost:7070/api/v1/batch/entities/posts \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '["<id>"]'
+```
 
 ### Sort, filter operators, and field projection
 

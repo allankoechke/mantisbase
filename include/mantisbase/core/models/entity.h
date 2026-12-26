@@ -37,6 +37,9 @@ namespace mb {
     /// unbounded query or response allocation.
     inline constexpr int MAX_LIST_PAGE_SIZE = 500;
 
+    /// Upper bound on records accepted by one batch create, update, or delete.
+    inline constexpr int MAX_BATCH_SIZE = 100;
+
     /**
      * @brief Represents a database table/entity with schema and CRUD operations.
      *

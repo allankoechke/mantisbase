@@ -374,6 +374,10 @@ namespace mb {
         Post("/api/v1/entities/:entity_name", entityPostHandler(), mutateMiddleware);
         Patch("/api/v1/entities/:entity_name/:id", entityPatchHandler(), mutateMiddleware);
         Delete("/api/v1/entities/:entity_name/:id", entityDeleteHandler(), mutateMiddleware);
+
+        Post("/api/v1/batch/entities/:entity_name", entityBatchPostHandler(), mutateMiddleware);
+        Patch("/api/v1/batch/entities/:entity_name", entityBatchPatchHandler(), mutateMiddleware);
+        Delete("/api/v1/batch/entities/:entity_name", entityBatchDeleteHandler(), mutateMiddleware);
     }
 
     void MbRouter::generateMiscEndpoints() {
