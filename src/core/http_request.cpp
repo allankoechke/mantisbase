@@ -299,6 +299,13 @@ namespace mb {
                         fmt::format("File extension `{}` is not allowed.", ext)
                     );
                 }
+                if (!fileContentMatchesExtension(ext, form_data.content)) {
+                    throw MbException(
+                        415,
+                        fmt::format("File `{}` content does not match extension `{}`.",
+                                    form_data.filename, ext.empty() ? "(none)" : ext)
+                    );
+                }
 
                 const auto dir = mbApp().files().dirPath(entity.name(), true);
                 const auto new_filename = sanitizeFilename(form_data.filename);

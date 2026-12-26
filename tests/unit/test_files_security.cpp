@@ -60,6 +60,16 @@ TEST_F(FilesSecurityTest, StoredFilenameValidation) {
     EXPECT_FALSE(mb::isSafeStoredFilename(std::string("bad\nname.txt")));
 }
 
+TEST_F(FilesSecurityTest, ContentSniffingRejectsRenamedBinary) {
+    const std::string exe = std::string("MZ") + std::string(32, '\0');
+    EXPECT_FALSE(mb::fileContentMatchesExtension(".pdf", exe));
+    EXPECT_TRUE(mb::fileContentMatchesExtension(".pdf", "%PDF-1.4\n"));
+    EXPECT_TRUE(mb::fileContentMatchesExtension(".txt", "hello world"));
+    EXPECT_FALSE(mb::fileContentMatchesExtension(".txt", exe));
+    EXPECT_TRUE(mb::fileContentMatchesExtension(".png", std::string("\x89PNG\r\n\x1a\n", 8)));
+    EXPECT_FALSE(mb::fileContentMatchesExtension(".png", "%PDF-1.4\n"));
+}
+
 TEST_F(FilesSecurityTest, FilenameSanitization) {
     // Test invalid characters are replaced
     std::string unsafe = "file*name?.txt";

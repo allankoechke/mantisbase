@@ -296,6 +296,14 @@ namespace mb {
     /** Map a file extension to a safe MIME type for `Content-Type` headers. */
     MANTISBASE_API std::string safeContentType(const std::string &extension);
 
+    /**
+     * @brief Whether @p content matches the magic bytes expected for @p extension.
+     *
+     * Types with a reliable signature are checked against that signature.
+     * Text-like types are accepted unless the bytes match a known binary format.
+     */
+    MANTISBASE_API bool fileContentMatchesExtension(const std::string &extension, std::string_view content);
+
     // ----------------------------------------------------------------- //
     // AUTH UTILS
     // ----------------------------------------------------------------- //
