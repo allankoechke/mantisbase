@@ -21,7 +21,18 @@ GET /api/v1/files/<entity>/<filename>
 curl http://localhost:7070/api/v1/files/posts/image123.jpg
 ```
 
-The endpoint returns the file if it exists, or a 404 error if not found.
+The endpoint returns the file if the catalog row and disk file both exist. A missing catalog row or file is **404**. Unsafe stored names are **400**.
+
+Unprotected fields with default rules still follow the entity **get** rule. Protected fields require authentication even when the URL is known. After a per-file rule override, that file's own get rule is evaluated, and custom expressions can read the owning record as `@record`.
+
+```bash
+curl -X PATCH http://localhost:7070/api/v1/files/posts/image123.jpg \
+  -H "Authorization: Bearer <admin-or-owner-token>" \
+  -H "Content-Type: application/json" \
+  -d '{"get":{"mode":"auth"}}'
+```
+
+Admins and the recorded file owner can override `get`, `update`, and `delete` rules for one file. Guests receive **401**; other users receive **403**.
 
 ---
 
@@ -77,28 +88,30 @@ curl -X PATCH http://localhost:7070/api/v1/entities/posts/123 \
   -F "image=@/path/to/new-image.jpg"
 ```
 
-**Important:** For `file` fields with `"multiple": true`, include all files you want to keep. Any files not included in the update will be deleted from both the database record and the filesystem.
+Omitting a file field leaves the stored files unchanged. Use PocketBase-style modifiers on multipart or JSON updates:
+
+- `gallery+` appends files
+- `gallery-` removes the listed stored names
+- sending `gallery: []` or `null` clears the field
+- sending a full replacement array still replaces the stored set
 
 ---
 
 ## Deleting Files
 
-To delete a file from a record:
-
-1. Send a PATCH request to update the record
-2. Omit the file name from the relevant field, or set it to `null`
+To delete a file from a record, PATCH the field to `null` or `[]`, or send the stored name on `field-`.
 
 **Example:**
 
 ```bash
-# Update record without the file field
+# Clear the file field
 curl -X PATCH http://localhost:7070/api/v1/entities/posts/123 \
   -H "Authorization: Bearer <token>" \
   -H "Content-Type: application/json" \
   -d '{"title": "Updated", "image": null}'
 ```
 
-The backend detects the missing file and removes it from both the database and filesystem.
+A JSON PATCH that omits the file field keeps the stored files. Clearing the field removes the bytes, catalog row, and record filename.
 
 ---
 
@@ -135,7 +148,8 @@ MantisBase uses multi-layered path traversal prevention on all file operations. 
 ### Upload Limits
 
 - **File size**: uploads larger than the `maxFileSize` application setting (bytes, default `10485760` / 10 MiB) are rejected with **413 Payload Too Large**.
-- **File types**: uploads are restricted to an allow-list of extensions (images, audio/video, common documents and archives, and plain-text/data formats). Anything else is rejected with **415 Unsupported Media Type**.
+- **File types**: uploads are restricted to an allow-list of extensions (images, audio/video, common documents and archives, and plain-text/data formats). Anything else is rejected with **415 Unsupported Media Type**. After the extension check, magic bytes are sniffed for types with a reliable signature. A renamed binary such as `malware.exe` uploaded as `notes.pdf` is also **415**. Text-like types stay on the extension plus a check that the bytes are not a known binary.
+- **Field options**: `maxSelect` caps how many files a field may hold (default 1; `"multiple": true` implies at least 2). `mimeTypes` narrows the global allow-list. `maxSize` overrides `maxFileSize` for that field. Exceeding `maxSelect` is **400**.
 
 **Allowed extensions:**
 
@@ -143,11 +157,21 @@ MantisBase uses multi-layered path traversal prevention on all file operations. 
 
 ### Serving Files
 
-`GET /api/v1/files/:entity/:file` enforces the entity's **get** access rule using the same evaluation order as entity endpoints (admin short-circuit, then mode/entity filter). Files on a non-public entity require a verified token; admin-only rules require `auth.type == "admin"`. MbAuth rules may include an `entity` filter to restrict which auth entity can fetch files.
+`GET /api/v1/files/:entity/:file` resolves the `mb_files` catalog row first. Unprotected files that still use the copied entity rule follow the entity **get** rule (admin short-circuit, then mode/entity filter). Protected fields and overridden files use the file get rule. Custom file rules receive the owning record as `@record`, so `@auth.id == @record.owner_id` works.
 
-### Remaining Limitations
+### Custom files
 
-- **Files per record**: No limit on the number of files per record.
+Authenticated clients can store files that are not attached to an entity record under `<dataDir>/files/@scripts/<ownerId>/`:
+
+| Method | Path | Purpose |
+|---|---|---|
+| `POST` | `/api/v1/files` | Upload one multipart file |
+| `GET` | `/api/v1/files` | List the caller's files (admins list all) |
+| `GET` | `/api/v1/files/@scripts/:file` | Serve a custom file |
+| `PATCH` | `/api/v1/files/@scripts/:file` | Override readability rules |
+| `DELETE` | `/api/v1/files/@scripts/:file` | Delete a custom file |
+
+Guests receive **401**. The owner can read and delete; another user receives **403** unless the file get rule allows it.
 
 ---
 
@@ -157,6 +181,7 @@ File uploads use the `file` field type. Whether a field stores one file or many 
 
 - **`{"type": "file"}`** — one filename string. `"multiple"` defaults to `false`.
 - **`{"type": "file", "multiple": true}`** — JSON array of filenames.
+- Optional file field keys: `maxSelect`, `mimeTypes`, `maxSize`, `protected`.
 
 When defining your schema:
 
@@ -178,10 +203,10 @@ Existing schemas that still use type `files` are rewritten on startup to `file` 
 ## Important Notes
 
 - Always use the correct entity name and field names as defined in your schema
-- For `file` fields with `"multiple": true`, include all files you want to retain in update requests
+- For `file` fields with `"multiple": true`, omit the field to keep stored files, or use `field+` / `field-`
 - File operations are transactional with record creation/updates
-- Files are automatically deleted when records are deleted
+- Files are automatically deleted when records are deleted, and the catalog row is removed with them
 - File names are sanitized to ensure filesystem safety
-- **Runtime:** Set environment variable `MB_DISABLE_FILE_UPLOADS=1` to disable file uploads; the API will respond with `403 Forbidden` if a client attempts to upload files
+- **Runtime:** Set environment variable `MB_DISABLE_FILE_UPLOADS=1` to disable file uploads; the API responds with **503**
 - Uploaded files live under `<dataDir>/files` and are included in `mantisbase backup` and `POST /api/v1/sys/backups` unless the backup opts out. See [Backups](api.md#backups)
 

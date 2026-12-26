@@ -1265,10 +1265,11 @@ paths:
       description: |
         Returns the stored file for a given entity upload field.
 
-        Enforces the entity's **get** access rule: non-public entities require a verified token;
-        admin-only get rules require an `mb_admins` token. Responses use a fixed `Content-Type`
-        derived from the file extension plus `X-Content-Type-Options: nosniff`. Images (except SVG),
-        audio, and video are served inline; everything else is sent as an attachment.
+        Resolves the `mb_files` catalog row, then enforces the file get rule. Unprotected files
+        with default rules follow the entity **get** rule. Protected fields require authentication.
+        Overridden files use their own get rule, and custom expressions receive the owning record
+        as `@record`. Responses use the catalog content type plus `X-Content-Type-Options: nosniff`.
+        Images (except SVG), audio, and video are served inline; everything else is sent as an attachment.
       security: []
       parameters:
         - name: entity
@@ -1289,6 +1290,148 @@ paths:
               schema:
                 type: string
                 format: binary
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: File not found
+    patch:
+      tags: [Files]
+      summary: Override one file's access rules
+      description: Admin or the recorded file owner may replace `get`, `update`, and `delete` rules for a single entity file.
+      parameters:
+        - name: entity
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: file
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        "200":
+          description: Rules updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /files:
+    get:
+      tags: [Files]
+      summary: List custom files
+      description: Authenticated callers list their `@scripts` files. Admins list every custom file.
+      responses:
+        "200":
+          description: Catalog rows
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [Files]
+      summary: Upload a custom file
+      description: Authenticated multipart upload stored under `files/@scripts/<ownerId>/`.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "201":
+          description: File stored
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "413":
+          description: File exceeds maxFileSize
+        "415":
+          description: Extension or content type rejected
+
+  /files/@scripts/{file}:
+    get:
+      tags: [Files]
+      summary: Serve a custom file
+      parameters:
+        - name: file
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: File content
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: File not found
+    patch:
+      tags: [Files]
+      summary: Override a custom file's access rules
+      parameters:
+        - name: file
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Rules updated
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    delete:
+      tags: [Files]
+      summary: Delete a custom file
+      parameters:
+        - name: file
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: File deleted
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -2671,7 +2814,7 @@ components:
               Field `name` must match `^[A-Za-z0-9_]{1,64}$`.
               `type` is one of string, int, double, bool, date, json, file, password, secret.
               A `file` field stores one filename unless `"multiple": true`, in which case it stores
-              a JSON array of filenames.
+              a JSON array of filenames. Optional file keys: `maxSelect`, `mimeTypes`, `maxSize`, `protected`.
               `password` is hashed and omitted from responses. `secret` is encrypted at rest and
               returned as `********` unless an admin sets `decrypt_secrets=1`.
         rules:

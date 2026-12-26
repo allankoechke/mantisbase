@@ -448,6 +448,14 @@ auth.user && auth.user.email
 
 ---
 
+## File access
+
+`GET /api/v1/files/<entity>/<file>` uses the same evaluation order as entity routes. Unprotected files with default rules follow the entity `get` rule. Protected file fields require authentication. A file whose rules were overridden is checked against that file's get rule, and custom expressions may use `@record` for the owning record.
+
+Custom `@scripts` files require authentication. The owner and admins can read them; other callers need the file get rule to allow access.
+
+`PATCH /api/v1/files/<entity>/<file>` lets an admin or the file owner replace that file's rules.
+
 ## Summary
 
 MantisBase access rules provide flexible, mode-based access control with optional JavaScript expression evaluation. Use modes for simple cases (`public`, `auth`, empty for admin) and custom expressions for complex, fine-grained permissions.

@@ -609,7 +609,7 @@ router.Post("/api/v1/documents", [](MbRequest& req, MbResponse& res) {
 });
 ```
 
-Uploaded files are served at `GET /api/v1/files/<entity>/<filename>`.
+Uploaded files are served at `GET /api/v1/files/<entity>/<filename>`. Per-file rules can be overridden with `PATCH /api/v1/files/<entity>/<filename>`. Authenticated custom files use `POST/GET /api/v1/files` and `/api/v1/files/@scripts/<filename>`.
 See [File Handling](files.md) for more details.
 
 ### Path redirects
@@ -636,7 +636,7 @@ Files uploaded via multipart/form-data are stored and can be accessed at:
 GET /api/v1/files/<entity>/<filename>
 ```
 
-See [File Handling](files.md) for more details.
+Multipart updates keep omitted file fields. `field+` appends and `field-` removes stored names. See [File Handling](files.md) for field options, protected files, catalog rules, and `@scripts` uploads.
 
 ---
 

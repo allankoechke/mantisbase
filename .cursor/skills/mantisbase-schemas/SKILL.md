@@ -38,11 +38,11 @@ description: >-
 
 `string`, `int`, `double`, `bool`, `date`, `json`, `file`, `password`, `secret`
 
-A `file` field stores one filename. Set `"multiple": true` to store a JSON array of filenames:
+A `file` field stores one filename. Set `"multiple": true` to store a JSON array of filenames. Optional file keys: `maxSelect`, `mimeTypes`, `maxSize`, `protected`.
 
 ```json
 {"name": "attachment", "type": "file"}
-{"name": "gallery", "type": "file", "multiple": true}
+{"name": "gallery", "type": "file", "multiple": true, "maxSelect": 5}
 ```
 
 `password` hashes with bcrypt on write and is always omitted from API and realtime payloads. `secret` encrypts with AES-256-GCM using `MB_FIELD_ENCRYPTION_KEY` (32+ chars). Default reads return `********`. Admin GET/list may pass `decrypt_secrets=1`. `--dev` uses a documented insecure key when the env var is unset. Do not reuse `MB_JWT_SECRET`.

@@ -354,6 +354,10 @@ OTP, verification, and reset calls require SMTP. See [Authentication](auth.md) f
 | `file_exists(entity, filename)` / `remove_file(entity, filename)` / `remove_files(entity, filenames)` | Existence and deletion. |
 | `canonical_path(path)` | Canonical path inside the files root, or `MantisError` 400. |
 | `is_canonical(path)` | Whether `canonical_path` would succeed. |
+| `save_custom(filename, content, owner_id, owner_entity="")` | Store a `@scripts` file for `owner_id`. |
+| `list_custom(owner_id="")` | Custom catalog rows. Empty `owner_id` lists every owner. |
+| `get_custom(filename)` | Stored path, or `None` when missing. |
+| `remove_custom(filename)` | Delete the custom file and catalog row. |
 
 ## Settings
 

@@ -114,7 +114,7 @@ Additionally, some methods are exposed on the `app` object:
 - `app.settings()`: Key/value app configuration (`get`, `set`, `configs`, `reload`). `set` persists and applies immediately. `get("smtp")` and `configs()` return `smtp.password` as `"********"` when a password is stored. `reload` re-reads the database and reapplies SMTP (and CORS) from that record.
 - `app.auth()`: JWT sessions, email sign-in codes, email verification, password reset, plus `apiKey()` and `oauth()`.
 - `app.mailer()`: Outbound SMTP (`configure`, `send`, `sendTest`, templates, mock `sentMessages`).
-- `app.files()`: Entity upload directories (`createDir`, `dirPath`, `filePath`, `removeFile`, `fileExists`).
+- `app.files()`: Entity upload directories (`createDir`, `dirPath`, `filePath`, `removeFile`, `fileExists`) and custom `@scripts` helpers (`saveCustom`, `listCustom`, `getCustom`, `removeCustom`).
 - `app.logs()`: Structured logging (`info`, `warn`, `error`, `critical`, `debug`, `trace`). `error` and `critical` both record a critical log. `info`, `warn`, and `critical` are queued into the log database. `debug` and `trace` stay on the console unless `databaseDebugLogs` is true.
 - `app.rt()`: Realtime change notifications (`notifyChange`, `addDbHooks`, `dropDbHooks`).
 - `app.schemas`: Migration-only helpers (`create`, `update`, `drop`) for entity tables. Available while a `*.js` migration runs.
@@ -454,6 +454,10 @@ Mantis exposes an object `utils` which has the following utility functions.
 - `fileExists(entity, filename)`, `removeFile(entity, filename)`
 - `removeFiles(entity, files)` where `files` is an array of filenames
 - `canonicalPath(path)`, `isCanonical(path)`, `baseDir()`
+- `saveCustom(filename, content, ownerId?)` stores a `@scripts` file. When `ownerId` is omitted, the current route auth id is used.
+- `listCustom(ownerId?)` lists custom catalog rows for that owner, or every owner when an admin route omits it
+- `getCustom(filename)` returns the stored path, or `""` when missing
+- `removeCustom(filename)` deletes the custom file and catalog row
 
 ### Realtime
 
