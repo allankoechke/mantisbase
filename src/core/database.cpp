@@ -366,9 +366,33 @@ namespace mb {
                     "get_rule TEXT NOT NULL DEFAULT '{}', "
                     "update_rule TEXT NOT NULL DEFAULT '{}', "
                     "delete_rule TEXT NOT NULL DEFAULT '{}', "
+                    "rules_overridden INTEGER NOT NULL DEFAULT 0, "
                     "created TEXT NOT NULL, "
                     "updated TEXT NOT NULL"
                     ")";
+            {
+                bool has_override_col = false;
+                if (mbApp.dbType() == "sqlite3") {
+                    const soci::rowset<soci::row> cols = (sql->prepare << "PRAGMA table_info(mb_files)");
+                    for (const auto &col: cols) {
+                        if (col.get<std::string>(1) == "rules_overridden")
+                            has_override_col = true;
+                    }
+                    if (!has_override_col)
+                        *sql << "ALTER TABLE mb_files ADD COLUMN rules_overridden INTEGER NOT NULL DEFAULT 0";
+                }
+#if MB_HAS_POSTGRESQL
+                else if (mbApp.dbType() == "postgresql") {
+                    int count = 0;
+                    *sql << "SELECT COUNT(*) FROM information_schema.columns "
+                            "WHERE table_schema = 'public' AND table_name = 'mb_files' "
+                            "AND column_name = 'rules_overridden'",
+                            soci::into(count);
+                    if (count == 0)
+                        *sql << "ALTER TABLE mb_files ADD COLUMN rules_overridden INTEGER NOT NULL DEFAULT 0";
+                }
+#endif
+            }
             *sql << "CREATE UNIQUE INDEX IF NOT EXISTS idx_mb_files_entity_filename ON mb_files(entity_name, filename)";
             *sql << "CREATE INDEX IF NOT EXISTS idx_mb_files_record ON mb_files(entity_name, record_id)";
 

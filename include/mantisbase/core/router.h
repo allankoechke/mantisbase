@@ -173,6 +173,7 @@ namespace mb {
         static std::function<void(const MbRequest &, MbResponse &)> handleAdminDashboardRoute();
 
         static std::function<void(MbRequest &, MbResponse &)> fileServingHandler();
+        static std::function<void(MbRequest &, MbResponse &)> fileRulePatchHandler();
 
         static std::function<void(const MbRequest &, MbResponse &)> healthCheckHandler();
         static std::function<void(MbRequest &, MbResponse &)> metricsHandler();

@@ -391,14 +391,15 @@ namespace mb {
             const auto ext = fs::path(filename).extension().string();
             const auto content_type = safeContentType(ext);
             const auto id = mbApp().snowflakeId();
+            const int rules_overridden = 0;
             *sql << "INSERT INTO mb_files (id, filename, original_name, size, content_type, owner_entity, owner_id, "
-                    "entity_name, record_id, field_name, get_rule, update_rule, delete_rule, created, updated) "
+                    "entity_name, record_id, field_name, get_rule, update_rule, delete_rule, rules_overridden, created, updated) "
                     "VALUES (:id, :filename, :original, :size, :ctype, :owner_entity, :owner_id, :entity, :record_id, "
-                    ":field, :get_rule, :update_rule, :delete_rule, :created, :updated)",
+                    ":field, :get_rule, :update_rule, :delete_rule, :rules_overridden, :created, :updated)",
                     soci::use(id), soci::use(filename), soci::use(filename), soci::use(size), soci::use(content_type),
                     soci::use(owner_entity), soci::use(owner_id), soci::use(entity_name), soci::use(record_id),
                     soci::use(field_name), soci::use(get_rule), soci::use(update_rule), soci::use(delete_rule),
-                    soci::use(now), soci::use(now);
+                    soci::use(rules_overridden), soci::use(now), soci::use(now);
         }
     }
 
@@ -496,5 +497,20 @@ namespace mb {
                     soci::use(owner_entity), soci::use(owner_id), soci::use(now),
                     soci::use(entity_name), soci::use(filename);
         });
+    }
+
+    void MbFilesMgr::updateCatalogRules(const std::string &entity_name, const std::string &filename,
+                                        const json &get_rule, const json &update_rule, const json &delete_rule) const {
+        const auto sql = mbApp().db().session();
+        const auto now = catalogNow();
+        const auto get_dump = get_rule.dump();
+        const auto update_dump = update_rule.dump();
+        const auto delete_dump = delete_rule.dump();
+        const int overridden = 1;
+        *sql << "UPDATE mb_files SET get_rule = :get_rule, update_rule = :update_rule, delete_rule = :delete_rule, "
+                "rules_overridden = :overridden, updated = :updated "
+                "WHERE entity_name = :entity AND filename = :filename",
+                soci::use(get_dump), soci::use(update_dump), soci::use(delete_dump),
+                soci::use(overridden), soci::use(now), soci::use(entity_name), soci::use(filename);
     }
 } // mantis

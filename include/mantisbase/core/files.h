@@ -212,6 +212,10 @@ namespace mb {
         /** Copy original name, size, and owner from an upload onto existing catalog rows. */
         void applyUploadMetadata(const std::string &entity_name, const json &files_metadata,
                                  const std::string &owner_entity, const std::string &owner_id) const;
+
+        /** Replace a file's access rules and mark them as overridden. */
+        void updateCatalogRules(const std::string &entity_name, const std::string &filename,
+                                const json &get_rule, const json &update_rule, const json &delete_rule) const;
     };
 } // mb
 

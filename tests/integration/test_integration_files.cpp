@@ -260,3 +260,63 @@ TEST_F(IntegrationFilesTest, ServesThroughCatalogAndOwningRecordRule) {
     TestHelpers::cleanupTestEntity(*client, "file_owned", adminToken);
     TestHelpers::cleanupTestEntity(*client, "file_users", adminToken);
 }
+
+TEST_F(IntegrationFilesTest, ProtectedFieldsAndPerFileRuleOverrides) {
+    const nlohmann::json locked = {
+        {"name", "file_locked"},
+        {"type", "base"},
+        {"rules", TestHelpers::publicAccessRules()},
+        {"fields", nlohmann::json::array({
+            {{"name", "title"}, {"type", "string"}, {"required", true}},
+            {{"name", "document"}, {"type", "file"}, {"protected", true}}
+        })}
+    };
+    auto locked_schema = client->Post("/api/v1/schemas", adminHeaders(), locked.dump(), "application/json");
+    ASSERT_TRUE(locked_schema != nullptr);
+    ASSERT_EQ(locked_schema->status, 201) << locked_schema->body;
+
+    auto locked_upload = postMultipart("/api/v1/entities/file_locked", {{"title", "Secret"}}, {
+        {"document", "secret.pdf", kPdf, "application/pdf"}
+    });
+    ASSERT_TRUE(locked_upload != nullptr);
+    ASSERT_EQ(locked_upload->status, 201) << locked_upload->body;
+    const auto locked_name = nlohmann::json::parse(locked_upload->body)["data"]["document"].get<std::string>();
+
+    auto guest_locked = client->Get("/api/v1/files/file_locked/" + locked_name);
+    ASSERT_TRUE(guest_locked != nullptr);
+    EXPECT_EQ(guest_locked->status, 401) << guest_locked->body;
+
+    auto admin_locked = client->Get("/api/v1/files/file_locked/" + locked_name, adminHeaders());
+    ASSERT_TRUE(admin_locked != nullptr);
+    EXPECT_EQ(admin_locked->status, 200) << admin_locked->body;
+
+    auto first = postMultipart("/api/v1/entities/file_docs", {{"title", "Public"}}, {
+        {"document", "public.pdf", kPdf, "application/pdf"}
+    });
+    auto second = postMultipart("/api/v1/entities/file_docs", {{"title", "Private"}}, {
+        {"document", "private.pdf", kPdf2, "application/pdf"}
+    });
+    ASSERT_EQ(first->status, 201) << first->body;
+    ASSERT_EQ(second->status, 201) << second->body;
+    const auto public_name = nlohmann::json::parse(first->body)["data"]["document"].get<std::string>();
+    const auto private_name = nlohmann::json::parse(second->body)["data"]["document"].get<std::string>();
+
+    auto patched = client->Patch("/api/v1/files/file_docs/" + private_name, adminHeaders(),
+                                 nlohmann::json{{"get", {{"mode", "auth"}}}}.dump(), "application/json");
+    ASSERT_TRUE(patched != nullptr);
+    ASSERT_EQ(patched->status, 200) << patched->body;
+
+    auto guest_public = client->Get("/api/v1/files/file_docs/" + public_name);
+    ASSERT_TRUE(guest_public != nullptr);
+    EXPECT_EQ(guest_public->status, 200) << guest_public->body;
+
+    auto guest_private = client->Get("/api/v1/files/file_docs/" + private_name);
+    ASSERT_TRUE(guest_private != nullptr);
+    EXPECT_EQ(guest_private->status, 401) << guest_private->body;
+
+    auto admin_private = client->Get("/api/v1/files/file_docs/" + private_name, adminHeaders());
+    ASSERT_TRUE(admin_private != nullptr);
+    EXPECT_EQ(admin_private->status, 200) << admin_private->body;
+
+    TestHelpers::cleanupTestEntity(*client, "file_locked", adminToken);
+}
