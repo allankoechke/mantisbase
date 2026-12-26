@@ -515,6 +515,16 @@ void mb::MbRtDbWorker::runSQlite() {
     constexpr int kBatchSize = 100;
     constexpr int kPruneThreshold = 500;
 
+    // Skip rows that already exist at worker start. Autoincrement ids stay
+    // ordered even when several writes share one CURRENT_TIMESTAMP second.
+    if (last_id < 0 && sql_ro) {
+        int max_id = 0;
+        soci::indicator ind = soci::i_null;
+        *sql_ro << "SELECT MAX(id) FROM mb_change_log", soci::into(max_id, ind);
+        last_id = (ind == soci::i_ok) ? max_id : 0;
+        m_lastPrunedId = last_id;
+    }
+
     while (m_running.load()) {
         {
             std::unique_lock lock(mtx);
@@ -532,20 +542,11 @@ void mb::MbRtDbWorker::runSQlite() {
         // writes is delivered promptly rather than one batch per wake-up.
         try {
             while (m_running.load()) {
-                soci::rowset<soci::row> row_set
-                        = last_id < 0
-                              ? (
-                                  sql_ro->prepare <<
-                                  "SELECT id, timestamp, type, entity, row_id, old_data, new_data, changed_cols from mb_change_log "
-                                  "WHERE timestamp > :ts ORDER BY id ASC LIMIT 100"
-                                  , soci::use(last_ts)
-                              )
-                              : (
-                                  sql_ro->prepare <<
-                                  "SELECT id, timestamp, type, entity, row_id, old_data, new_data, changed_cols from mb_change_log "
-                                  "WHERE id > :last_id ORDER BY id ASC LIMIT 100"
-                                  , soci::use(last_id)
-                              );
+                soci::rowset<soci::row> row_set =
+                    (sql_ro->prepare <<
+                     "SELECT id, timestamp, type, entity, row_id, old_data, new_data, changed_cols from mb_change_log "
+                     "WHERE id > :last_id ORDER BY id ASC LIMIT 100",
+                     soci::use(last_id));
 
                 json res = json::array();
                 size_t batch_rows = 0;
