@@ -136,7 +136,7 @@ test: cover expired JWT refresh flow
 3. Ensure the project builds and tests pass (`-DMB_BUILD_TESTS=ON`).
 4. Open a pull request with a short summary and links to related issues.
 
-When changing the HTTP API, update `doc/openapi.yaml` and the relevant guides under `doc/`. Update matching files under `examples/` when schema or endpoint patterns change.
+When changing the HTTP API, update `doc/openapi.yaml` (keep a stable `operationId` on every operation) and the relevant guides under `doc/`. Note SDK impact in the change description so [HTTP client SDKs](doc/sdk.md) can follow. Update matching files under `examples/` when schema or endpoint patterns change.
 
 ## Reporting issues
 

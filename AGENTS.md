@@ -42,5 +42,6 @@ Project skills in `.cursor/skills/` guide AI-assisted backend building:
 - [System API](doc/sys.md)
 - [Authentication](doc/auth.md)
 - [Access Rules](doc/rules.md)
+- [HTTP SDKs](doc/sdk.md)
 
 For C++ core development, see [CONTRIBUTING.md](CONTRIBUTING.md).

@@ -2,7 +2,7 @@
 
 MantisBase is designed as a lightweight C++ library that can be embedded directly into your desktop, mobile, or embedded application. This guide explains how to integrate MantisBase into your project and configure it.
 
-JavaScript scripts in the configured scripts directory still load when the server is embedded in C++. Python is a secondary embedding of the same engine; see the [Python Bindings](python.md) guide (`pip install mantisbase`). HTTP client SDKs come later.
+JavaScript scripts in the configured scripts directory still load when the server is embedded in C++. Python is a secondary embedding of the same engine; see the [Python Bindings](python.md) guide (`pip install mantisbase`). HTTP client SDKs talk to a running server; see [HTTP SDKs](sdk.md).
 
 ---
 

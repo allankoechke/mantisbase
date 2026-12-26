@@ -2,7 +2,7 @@
 
 JavaScript is the first-class way to extend a MantisBase server and to write migrations. On startup the binary loads scripts from the configured scripts directory. The entry file is **`main.mb.js`**. Schema history lives in `migrations/*.js`; see the [CLI Reference](cmd.md).
 
-Python embedding is secondary. A Python process can drive the same engine on its own, and it can also point `scripts_dir` at these JavaScript files. See the [Python Bindings](python.md) guide. HTTP client SDKs for other languages come later.
+Python embedding is secondary. A Python process can drive the same engine on its own, and it can also point `scripts_dir` at these JavaScript files. See the [Python Bindings](python.md) guide. Apps call custom script routes over HTTP with the [HTTP SDKs](sdk.md) (`send()`).
 
 Scripts run once at startup. Custom routes registered via `app.router().addRoute()` are stored in the Duktape heap and invoked by the C++ HTTP layer when matching requests arrive.
 

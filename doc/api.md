@@ -12,6 +12,7 @@ MantisBase REST APIs. This page is the index: entity CRUD, auth notes, middlewar
 | [Auth](auth.md) | Login, refresh, logout, OTP, OAuth, API keys |
 | [Scripting](scripting.md) | First-class JavaScript custom routes, hooks, and migrations |
 | [OpenAPI](openapi.yaml) | Machine-readable spec |
+| [HTTP SDKs](sdk.md) | JavaScript, Python, Go, and C++ clients |
 
 ---
 

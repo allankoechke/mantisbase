@@ -60,7 +60,7 @@ curl http://localhost:7070/api/v1/entities/posts
 
 That's it — you have a full backend with auth, realtime, and file uploads in under a minute.
 
-Extend that binary with JavaScript in `scripts/main.mb.js`, and keep schema history in `migrations/*.js`. Python can embed the same server on its own, and it can load those JavaScript files when you want both. Language SDKs for calling the HTTP API from other apps come later.
+Extend that binary with JavaScript in `scripts/main.mb.js`, and keep schema history in `migrations/*.js`. Python can embed the same server on its own, and it can load those JavaScript files when you want both. Call the HTTP API from apps with the [HTTP SDKs](doc/sdk.md) (`npm install mantisbase-sdk`, `pip install mantisbase-sdk`).
 
 ---
 
@@ -139,6 +139,7 @@ Set `MB_JWT_SECRET` in production for secure token signing. See the [CLI Referen
 | **Embed in C++** | Add as a CMake submodule and `#include <mantisbase/mantisbase.h>` in your app → [Embedding Guide](doc/embedding.md) |
 | **Python package** | `pip install mantisbase` (CPython 3.10–3.14 wheels; Windows ARM64 from 3.11) → [Python Bindings](doc/python.md) |
 | **C++ dev package** | Prebuilt shared library + headers, no source build (`*-linux-cpp-dev.zip`, `*-windows-cpp-dev.zip`, `*-darwin-cpp-dev.zip`) → [C++ Dev Package Guide](doc/cpp-dev-package.md) |
+| **HTTP SDKs** | JS / Python / Go / C++ clients for `/api/v1/` → [HTTP SDKs](doc/sdk.md) |
 
 > **Requirements**: C++20 compiler (GCC/MinGW 13+, Apple Clang 15+). Linux builds need `libpq-dev` and `uuid-dev`, macOS builds need `brew install libpq ossp-uuid` for PostgreSQL support. No external runtime dependencies — everything is bundled.
 
@@ -165,6 +166,7 @@ Set `MB_JWT_SECRET` in production for secure token signing. See the [CLI Referen
 | [Health Check](doc/healthcheck.md) | Readiness endpoint |
 | [Scripting](doc/scripting.md) | First-class JavaScript routes, requests, workers, and migrations |
 | [Python](doc/python.md) | Secondary embedding (`pip install mantisbase`); can also load the JS scripts |
+| [HTTP SDKs](doc/sdk.md) | JavaScript, Python, Go, and C++ clients for the REST API |
 | [Embedding](doc/embedding.md) | Use MantisBase as a C++ library |
 
 Full API docs: [docs.mantisbase.dev](https://allankoechke.github.io/mantisbase/)
