@@ -111,7 +111,7 @@ Keyword names are snake_case. Any other keyword is ignored, including the camelC
 
 `mantisbase.version()` returns the same version string.
 
-Schema JSON matches the REST schema body. See the [API Reference](api.md) for field types, rules, and indexes.
+Schema JSON matches the REST schema body. See [Schemas](schemas.md) for field types, rules, and indexes. Field keys include `hidden` (omit from responses), `writable` (`false` rejects client writes), type `password` (always hidden, stored as a bcrypt hash), type `secret` (encrypted at rest, returned as `********`), and type `file` (`multiple` stores several names; modifiers `name+` / `name-` add or drop names).
 
 ## Router
 
@@ -189,6 +189,7 @@ Calling a `Middleware` as `mw(req, res)` returns `True` when the chain should co
 | `file_metadata()` | File metadata dict after `parse_form`. |
 | `parse_form(entity)` | Map multipart fields onto an entity. No-op for JSON. |
 | `write_files(entity)` / `undo_files(entity)` | Store or roll back uploaded files for that entity name. |
+| `apply_file_field_modifiers(entity, existing=None)` | Apply `field+` / `field-` gallery modifiers on the parsed body. Pass the existing record on PATCH. |
 | `remote_addr`, `remote_port`, `local_addr`, `local_port` | Peer and local socket. |
 | `is_guest()`, `is_admin()`, `is_user()` | Auth flags set by auth middleware. |
 | `has_key(key)`, `get(key)`, `get_or(key, default)`, `set(key, value)` | Per-request attributes. `set` stores a JSON value. `get` reads JSON values and plain strings, bools, and numbers left by C++ middleware (including `auth` and `verification`). |
@@ -260,7 +261,8 @@ with app.db.transaction() as tx:
 | `read(id, opts=None)` | One row, or `None`. |
 | `update(id, data, opts=None)` | Patch and return the row. |
 | `remove(id)` / `delete(id)` | Delete one row. |
-| `count(filter=None)` | Row count. `filter` is `{field: value}`. |
+| `create_many(records)` / `update_many(records)` / `remove_many(ids)` | Batch write. At most 100 items. File fields are rejected. Returns `{items, ok, failed}`. `update_many` items need a string `id`. `remove_many` accepts id strings or `{id}` objects. |
+| `count(filter=None)` | Row count. `filter` is `{field: value}` or operator objects such as `{"price": {"gte": 10}}`. |
 | `is_empty()`, `record_exists(id)` | Existence checks. |
 | `find_by_columns(value, columns)` | First row matching `value` in any of those columns, or `None`. |
 
@@ -271,8 +273,10 @@ List options:
 - `filter` — `{field: value}` equality filters, as a dict or a JSON string. Operator objects such as `{"price": {"gte": 10}}` are also accepted.
 - `sort` — `created:desc` or another comma-separated field list. `id` is always the tie-break.
 - `fields` — comma-separated names or a list of columns to return. `id` is always included.
+- `expand` — comma-separated names or a list of foreign-key fields. Related rows load without HTTP access-rule checks. Password, hidden, and secret fields on related rows stay redacted.
+- `decrypt_secrets` — when true, return decrypted `secret` values. Accepted by `list`, `list_page`, and `read`.
 
-`list`, `list_page`, `read`, `create`, and `update` omit password fields and any field marked `hidden: true`. `secret` fields are returned as `********`. `read(id, {"keep_passwords": True})` returns password hashes and still omits other hidden fields. `read(id, {"decrypt_secrets": True})` returns decrypted secrets. A field with `writable: false` is rejected on create and update.
+`list`, `list_page`, `read`, `create`, and `update` omit password fields and any field marked `hidden: true`. `secret` fields are returned as `********`. `read(id, {"keep_passwords": True})` returns password hashes and still omits other hidden fields. `list`, `list_page`, and `read` accept `{"decrypt_secrets": True}` to return decrypted secrets. A field with `writable: false` is rejected on create and update. Batch helpers skip HTTP access rules the same way.
 
 ```python
 page = app.entity("notes").list_page({
@@ -395,6 +399,8 @@ app.logs.info("Notes", "Created", details=note["id"], data={"title": note["title
 
 `app.rt.notify_change()` wakes the database worker so it drains the change log. `add_hooks(entity)` and `drop_hooks(entity)` install or remove the database triggers or poll hooks for one table. `broadcast(event)` and `app.router.broadcast(event)` push an event to current SSE and WebSocket subscribers without waiting for the database worker.
 
+`create_channel(body, opts=None)`, `publish_channel(name, payload, opts=None)`, and `delete_channel(name, opts=None)` manage process-local user channels. `body` needs `name` and may set `publish` / `subscribe` to `public`, `auth`, or `owner`. Optional `opts` may set `owner_entity` and `owner_id`. When those are omitted, the call uses the first admin, otherwise an in-process script identity. A failed call raises `MantisError`.
+
 `app.router.sse` is the session manager:
 
 | Member | Purpose |
@@ -405,7 +411,7 @@ app.logs.info("Notes", "Created", details=note["id"], data={"title": note["title
 | `is_running()` | Whether cleanup is running. |
 | `ws_connection_count()` | Active WebSocket connections. |
 
-Clients still connect through `GET /api/v1/realtime` and the WebSocket endpoint. See the [API Reference](api.md).
+Clients still connect through `GET /api/v1/realtime` and the WebSocket endpoint. See [Realtime](realtime.md).
 
 ## Mailer
 

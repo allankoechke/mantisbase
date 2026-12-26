@@ -28,6 +28,7 @@
 
 namespace mb {
     class MantisBase;
+    class MbRequest;
 
     using json = nlohmann::json;
 
@@ -177,6 +178,29 @@ namespace mb {
                                        const std::string &name,
                                        const json &payload);
         ChannelOpResult deleteChannel(const RealtimeAuthSnapshot &auth, const std::string &name);
+
+        /**
+         * Bind the current JS route request so in-process channel helpers can
+         * reuse that caller's auth. Pass `nullptr` to clear the binding.
+         */
+        static void bindScriptRequest(MbRequest *req);
+
+        /**
+         * Auth for in-process channel helpers.
+         *
+         * Uses the bound script request when present. Otherwise reads optional
+         * `owner_entity` / `owner_id` from @p opts, or falls back to the first
+         * admin, then a synthetic in-process identity.
+         */
+        [[nodiscard]] RealtimeAuthSnapshot callerAuth(const json &opts = json::object()) const;
+
+        /** Create a channel using @ref callerAuth. */
+        ChannelOpResult createChannelForCaller(const json &body, const json &opts = json::object());
+        /** Publish to a channel using @ref callerAuth. */
+        ChannelOpResult publishChannelForCaller(const std::string &name, const json &payload,
+                                                const json &opts = json::object());
+        /** Delete a channel using @ref callerAuth. */
+        ChannelOpResult deleteChannelForCaller(const std::string &name, const json &opts = json::object());
 
         [[nodiscard]] size_t sseCount() const;
         [[nodiscard]] size_t wsCount() const;

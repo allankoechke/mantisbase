@@ -515,6 +515,16 @@ void mb::MbRtDbWorker::runSQlite() {
     constexpr int kBatchSize = 100;
     constexpr int kPruneThreshold = 500;
 
+    // Skip rows that already exist at worker start. Autoincrement ids stay
+    // ordered even when several writes share one CURRENT_TIMESTAMP second.
+    if (last_id < 0 && sql_ro) {
+        int max_id = 0;
+        soci::indicator ind = soci::i_null;
+        *sql_ro << "SELECT MAX(id) FROM mb_change_log", soci::into(max_id, ind);
+        last_id = (ind == soci::i_ok) ? max_id : 0;
+        m_lastPrunedId = last_id;
+    }
+
     while (m_running.load()) {
         {
             std::unique_lock lock(mtx);
@@ -532,20 +542,11 @@ void mb::MbRtDbWorker::runSQlite() {
         // writes is delivered promptly rather than one batch per wake-up.
         try {
             while (m_running.load()) {
-                soci::rowset<soci::row> row_set
-                        = last_id < 0
-                              ? (
-                                  sql_ro->prepare <<
-                                  "SELECT id, timestamp, type, entity, row_id, old_data, new_data, changed_cols from mb_change_log "
-                                  "WHERE timestamp > :ts ORDER BY id ASC LIMIT 100"
-                                  , soci::use(last_ts)
-                              )
-                              : (
-                                  sql_ro->prepare <<
-                                  "SELECT id, timestamp, type, entity, row_id, old_data, new_data, changed_cols from mb_change_log "
-                                  "WHERE id > :last_id ORDER BY id ASC LIMIT 100"
-                                  , soci::use(last_id)
-                              );
+                soci::rowset<soci::row> row_set =
+                    (sql_ro->prepare <<
+                     "SELECT id, timestamp, type, entity, row_id, old_data, new_data, changed_cols from mb_change_log "
+                     "WHERE id > :last_id ORDER BY id ASC LIMIT 100",
+                     soci::use(last_id));
 
                 json res = json::array();
                 size_t batch_rows = 0;
@@ -709,9 +710,9 @@ void mb::MbRtDbWorker::hydrateSqliteChange(mb::json &event) const {
 }
 
 void mb::MbRtDbWorker::pruneChangeLog(const int up_to_id) {
-    // The poller connection (sql_ro) is read-only, so acquire a writable
+    // The change-log connection (sql_ro) is read-only, so acquire a writable
     // session from the main pool for the delete. The pk index on `id` makes
-    // this a cheap range delete, and WAL lets it run alongside the poller.
+    // this a cheap range delete, and WAL lets it run alongside that reader.
     try {
         const auto write_sql = mApp.db().session();
         *write_sql << "DELETE FROM mb_change_log WHERE id <= :id", soci::use(up_to_id);
@@ -828,7 +829,7 @@ bool mb::MbRtDbWorker::initSQLite() {
     auto audit_db_path = joinPaths(mApp.dataDir(), "mantis.db").string();
 
     try {
-        // Read-only poller connection. Private cache + WAL lets it read the
+        // Read-only change-log connection. Private cache + WAL lets it read the
         // latest committed snapshot alongside the writable pool; shared_cache is
         // intentionally not enabled (legacy, discouraged with WAL).
         auto sqlite_conn_str = std::format(
@@ -883,5 +884,46 @@ bool mb::MbRtDbWorker::initPSQL() {
     mApp.logger().debug("PSQL Notify Worker",
                    "Connected and listening on channel 'mb_db_changes'");
     return true;
+}
+#endif
+
+namespace {
+    mb::json channelJsonOrThrow(const mb::ChannelOpResult &result) {
+        if (!result.ok) {
+            throw mb::MbException(result.status, result.error);
+        }
+        return result.data;
+    }
+}
+
+mb::json mb::MbRealtimeDB::createChannel(const json &body, const json &opts) const {
+    return channelJsonOrThrow(mbApp().router().sseMgr().hub().createChannelForCaller(body, opts));
+}
+
+mb::json mb::MbRealtimeDB::publishChannel(const std::string &name, const json &payload, const json &opts) const {
+    return channelJsonOrThrow(mbApp().router().sseMgr().hub().publishChannelForCaller(name, payload, opts));
+}
+
+mb::json mb::MbRealtimeDB::deleteChannel(const std::string &name, const json &opts) const {
+    return channelJsonOrThrow(mbApp().router().sseMgr().hub().deleteChannelForCaller(name, opts));
+}
+
+#ifdef MB_SCRIPTING_ENABLED
+namespace {
+    mb::MbScriptJson channelResultOrThrow(const mb::ChannelOpResult &result) {
+        return mb::MbScriptJson(channelJsonOrThrow(result));
+    }
+}
+
+mb::MbScriptJson mb::MbRealtimeDB::createChannelJs(const MbScriptJson &body) const {
+    return channelResultOrThrow(mbApp().router().sseMgr().hub().createChannelForCaller(body.value));
+}
+
+mb::MbScriptJson mb::MbRealtimeDB::publishChannelJs(const std::string &name, const MbScriptJson &payload) const {
+    return channelResultOrThrow(mbApp().router().sseMgr().hub().publishChannelForCaller(name, payload.value));
+}
+
+mb::MbScriptJson mb::MbRealtimeDB::deleteChannelJs(const std::string &name) const {
+    return channelResultOrThrow(mbApp().router().sseMgr().hub().deleteChannelForCaller(name));
 }
 #endif

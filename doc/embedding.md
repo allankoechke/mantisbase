@@ -44,7 +44,7 @@ Download the prebuilt C++ dev package for your OS from
 # set(MantisBase_DIR "/path/to/mantisbase-darwin-cpp-dev/cmake")
 
 set(MantisBase_DIR "/path/to/mantisbase-linux-cpp-dev/cmake")
-find_package(MantisBase REQUIRED)
+find_package(MantisBase 0.5 REQUIRED)
 target_link_libraries(my_app PRIVATE mantisbase::shared)
 ```
 
@@ -137,7 +137,7 @@ Reach auth, entities, and database APIs through your owned app instance:
 auto app = mb::MantisBase::create(config);
 
 // JWT tokens
-mb::json claims = {{"id", "user123"}, {"table", "users"}};
+mb::json claims = {{"id", "user123"}, {"entity", "users"}};
 std::string jwt = app->auth().createToken(claims);
 
 // API keys (raw secret returned once at creation)

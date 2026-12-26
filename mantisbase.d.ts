@@ -84,10 +84,59 @@ interface MantisBaseApp {
     rt(): MbRealtime;
     /** Outbound SMTP mailer. */
     mailer(): MbMailer;
+    /**
+     * Entity CRUD handle. In-process calls skip HTTP access rules, same as Python.
+     * Throws when the entity does not exist.
+     */
+    entity(name: string): MbEntity;
+    /** `true` when an entity schema with `name` is loaded. */
+    hasEntity(name: string): boolean;
     /** Migration-only schema helpers. Present while a JS migration callback runs. */
     schemas: MbMigrationSchemas;
     /** Load an additional script relative to `scriptsDir`. */
     loadScript(path: string): void;
+}
+
+/** Entity handle returned by `app.entity(name)`. */
+interface MbEntity {
+    readonly id: string;
+    readonly name: string;
+    readonly type: string;
+    schema(): object;
+    fields(): object[];
+    create(record: object, opts?: object): object;
+    list(opts?: MbEntityListOpts): object[];
+    listPage(opts?: MbEntityListOpts): { items: object[]; has_more: boolean };
+    /** `null` when the record is missing. */
+    read(id: string, opts?: MbEntityReadOpts): object | null;
+    update(id: string, data: object, opts?: object): object;
+    remove(id: string): void;
+    count(filter?: object): number;
+    createMany(records: object[]): MbEntityBatchResult;
+    updateMany(records: object[]): MbEntityBatchResult;
+    removeMany(ids: Array<string | { id: string }>): MbEntityBatchResult;
+}
+
+interface MbEntityListOpts {
+    pagination?: { limit?: number; after?: string };
+    filter?: object | string;
+    sort?: string;
+    fields?: string | string[];
+    expand?: string | string[];
+    decrypt_secrets?: boolean;
+}
+
+interface MbEntityReadOpts {
+    fields?: string | string[];
+    expand?: string | string[];
+    keep_passwords?: boolean;
+    decrypt_secrets?: boolean;
+}
+
+interface MbEntityBatchResult {
+    items: object[];
+    ok: number;
+    failed: number;
 }
 
 /** Router unit returned by `app.router()`. */
@@ -150,6 +199,26 @@ interface MbRequest {
     getPathParam(key: string): string;
     /** `true` when the request body is `multipart/form-data`. */
     isMultipartFormData(): boolean;
+    /** Parsed JSON or multipart body. Throws on malformed JSON. */
+    json(): any;
+    /** Multipart parts. Empty for non-multipart bodies. */
+    formData(): Array<{ name: string; filename: string; content_type: string; content: string }>;
+    /** File field metadata after `parseForm`. */
+    filesMetadata(): object;
+    /** Map multipart fields onto `entityName`. No-op for JSON bodies. */
+    parseForm(entityName: string): void;
+    /** Persist uploaded files for `entityName`. */
+    writeFiles(entityName: string): void;
+    /** Remove files written by `writeFiles` after a failed write. */
+    undoFiles(entityName: string): void;
+    /** Apply `field+` / `field-` gallery modifiers. Pass the existing record on PATCH. */
+    applyFileFieldModifiers(entityName: string, existing?: object): void;
+    cookie(key: string): string;
+    bearerToken(): string;
+    authToken(): string;
+    isGuest(): boolean;
+    isAdmin(): boolean;
+    isUser(): boolean;
 
     /** `true` when the per-request context store contains `key`. */
     hasKey(key: string): boolean;
@@ -437,6 +506,12 @@ interface MbRealtime {
     addDbHooks(entityName: string): void;
     /** Remove database change hooks for `entityName`. */
     dropDbHooks(entityName: string): void;
+    /** Create an in-memory channel. Uses the current route auth when called from a handler. */
+    createChannel(body: { name: string; publish?: string; subscribe?: string }): object;
+    /** Publish `payload` to a channel. */
+    publishChannel(name: string, payload: any): object;
+    /** Delete a channel owned by the current caller. */
+    deleteChannel(name: string): object;
 }
 
 /** C++ middleware factories. Each returns a `(req, res) => boolean` function. */
@@ -489,6 +564,10 @@ interface MbUtils {
     safeContentType(extension: string): string;
     /** `true` for `true`, `1`, `on`, and `yes`. */
     strToBool(value: string): boolean;
+    /** Encode an entity name as a Sqids schema id. */
+    encodeNameSqid(name: string): string;
+    /** Decode a Sqids schema id, or `null` when the value is not a name id. */
+    decodeNameSqid(encoded: string): string | null;
 }
 
 /** Options for `MbHttp.fetch` and the method helpers. */

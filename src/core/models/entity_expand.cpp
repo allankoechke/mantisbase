@@ -198,8 +198,8 @@ namespace mb {
         return names;
     }
 
-    void expandEntityRecords(const MantisBase &app, const MbEntity &entity, Records &records, const std::string &expand,
-                             const MbAccessEvalContext &ctx, const ExpandParentOp parent_op) {
+    void expandEntityRecordsImpl(const MantisBase &app, const MbEntity &entity, Records &records, const std::string &expand,
+                                 const MbAccessEvalContext *ctx, const ExpandParentOp parent_op) {
         const auto names = parseExpandParam(entity, expand);
         if (names.empty() || records.empty()) {
             return;
@@ -212,7 +212,7 @@ namespace mb {
             }
 
             const auto related = app.entity(expand_field.related_entity);
-            if (!callerMayExpand(related, ctx, parent_op)) {
+            if (ctx != nullptr && !callerMayExpand(related, *ctx, parent_op)) {
                 continue;
             }
 
@@ -251,6 +251,16 @@ namespace mb {
                 record[expand_field.name] = it->second;
             }
         }
+    }
+
+    void expandEntityRecords(const MantisBase &app, const MbEntity &entity, Records &records, const std::string &expand,
+                             const MbAccessEvalContext &ctx, const ExpandParentOp parent_op) {
+        expandEntityRecordsImpl(app, entity, records, expand, &ctx, parent_op);
+    }
+
+    void expandEntityRecordsTrusted(const MantisBase &app, const MbEntity &entity, Records &records,
+                                    const std::string &expand) {
+        expandEntityRecordsImpl(app, entity, records, expand, nullptr, ExpandParentOp::List);
     }
 
     void expandEntityRecordsFromRequest(MbRequest &req, const MbEntity &entity, Records &records,

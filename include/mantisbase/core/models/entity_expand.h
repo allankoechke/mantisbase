@@ -30,8 +30,9 @@ namespace mb {
     /**
      * @brief Parse `expand` into foreign-key field names declared on @p entity.
      *
-     * Names are comma-separated. Duplicates are ignored. Nested paths are not
-     * supported (depth 1).
+     * Names are comma-separated. Script and Python callers may also pass a JSON
+     * list, which is joined before this parser. Duplicates are ignored. Nested
+     * paths are not supported (depth 1).
      *
      * @throws MbException 400 when a token is empty, unknown, or not a foreign key.
      */
@@ -49,6 +50,16 @@ namespace mb {
     MANTISBASE_API void expandEntityRecords(const MantisBase &app, const MbEntity &entity, Records &records,
                                             const std::string &expand, const MbAccessEvalContext &ctx,
                                             ExpandParentOp parent_op);
+
+    /**
+     * @brief Expand related rows without evaluating HTTP access rules.
+     *
+     * Used by in-process `list`/`read` callers (scripts, Python, C++). Related
+     * records are still redacted: password and hidden fields are omitted and
+     * secrets are masked. Missing related rows leave the original key in place.
+     */
+    MANTISBASE_API void expandEntityRecordsTrusted(const MantisBase &app, const MbEntity &entity, Records &records,
+                                                   const std::string &expand);
 
     /**
      * @brief Expand records using the `expand` query parameter when it is present.

@@ -42,6 +42,16 @@ Once extracted, run the app like this:
 
 This starts the MantisBase server on port 7070, bound to localhost. You can now access its REST API or embedded dashboard.
 
+## Build from Source
+
+```bash
+git clone --recurse-submodules https://github.com/allankoechke/mantisbase.git
+cd mantisbase
+cmake -B build
+cmake --build build
+./build/bin/mantisbase serve
+```
+
 ## Admin Dashboard
 
 MantisBase includes a powerful web-based admin dashboard that provides a visual interface for managing your data. The dashboard is **essential** for development and data management:

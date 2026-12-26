@@ -71,6 +71,7 @@ namespace mb {
                     if (flag == "1" || flag == "true")
                         read_opts["decrypt_secrets"] = true;
                 }
+                // REST expand is rule-checked after read; do not pass `expand` into read().
                 std::vector<std::string> expand_fields;
                 if (req.hasQueryParam("expand")) {
                     expand_fields = parseExpandParam(entity, req.queryParamValue("expand"));
@@ -147,6 +148,7 @@ namespace mb {
                     if (flag == "1" || flag == "true")
                         opts["decrypt_secrets"] = true;
                 }
+                // REST expand is rule-checked after listPage; do not pass `expand` into list opts.
                 std::vector<std::string> expand_fields;
                 if (req.hasQueryParam("expand")) {
                     expand_fields = parseExpandParam(entity, req.queryParamValue("expand"));

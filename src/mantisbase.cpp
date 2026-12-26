@@ -8,6 +8,8 @@
 #ifdef MB_SCRIPTING_ENABLED
 #include "../include/mantisbase/scripting/scripting_engine.h"
 #include "../include/mantisbase/scripting/migration_schemas.h"
+#include "../include/mantisbase/scripting/script_entity.h"
+#include <deque>
 #endif
 
 #include <cmrc/cmrc.hpp>
@@ -799,6 +801,13 @@ namespace mb {
 
     MbMigrationSchemas *MantisBase::duk_schemas() const {
         return m_migrationSchemas.get();
+    }
+
+    MbScriptEntity *MantisBase::duk_entity(const std::string &entity_name) const {
+        (void) entity(entity_name);
+        thread_local std::deque<MbScriptEntity> handles;
+        handles.emplace_back(*this, entity_name);
+        return &handles.back();
     }
 
     void MantisBase::loadScriptJs(const std::string &relativePath) const {

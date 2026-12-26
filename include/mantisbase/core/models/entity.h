@@ -3,7 +3,10 @@
  * @brief MbEntity class for database table operations and CRUD functionality.
  *
  * Represents a database table/entity with schema information and provides
- * methods for creating, reading, updating, and deleting records.
+ * methods for creating, reading, updating, and deleting records. List and read
+ * accept query opts (`filter`, `sort`, `fields`, `expand`, `decrypt_secrets`).
+ * Batch helpers `createMany` / `updateMany` / `removeMany` cap at
+ * @ref MAX_BATCH_SIZE and reject file fields.
  */
 
 #ifndef MANTISBASE_ENTITY_H
@@ -84,7 +87,7 @@ namespace mb {
         // --------------- DB TABLE OPS ------------------ //
         /**
          * @brief Get entity unique identifier.
-         * @return MbEntity ID string
+         * @return `mbt_` plus a Sqids encoding of the entity name
          */
         [[nodiscard]] std::string id() const;
 
@@ -216,6 +219,10 @@ namespace mb {
          *   appended as a tie-break. Default is `id` ascending.
          * - `fields` — comma-separated or JSON list of columns to return. `id`
          *   is always included. Password and hidden fields stay omitted.
+         * - `expand` — comma-separated or JSON list of foreign-key field names.
+         *   Related rows are loaded without HTTP access-rule checks. Password,
+         *   hidden, and secret fields on related rows stay redacted.
+         * - `decrypt_secrets` — when true, return decrypted `secret` values.
          *
          * @param opts Optional list parameters
          * @return Page of records and whether more rows exist
@@ -235,6 +242,7 @@ namespace mb {
          * @param opts `keep_passwords` (bool) includes password-typed fields.
          *        `decrypt_secrets` (bool) returns decrypted `secret` values instead of the mask.
          *        `fields` projects the returned columns (`id` is always kept).
+         *        `expand` loads related foreign-key rows without HTTP rule checks.
          * @return Optional record JSON if found, nullopt otherwise
          */
         [[nodiscard]] std::optional<Record> read(const std::string &id, const json &opts = json::object()) const;
@@ -254,6 +262,29 @@ namespace mb {
          */
         void remove(const std::string &id) const;
 
+        /**
+         * @brief Create many records in one call.
+         *
+         * Accepts at most @ref MAX_BATCH_SIZE objects and rejects file fields.
+         * Malformed items fail the whole call. Per-item write errors are
+         * returned in `{items, ok, failed}`.
+         */
+        [[nodiscard]] json createMany(const json &records) const;
+
+        /**
+         * @brief Update many records in one call.
+         *
+         * Each item must include a string `id`. Same limits as @ref createMany.
+         */
+        [[nodiscard]] json updateMany(const json &records) const;
+
+        /**
+         * @brief Delete many records in one call.
+         *
+         * Each item is an id string or `{id}` object. Same size limit as @ref createMany.
+         */
+        [[nodiscard]] json removeMany(const json &ids) const;
+
         // --------------- SCHEMA OPS ------------------ //
         /**
          * @brief Get complete entity schema JSON.
@@ -263,7 +294,7 @@ namespace mb {
 
         /**
          * @brief Count records in the entity table, optionally matching a filter.
-         * @param filter JSON object of `{field: value}` equality filters (same shape as list `filter`)
+         * @param filter JSON object matching list `filter` (scalar equality or operator objects)
          * @return Number of matching records
          */
         [[nodiscard]] int countRecords(const json &filter = json::object()) const;

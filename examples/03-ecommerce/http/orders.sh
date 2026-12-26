@@ -49,6 +49,11 @@ if [[ -n "${USER_ID:-}" && -n "${PRODUCT_ID:-}" ]]; then
     -H "Content-Type: application/json" \
     -d "{\"label\": \"Order #1\", \"product_id\": \"$PRODUCT_ID\", \"user_id\": \"$USER_ID\"}" \
     -w "\nHTTP %{http_code}\n"
+
+  echo "=== List orders with expand ==="
+  curl -sS "$BASE_URL/api/v1/entities/orders?expand=user_id,product_id" \
+    -H "Authorization: Bearer $TOKEN" | head -c 500
+  echo
 fi
 
 echo "=== Order with bad user_id (expect 400) ==="

@@ -34,8 +34,8 @@ services:
       - ../07-scripting/scripts:/mb/scripts:ro
     environment:
       MB_JWT_SECRET: ${MB_JWT_SECRET:?MB_JWT_SECRET must be set}
-      MB_DB: postgresql
-      MB_DB_URL: ${MB_DB_URL:?MB_DB_URL must be set}
+      MB_DATABASE_TYPE: postgresql
+      MB_DATABASE_URL: ${MB_DATABASE_URL:?MB_DATABASE_URL must be set}
     deploy:
       resources:
         limits:

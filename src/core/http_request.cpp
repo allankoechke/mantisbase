@@ -12,7 +12,9 @@
 
 #ifdef MB_SCRIPTING_ENABLED
 #include "../../include/mantisbase/scripting/scripting_engine.h"
+#include "../../include/mantisbase/scripting/duk_json.h"
 #include <dukglue/dukglue.h>
+#include <duktape.h>
 #endif
 
 namespace mb {
@@ -701,6 +703,45 @@ namespace mb {
         }
         default:
             duk_error(ctx, DUK_ERR_TYPE_ERROR, "Unsupported type stored for key '%s'", key.c_str());
+        }
+    }
+
+    MbScriptJson MbRequest::jsonJs() const {
+        return MbScriptJson(jsonBody());
+    }
+
+    MbScriptJson MbRequest::formDataJs() const {
+        json parts = json::array();
+        for (const auto &part: formData()) {
+            parts.push_back({
+                {"name", part.name},
+                {"filename", part.filename},
+                {"content_type", part.content_type},
+                {"content", part.content}
+            });
+        }
+        return MbScriptJson(parts);
+    }
+
+    MbScriptJson MbRequest::filesMetadataJs() const {
+        return MbScriptJson(filesMetadata());
+    }
+
+    void MbRequest::parseFormJs(const std::string &entity_name) const {
+        parseFormDataToEntity(mbApp().entity(entity_name));
+    }
+
+    duk_ret_t MbRequest::applyFileFieldModifiersJs(duk_context *ctx) const {
+        try {
+            const char *entity_name = duk_require_string(ctx, 0);
+            json existing = json::object();
+            if (duk_get_top(ctx) >= 2 && !duk_is_null_or_undefined(ctx, 1)) {
+                existing = dukglue::types::DukType<MbScriptJson>::read<MbScriptJson>(ctx, 1).value;
+            }
+            applyFileFieldModifiers(mbApp().entity(entity_name ? entity_name : ""), existing);
+            return 0;
+        } catch (const std::exception &e) {
+            return duk_error(ctx, DUK_ERR_ERROR, "%s", e.what());
         }
     }
 #else

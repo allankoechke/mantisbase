@@ -26,6 +26,7 @@
 namespace mb {
     class MbScriptingEngine;
     class MbMigrationSchemas;
+    class MbScriptEntity;
 }
 #endif
 
@@ -120,7 +121,7 @@ namespace mb
          * cfg["dev"] = true;
          * cfg["serve"] = json::object();
          * auto app = MantisBase::create(cfg);
-         * auto token = app->auth().createToken({{"id", "u1"}, {"table", "users"}});
+         * auto token = app->auth().createToken({{"id", "u1"}, {"entity", "users"}});
          * return app->run();
          * @endcode
          *
@@ -393,6 +394,7 @@ namespace mb
         [[nodiscard]] MbRealtimeDB *duk_rt() const;
         [[nodiscard]] MbMailer *duk_mailer() const;
         [[nodiscard]] MbMigrationSchemas *duk_schemas() const;
+        [[nodiscard]] MbScriptEntity *duk_entity(const std::string &entity_name) const;
         [[nodiscard]] MbScriptingEngine *scripting() const { return m_scripting.get(); }
 #endif
 
@@ -421,8 +423,8 @@ namespace mb
         void initJSEngine();
 
         /**
-         * @brief Load startup `.js` file `index.mantis.js` from the mantis
-         * scripts directory.
+         * @brief Load startup `.js` file `main.mb.js` from the mantis
+         * scripts directory. Falls back to deprecated `index.mantis.js`.
          */
         void loadStartScript() const;
 

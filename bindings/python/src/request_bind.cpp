@@ -91,6 +91,14 @@ void register_request(nb::module_ &m) {
                 "Map a multipart body onto an entity. No-op for JSON bodies.")
             .def("write_files", &mb::MbRequest::writeFiles, nb::arg("entity"))
             .def("undo_files", &mb::MbRequest::undoWrittenFiles, nb::arg("entity"))
+            .def(
+                "apply_file_field_modifiers",
+                [](const mb::MbRequest &self, const mb::MbEntity &entity, nb::handle existing) {
+                    const nlohmann::json current = mbpy::object_or_empty(existing);
+                    self.applyFileFieldModifiers(entity, current);
+                },
+                nb::arg("entity"), nb::arg("existing") = nb::none(),
+                "Apply field+ / field- gallery modifiers. Pass the existing record on PATCH.")
             .def("has_key", &mb::MbRequest::hasKey, nb::arg("key"))
             .def(
                 "get",

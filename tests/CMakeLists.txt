@@ -30,6 +30,7 @@ file(GLOB TEST_FILES
         unit/test_metrics.cpp
         unit/test_models.cpp
         unit/test_entity_create.cpp
+        unit/test_entity_script_apis.cpp
         unit/test_expr_eval.cpp
         unit/test_jwt.cpp
         unit/test_access_rules.cpp

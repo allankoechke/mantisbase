@@ -37,6 +37,8 @@ export USER_TOKEN=<token_from_auth_example_or_login>
 | Action | MbAuth | Expected status |
 |--------|------|-----------------|
 | List posts | None | 200 |
+| Sort/fields query | None | 200 |
+| Batch create | User JWT | 201 |
 | Create post | User JWT | 201 |
 | Create post | None | 401 |
 | Update own post (matching `author_id`) | User JWT | 200 |

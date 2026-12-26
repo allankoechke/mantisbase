@@ -35,6 +35,7 @@ GET /api/v1/files/documents/<filename>
 | Create with file field | 201, filename in response |
 | Fetch file by URL | 200 with file bytes |
 | Path traversal in filename | Sanitized/rejected |
+| PATCH with `gallery+` / `gallery-` | 200, omitted files stay |
 
 ## Next steps
 

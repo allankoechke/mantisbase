@@ -1,6 +1,8 @@
 #include "../../include/mantisbase/core/realtime_hub.h"
 
+#include "../../include/mantisbase/core/http.h"
 #include "../../include/mantisbase/core/models/entity.h"
+#include "../../include/mantisbase/core/realtime_session.h"
 #include "../../include/mantisbase/mantisbase.h"
 #include "../../include/mantisbase/utils/utils.h"
 
@@ -11,6 +13,43 @@
 
 namespace mb {
     namespace {
+        thread_local MbRequest *t_script_request = nullptr;
+
+        json stringOpt(const json &opts, const char *key) {
+            if (!opts.is_object() || !opts.contains(key) || !opts[key].is_string()) {
+                return nullptr;
+            }
+            return opts[key];
+        }
+
+        RealtimeAuthSnapshot makeInProcessAuth(const MantisBase &app, const std::string &entity_name,
+                                               const std::string &id) {
+            RealtimeAuthSnapshot snap = makeGuestAuthSnapshot();
+            snap.auth["type"] = entity_name == "mb_admins" ? "admin" : "user";
+            snap.auth["mode"] = "inprocess";
+            snap.auth["auth_method"] = "inprocess";
+            snap.auth["entity"] = entity_name;
+            snap.auth["id"] = id;
+            snap.auth["user"] = json{{"id", id}};
+            if (!entity_name.empty() && !id.empty() && app.hasEntity(entity_name)) {
+                try {
+                    const auto entity = app.entity(entity_name);
+                    if (auto user = entity.read(id); user.has_value()) {
+                        auto record = *user;
+                        entity.omitHiddenFields(record);
+                        snap.auth["user"] = std::move(record);
+                    }
+                } catch (...) {
+                }
+            }
+            snap.verification = {
+                {"verified", true},
+                {"claims", {{"id", id}, {"entity", entity_name}}},
+                {"error", ""}
+            };
+            return snap;
+        }
+
         size_t jsonSize(const json &configs, const char *key, size_t fallback) {
             if (!configs.contains(key) || !configs[key].is_number_integer()) {
                 return fallback;
@@ -858,6 +897,50 @@ namespace mb {
         result.status = 200;
         result.data = {{"name", name}, {"topic", channelTopicForName(name)}};
         return result;
+    }
+
+    void RealtimeHub::bindScriptRequest(MbRequest *req) {
+        t_script_request = req;
+    }
+
+    // Bound JS request auth first; otherwise owner_entity/owner_id, first admin, then synthetic inprocess/script.
+    RealtimeAuthSnapshot RealtimeHub::callerAuth(const json &opts) const {
+        if (t_script_request != nullptr) {
+            return resolveRealtimeAuth(t_script_request->mbApp(),
+                                       resolveRealtimeToken(t_script_request->drogonRequest()));
+        }
+
+        const auto owner_entity = stringOpt(opts, "owner_entity");
+        const auto owner_id = stringOpt(opts, "owner_id");
+        if (owner_entity.is_string() && owner_id.is_string() &&
+            !owner_entity.get<std::string>().empty() && !owner_id.get<std::string>().empty()) {
+            return makeInProcessAuth(m_app, owner_entity.get<std::string>(), owner_id.get<std::string>());
+        }
+
+        if (m_app.hasEntity("mb_admins")) {
+            try {
+                const auto admins = m_app.entity("mb_admins").list({{"pagination", {{"limit", 1}}}});
+                if (!admins.empty() && admins.front().contains("id") && admins.front()["id"].is_string()) {
+                    return makeInProcessAuth(m_app, "mb_admins", admins.front()["id"].get<std::string>());
+                }
+            } catch (...) {
+            }
+        }
+
+        return makeInProcessAuth(m_app, "inprocess", "script");
+    }
+
+    ChannelOpResult RealtimeHub::createChannelForCaller(const json &body, const json &opts) {
+        return createChannel(callerAuth(opts), body);
+    }
+
+    ChannelOpResult RealtimeHub::publishChannelForCaller(const std::string &name, const json &payload,
+                                                         const json &opts) {
+        return publishChannel(callerAuth(opts), name, payload);
+    }
+
+    ChannelOpResult RealtimeHub::deleteChannelForCaller(const std::string &name, const json &opts) {
+        return deleteChannel(callerAuth(opts), name);
     }
 
     size_t RealtimeHub::sseCount() const {

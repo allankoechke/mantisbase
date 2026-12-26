@@ -24,7 +24,7 @@ API: `http://localhost:7070/api/v1/` — Admin: `http://localhost:7070/mb`
 
 | Topic | Guidance |
 |-------|----------|
-| **SQLite → PostgreSQL** | Export schemas with `migrate schema --to`, point new instance at PostgreSQL via `MB_DB_URL`, restore with `--from`. Migrate data separately (SQL dump or custom script). |
+| **SQLite → PostgreSQL** | Export schemas with `migrate schema --to`, point new instance at PostgreSQL via `MB_DATABASE_TYPE` and `MB_DATABASE_URL`, restore with `migrate schema --from`. Migrate data separately (SQL dump or custom script). |
 | **Connection pool** | PostgreSQL default pool size is 10 (`app.poolSize`). Increase for high concurrency; monitor DB connections. |
 | **Multiple instances** | Run separate containers behind a reverse proxy. Use shared PostgreSQL and shared `data` volume for files, or object storage for uploads. |
 | **Health checks** | `GET /api/v1/health` — readiness (DB + disk); use for load balancer / Docker probes ([healthcheck doc](../../doc/healthcheck.md)). |

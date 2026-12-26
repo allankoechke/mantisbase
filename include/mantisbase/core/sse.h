@@ -2,7 +2,7 @@
  * @file sse.h
  * @brief Server-Sent Events (SSE) manager for the realtime API.
  *
- * Exposes GET and POST /api/v1/realtime:
+ * Shares @ref RealtimeHub with WebSocket. Exposes GET and POST /api/v1/realtime:
  * - **GET /api/v1/realtime** — Opens an SSE connection (optional `topics` query). Returns
  *   `client_id` in the `connected` event.
  * - **POST /api/v1/realtime** — Sets topics for an existing session (JSON body: client_id,

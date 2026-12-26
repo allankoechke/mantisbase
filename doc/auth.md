@@ -46,7 +46,7 @@ If the entity is missing or does not meet these requirements, the route returns 
 | POST | `/api/v1/auth/<entity>/refresh` | Refresh an existing token |
 | POST | `/api/v1/auth/<entity>/logout` | Logout (invalidate token) |
 
-For admin authentication and initial setup, see [System Endpoints – Admin Accounts](api.md#admin-accounts) (`/api/v1/sys/admins/`).
+For admin authentication and initial setup, see [System Endpoints – Admin Accounts](sys.md#admin-accounts) (`/api/v1/sys/admins/`).
 
 ---
 
@@ -467,7 +467,7 @@ curl http://localhost:7070/api/v1/auth/verify \
 
 ## Admin Setup and Authentication
 
-Admin account setup and admin-only authentication use the `/api/v1/sys/admins/` namespace. See [System Endpoints – Admin Accounts](api.md#admin-accounts) in the API reference.
+Admin account setup and admin-only authentication use the `/api/v1/sys/admins/` namespace. See [System Endpoints – Admin Accounts](sys.md#admin-accounts) in the API reference.
 
 **Initial setup:** `POST /api/v1/sys/admins/setup` (only when no admin accounts exist)
 
@@ -570,7 +570,7 @@ OAuth requires a dedicated encryption key for client secrets at rest:
 |----------|----------|-------------|
 | `MB_OAUTH_ENCRYPTION_KEY` | **Yes, when OAuth is used** | At least 32 characters. Encrypts provider client secrets in the database. Does **not** fall back to `MB_JWT_SECRET`. |
 
-Set this in your environment or `.env` before enabling OAuth providers. See [Docker Guide](docker.md#environment-variables).
+Set this in your environment or `.env` before enabling OAuth providers. See [Docker Guide](docker.md#configuration).
 
 On callback, MantisBase exchanges the authorization code and **verifies the provider ID token signature** via the provider JWKS before trusting claims (`sub`, `email`, etc.).
 
@@ -625,7 +625,7 @@ auto url = oauth.buildAuthorizeUrl("users", "google", redirect_uri);
 
 ## Token Expiration
 
-By default, tokens expire after 1 hour. Use the refresh endpoint to extend token validity without requiring the user to log in again.
+User tokens expire after 24 hours (`sessionTimeout`, default `86400`). Admin tokens expire after 1 hour (`adminSessionTimeout`, default `3600`). Use the refresh endpoint to extend token validity without requiring the user to log in again.
 
 ---
 

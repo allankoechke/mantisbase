@@ -60,7 +60,7 @@ namespace mb {
 
         /**
          * @brief Get field unique identifier.
-         * @return Field ID string
+         * @return `mbf_` plus a Sqids encoding of the field name
          */
         [[nodiscard]] std::string id() const;
 
@@ -173,6 +173,9 @@ namespace mb {
 
         /**
          * @brief Set unique constraint (fluent interface).
+         *
+         * Schema JSON uses the key `unique`.
+         *
          * @param unique Unique flag
          * @return Reference to self for chaining
          */

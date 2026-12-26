@@ -3,10 +3,10 @@
 The base version is ``project(MantisBase VERSION x.y.z)`` in the repository
 CMakeLists.txt. On GitHub Actions, a release tag selects the PEP 440 form:
 
-- ``v0.4.9`` stays ``0.4.9``
-- ``v0.4.9-alpha.1`` becomes ``0.4.9a1``
-- ``v0.4.9-beta.1`` becomes ``0.4.9b1``
-- ``v0.4.9-rc.1`` becomes ``0.4.9rc1``
+- ``v0.5.0`` stays ``0.5.0``
+- ``v0.5.0-alpha.1`` becomes ``0.5.0a1``
+- ``v0.5.0-beta.1`` becomes ``0.5.0b1``
+- ``v0.5.0-rc.1`` becomes ``0.5.0rc1``
 
 ``MB_PYTHON_VERSION`` overrides the tag. The numeric part must still match
 the CMake version. A wheel built from the sdist reads ``_mb_version.txt``,

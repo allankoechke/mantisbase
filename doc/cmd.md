@@ -49,15 +49,15 @@ mantisbase serve [--host=<host>] [--port=<port>] [--pool-size=<int>] [--skip-adm
 | `--skip-admin-setup` | Skip first-boot admin browser setup | off |
 | `--metrics` | Expose `GET /api/v1/metrics` | off |
 
-`MB_SKIP_ADMIN_SETUP=1` also skips admin setup (even without the flag). `MB_METRICS=1` exposes the metrics endpoint (even without `--metrics`). The endpoint stays **404** while both are off. See [REST API Reference — Metrics](api.md#metrics).
+`MB_SKIP_ADMIN_SETUP=1` also skips admin setup (even without the flag). `MB_METRICS=1` exposes the metrics endpoint (even without `--metrics`). The endpoint stays **404** while both are off. See [System API — Metrics](sys.md#metrics).
 
 | Env variable | Description |
 |--------------|-------------|
 | `MB_CORS_ORIGINS` | Comma-separated browser origins allowed for cross-origin API requests with credentials. Merged with `corsAllowedOrigins` from app settings. Requires a server restart to pick up changes (unlike PATCH settings). Example: `http://localhost:3000,https://app.example.com` |
 
-See [REST API Reference — CORS](api.md#cross-origin-resource-sharing-cors) for runtime updates via settings PATCH.
+See [System API — CORS](sys.md#cross-origin-resource-sharing-cors) for runtime updates via settings PATCH.
 
-SMTP credentials are not an environment variable. Set them in the admin dashboard at `/mb/settings`, with `PATCH /api/v1/sys/settings/config`, or from a startup script with `app.settings().set("smtp", ...)`. The mailer picks up the change immediately. See [REST API Reference — SMTP](api.md#smtp).
+SMTP credentials are not an environment variable. Set them in the admin dashboard at `/mb/settings`, with `PATCH /api/v1/sys/settings/config`, or from a startup script with `app.settings().set("smtp", ...)`. The mailer picks up the change immediately. See [System API — SMTP](sys.md#smtp).
 
 **Example:**
 
@@ -190,7 +190,7 @@ Create or load schema dump from a given .json file. Exactly **one** of `--to` or
 
 ```bash
 mantisbase migrate schema --to <file.json>
-mantisbase migrate apply  --from <file.json>
+mantisbase migrate schema --from <file.json>
 ```
 
 > NB: `file.json` can be an absolute path or a relative path.  

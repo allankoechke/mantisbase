@@ -65,11 +65,11 @@ brew install libpq ossp-uuid
 
 ```cmake
 # cmake -B build -DCMAKE_PREFIX_PATH=/path/to/mantisbase-linux-cpp-dev
-find_package(MantisBase REQUIRED)
+find_package(MantisBase 0.5 REQUIRED)
 target_link_libraries(my_app PRIVATE mantisbase::shared)
 ```
 
-A version can be requested: `find_package(MantisBase 0.4 REQUIRED)`.
+A version can be requested: `find_package(MantisBase 0.5 REQUIRED)`.
 
 The right `libs/<arch>/` binary is picked automatically for your CPU.
 
@@ -120,7 +120,7 @@ int main(int argc, char* argv[])
 | `MantisBase requires libpq / libuuid` (Linux/macOS) | Install `libpq-dev` and `uuid-dev` on Linux, `libpq` and `ossp-uuid` (Homebrew) on macOS (see Prerequisites). |
 | App builds but fails to start: `libmantisbase.so: cannot open shared object file` | The loader can't find the `.so` — set `LD_LIBRARY_PATH` or link with `-Wl,-rpath,<libs dir>`. |
 | App builds but fails to start on Windows (`0xc0000135` / missing DLL) | Copy `libmantisbase.dll` next to your `.exe`. |
-| `find_package` reports a version mismatch | Request a compatible version (`find_package(MantisBase 0.4 REQUIRED)`); on `0.x` releases minor versions must match. |
+| `find_package` reports a version mismatch | Request a compatible version (`find_package(MantisBase 0.5 REQUIRED)`); on `0.x` releases minor versions must match. |
 
 ---
 

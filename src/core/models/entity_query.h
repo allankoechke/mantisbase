@@ -20,8 +20,11 @@ namespace mb {
         bool desc = false;
     };
 
+    /** Parse list `filter`: JSON object or JSON string. Scalar values are equality; objects use operators. */
     nlohmann::json parseFilterOpt(const nlohmann::json &opts);
+    /** Parse list `sort` as comma-separated `field` or `field:asc|desc`. At most 5 keys; `id` is the tie-break. */
     std::vector<EntitySortKey> parseSortOpt(const MbEntity &entity, const nlohmann::json &opts);
+    /** Parse list `fields` as a comma-separated string or JSON list. `id` is always kept. */
     std::vector<std::string> parseFieldsOpt(const MbEntity &entity, const nlohmann::json &opts);
 
     bool isDefaultIdSort(const std::vector<EntitySortKey> &sort);

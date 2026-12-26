@@ -20,6 +20,7 @@ import urllib.parse
 
 os.environ.setdefault("MB_DISABLE_RATE_LIMIT", "1")
 os.environ.setdefault("MB_DISABLE_ADMIN_ON_FIRST_BOOT", "1")
+os.environ.setdefault("MB_FIELD_ENCRYPTION_KEY", "mantisbase-test-field-encryption-key-32b")
 
 import mantisbase
 
@@ -127,6 +128,13 @@ def _register_routes(app):
 
     app.router.add_route("PUT", "/replaced", lambda: {"replaced": True})
     app.router.redirect("/old", "/hello", status=301)
+
+    @app.router.patch("/gallery/{id}")
+    def gallery_patch(req):
+        entity = app.entity("albums")
+        existing = entity.read(req.path_param("id"))
+        req.apply_file_field_modifiers(entity, existing)
+        return req.json()
 
 
 def _http(method, path, body=None, headers=None):
@@ -304,6 +312,113 @@ class BindingsTest(unittest.TestCase):
         notes.remove(row_id)
         self.assertIsNone(notes.read(row_id))
         self.assertFalse(notes.record_exists(row_id))
+
+        batch = notes.create_many([{"title": "Batch A"}, {"title": "Batch B"}])
+        self.assertEqual(batch["ok"], 2)
+        self.assertEqual(batch["failed"], 0)
+        first_id = batch["items"][0]["data"]["id"]
+        second_id = batch["items"][1]["data"]["id"]
+        updated = notes.update_many([{"id": first_id, "title": "Batch Uno"}])
+        self.assertEqual(updated["ok"], 1)
+        self.assertEqual(notes.read(first_id)["title"], "Batch Uno")
+        self.assertGreaterEqual(notes.count({"title": {"eq": "Batch Uno"}}), 1)
+        removed = notes.remove_many([first_id, {"id": second_id}])
+        self.assertEqual(removed["ok"], 2)
+
+        authors = self.app.create_schema({
+            "name": "authors",
+            "type": "base",
+            "fields": [{"name": "name", "type": "string", "required": True}],
+            "rules": {
+                "list": {"mode": "public", "expr": ""},
+                "get": {"mode": "public", "expr": ""},
+                "add": {"mode": "public", "expr": ""},
+                "update": {"mode": "public", "expr": ""},
+                "delete": {"mode": "public", "expr": ""},
+            },
+        })
+        posts = self.app.create_schema({
+            "name": "posts",
+            "type": "base",
+            "fields": [
+                {"name": "title", "type": "string", "required": True},
+                {"name": "author", "type": "string", "foreign_key": {"entity": "authors"}},
+            ],
+            "rules": {
+                "list": {"mode": "public", "expr": ""},
+                "get": {"mode": "public", "expr": ""},
+                "add": {"mode": "public", "expr": ""},
+                "update": {"mode": "public", "expr": ""},
+                "delete": {"mode": "public", "expr": ""},
+            },
+        })
+        try:
+            author = self.app.entity("authors").create({"name": "Ada"})
+            post = self.app.entity("posts").create({"title": "Notes", "author": author["id"]})
+            expanded = self.app.entity("posts").list({"expand": "author"})
+            self.assertTrue(any(row["id"] == post["id"] and isinstance(row["author"], dict)
+                                and row["author"]["name"] == "Ada" for row in expanded))
+            one = self.app.entity("posts").read(post["id"], {"expand": ["author"]})
+            self.assertEqual(one["author"]["name"], "Ada")
+        finally:
+            self.app.drop_schema(posts["id"])
+            self.app.drop_schema(authors["id"])
+
+        secrets = self.app.create_schema({
+            "name": "vault",
+            "type": "base",
+            "fields": [
+                {"name": "title", "type": "string", "required": True},
+                {"name": "token", "type": "secret"},
+            ],
+            "rules": {
+                "list": {"mode": "public", "expr": ""},
+                "get": {"mode": "public", "expr": ""},
+                "add": {"mode": "public", "expr": ""},
+                "update": {"mode": "public", "expr": ""},
+                "delete": {"mode": "public", "expr": ""},
+            },
+        })
+        try:
+            vault = self.app.entity("vault")
+            row = vault.create({"title": "Key", "token": "plain-secret"})
+            masked = vault.read(row["id"])
+            self.assertEqual(masked["token"], "********")
+            listed = vault.list({"decrypt_secrets": True})
+            self.assertTrue(any(item["id"] == row["id"] and item["token"] == "plain-secret"
+                                for item in listed))
+        finally:
+            self.app.drop_schema(secrets["id"])
+
+        albums = self.app.create_schema({
+            "name": "albums",
+            "type": "base",
+            "fields": [
+                {"name": "title", "type": "string", "required": True},
+                {"name": "photos", "type": "file", "multiple": True},
+            ],
+            "rules": {
+                "list": {"mode": "public", "expr": ""},
+                "get": {"mode": "public", "expr": ""},
+                "add": {"mode": "public", "expr": ""},
+                "update": {"mode": "public", "expr": ""},
+                "delete": {"mode": "public", "expr": ""},
+            },
+        })
+        try:
+            album = self.app.entity("albums").create({"title": "Trip"})
+            status, _, payload = _http(
+                "PATCH",
+                f"/gallery/{album['id']}",
+                body=json.dumps({"photos+": ["one.jpg"], "photos-": []}),
+                headers={"Content-Type": "application/json"},
+            )
+            self.assertEqual(status, 200, payload)
+            patched = json.loads(payload)
+            self.assertEqual(patched["photos"], ["one.jpg"])
+            self.assertNotIn("photos+", patched)
+        finally:
+            self.app.drop_schema(albums["id"])
 
     def test_database_query_and_transaction(self):
         notes = self.app.entity("notes")
@@ -484,6 +599,13 @@ class BindingsTest(unittest.TestCase):
             }
         )
         self.app.rt.notify_change()
+
+        created = self.app.rt.create_channel({"name": "py_chan", "publish": "auth", "subscribe": "auth"})
+        self.assertEqual(created["name"], "py_chan")
+        published = self.app.rt.publish_channel("py_chan", {"msg": "hi"})
+        self.assertEqual(published["topic"], "ch:py_chan")
+        deleted = self.app.rt.delete_channel("py_chan")
+        self.assertEqual(deleted["name"], "py_chan")
 
 
 if __name__ == "__main__":

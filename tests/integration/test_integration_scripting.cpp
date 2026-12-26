@@ -6,8 +6,11 @@
 #include <iterator>
 
 #include "../common/test_fixture.h"
+#include "../common/test_helpers.h"
 #include "../common/test_http_client.h"
 #include "mantisbase/scripting/scripting_engine.h"
+#include "mantisbase/core/models/entity_schema.h"
+#include "mantisbase/core/models/entity_schema_field.h"
 
 #ifdef MB_SCRIPTING_ENABLED
 
@@ -281,6 +284,50 @@ TEST_F(IntegrationScriptingTest, RateLimitBindingLetsDisabledHarnessThrough) {
     ASSERT_TRUE(res);
     ASSERT_EQ(res->status, 200) << res->body;
     EXPECT_TRUE(parseBody(*res).value("reached", false));
+}
+
+TEST_F(IntegrationScriptingTest, EntityCrudQueryAndBatch) {
+    mb::MbEntitySchema schema{mantis(), "js_entity_notes", "base"};
+    schema.addField(mb::MbEntitySchemaField("title", "string").setRequired(true));
+    mb::MbEntitySchema::createTable(schema);
+
+    const auto res = client->Get("/api/v1/test/scripting/entity-crud");
+    ASSERT_TRUE(res);
+    ASSERT_EQ(res->status, 200) << res->body;
+
+    const auto body = parseBody(*res);
+    for (const auto &key : {"created", "listed", "page", "read", "updated", "batched", "patched", "removed", "missing",
+                            "has"}) {
+        EXPECT_TRUE(body.value(key, false)) << key << " " << res->body;
+    }
+}
+
+TEST_F(IntegrationScriptingTest, RequestJsonAndChannelHelpers) {
+    const auto admin = TestHelpers::createTestAdminToken(*client, mantis());
+    ASSERT_FALSE(admin.empty());
+
+    const auto jsonRes = client->Post("/api/v1/test/scripting/request-helpers",
+                                      {{"Authorization", "Bearer " + admin}},
+                                      R"({"title":"hello"})", "application/json");
+    ASSERT_TRUE(jsonRes);
+    ASSERT_EQ(jsonRes->status, 200) << jsonRes->body;
+    const auto jsonBody = parseBody(*jsonRes);
+    EXPECT_EQ(jsonBody.value("title", ""), "hello");
+    EXPECT_TRUE(jsonBody.value("bearer", false));
+
+    const auto guest = client->Post("/api/v1/test/scripting/channels", R"({})", "application/json");
+    ASSERT_TRUE(guest);
+    ASSERT_EQ(guest->status, 500) << guest->body;
+
+    const auto channels = client->Post("/api/v1/test/scripting/channels",
+                                       {{"Authorization", "Bearer " + admin}},
+                                       R"({})", "application/json");
+    ASSERT_TRUE(channels);
+    ASSERT_EQ(channels->status, 200) << channels->body;
+    const auto channelBody = parseBody(*channels);
+    for (const auto &key : {"created", "published", "deleted"}) {
+        EXPECT_TRUE(channelBody.value(key, false)) << key << " " << channels->body;
+    }
 }
 
 TEST_F(IntegrationScriptingTest, NameSqidUtilsRoundTrip) {

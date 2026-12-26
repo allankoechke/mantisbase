@@ -113,6 +113,7 @@ set( MB_SOURCES
         src/core/models/entity_crud.cpp
         src/core/models/entity_query.cpp
         src/core/models/entity_expand.cpp
+        src/core/models/entity_batch.cpp
         src/parse_cmd.cpp
 
         src/core/models/validators.cpp
@@ -151,6 +152,7 @@ if(MB_SCRIPTING_ENABLED)
         src/scripting/hooks.cpp
         src/scripting/router_scripting.cpp
         src/scripting/bindings/app_bindings.cpp
+        src/scripting/bindings/entity_bindings.cpp
         src/scripting/bindings/utils_bindings.cpp
         src/scripting/bindings/database_bindings.cpp
         src/scripting/bindings/request_bindings.cpp
@@ -167,6 +169,7 @@ if(MB_SCRIPTING_ENABLED)
         src/scripting/bindings/migration_bindings.cpp
         src/scripting/http_client.cpp
         src/scripting/migration_schemas.cpp
+        src/scripting/script_entity.cpp
         src/scripting/module_loader.cpp
         src/scripting/workers.cpp
     )

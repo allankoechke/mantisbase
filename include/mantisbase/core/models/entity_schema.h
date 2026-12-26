@@ -100,7 +100,7 @@ namespace mb {
         // ----------- SCHEMA METHODS ----------- //
         /**
          * @brief Get schema unique identifier.
-         * @return Schema ID string
+         * @return `mbt_` plus a Sqids encoding of the schema name
          */
         [[nodiscard]] std::string id() const;
 
