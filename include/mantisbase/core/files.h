@@ -4,6 +4,7 @@
  *
  * Provides secure file operations for entity file storage with path traversal protection.
  * Files are stored in entity-specific directories under the application's data directory.
+ * Serving a file requires a catalog row; GET without that row is missing.
  */
 
 #ifndef MB_FILES_H
@@ -26,7 +27,8 @@ namespace mb {
      * @brief File management for entity file assets.
      *
      * Handles file storage and retrieval for entities with `file` field types.
-     * Files are stored on disk in entity-specific directories, with filenames saved to the database.
+     * Files are stored on disk in entity-specific directories, with filenames saved
+     * to the database and a catalog table used by GET/PATCH.
      *
      * Security features:
      * - MbEntity name validation to prevent SQL injection

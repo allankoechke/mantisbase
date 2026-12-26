@@ -186,6 +186,10 @@ namespace mb {
 
     /**
      * @brief Convert a SOCI result row to JSON using entity field metadata.
+     *
+     * Password hashes and secret ciphertext stay on the JSON object until
+     * `MbEntity::redactSensitiveFields` omits or masks them for the caller.
+     *
      * @param db_type Active database type string (affects date formatting).
      * @param row SOCI row from a SELECT.
      * @param entity_fields Schema fields array for type lookup.

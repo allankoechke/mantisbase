@@ -2,8 +2,11 @@
  * @file entity_routes.h
  * @brief Unified entity CRUD route handlers and registration.
  *
- * Factory functions return handlers wired to `/api/v1/entities/:entity_name` routes.
- * Admin-only entity routes are registered separately via @ref registerAdminEntityRoutes.
+ * Factory functions return handlers wired to `/api/v1/entities/:entity_name` and
+ * `/api/v1/batch/entities/:entity_name`. List/get accept `limit`, `after`, `filter`,
+ * `sort`, `fields`, and `expand`. Batch calls accept at most @ref MAX_BATCH_SIZE
+ * records and reject file fields. Admin-only entity routes are registered separately
+ * via @ref registerAdminEntityRoutes.
  */
 
 #ifndef MANTISBASE_ENTITY_ROUTES_H

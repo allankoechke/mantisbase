@@ -2,7 +2,7 @@
  * @file kv_store.h
  * @brief Key-value store for application settings.
  *
- * Manages application-wide settings stored in the database with
+ * Manages application-wide settings stored in the `mb_store` table with
  * REST API endpoints for configuration management.
  */
 
@@ -20,7 +20,7 @@ namespace mb
     class MantisBase; // forward declaration; MbKVStore holds a reference to it
 
     /**
-     * @brief Manages application settings
+     * @brief Manages application settings stored in `mb_store`.
      */
     class MANTISBASE_API MbKVStore
     {

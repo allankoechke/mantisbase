@@ -903,6 +903,7 @@ namespace mb {
         t_script_request = req;
     }
 
+    // Bound JS request auth first; otherwise owner_entity/owner_id, first admin, then synthetic inprocess/script.
     RealtimeAuthSnapshot RealtimeHub::callerAuth(const json &opts) const {
         if (t_script_request != nullptr) {
             return resolveRealtimeAuth(t_script_request->mbApp(),

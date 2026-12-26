@@ -121,7 +121,7 @@ namespace mb
          * cfg["dev"] = true;
          * cfg["serve"] = json::object();
          * auto app = MantisBase::create(cfg);
-         * auto token = app->auth().createToken({{"id", "u1"}, {"table", "users"}});
+         * auto token = app->auth().createToken({{"id", "u1"}, {"entity", "users"}});
          * return app->run();
          * @endcode
          *
@@ -423,8 +423,8 @@ namespace mb
         void initJSEngine();
 
         /**
-         * @brief Load startup `.js` file `index.mantis.js` from the mantis
-         * scripts directory.
+         * @brief Load startup `.js` file `main.mb.js` from the mantis
+         * scripts directory. Falls back to deprecated `index.mantis.js`.
          */
         void loadStartScript() const;
 

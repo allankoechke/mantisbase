@@ -30,8 +30,9 @@ namespace mb {
     /**
      * @brief Parse `expand` into foreign-key field names declared on @p entity.
      *
-     * Names are comma-separated. Duplicates are ignored. Nested paths are not
-     * supported (depth 1).
+     * Names are comma-separated. Script and Python callers may also pass a JSON
+     * list, which is joined before this parser. Duplicates are ignored. Nested
+     * paths are not supported (depth 1).
      *
      * @throws MbException 400 when a token is empty, unknown, or not a foreign key.
      */

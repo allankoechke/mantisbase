@@ -2,13 +2,15 @@
  * @file realtime.h
  * @brief Realtime database change detection for SQLite and PostgreSQL.
  *
- * Provides live change notifications for entity tables so that SSE (Server-Sent Events)
+ * Provides live change notifications for entity tables so that SSE, WebSocket,
  * and other consumers can broadcast insert, update, and delete events. Supported backends:
- * - **SQLite**: Polling-based change detection.
+ * - **SQLite**: entity triggers write `mb_change_log`; the worker drains that log
+ *   (woken by @ref MbRealtimeDB::notifyChange, with a fallback tick).
  * - **PostgreSQL**: LISTEN/NOTIFY with triggers.
  *
- * Used in conjunction with sse.h to power the /api/v1/realtime SSE endpoint.
+ * Used with sse.h and ws.h to power `/api/v1/realtime` and `/api/v1/realtime/ws`.
  * @see sse.h
+ * @see ws.h
  */
 
 #ifndef MANTISBASE_REALTIME_H
@@ -49,8 +51,9 @@ namespace mb {
 
     /**
      * Realtime database change detection and notification.
-     * Initializes DB-specific hooks (triggers for PostgreSQL, polling for SQLite)
-     * and runs a worker that invokes the registered callback with change events.
+     * Initializes DB-specific hooks (SQLite change-log triggers, PostgreSQL
+     * LISTEN/NOTIFY) and runs a worker that invokes the registered callback
+     * with change events.
      */
     class MANTISBASE_API MbRealtimeDB: public MbAppMixin {
     public:
@@ -88,7 +91,7 @@ namespace mb {
         void stopWorker() const;
 
         /**
-         * Re-open the poller connection and start the worker thread again.
+         * Re-open the worker DB connection and start the worker thread again.
          * No-op if the worker was never created. Used by tests that briefly
          * release SQLite file handles (e.g. Windows rename of mantis.db).
          */
@@ -131,7 +134,7 @@ namespace mb {
         std::unique_ptr<MbRtDbWorker> m_rtDbWorker;
     };
 
-    /** Internal worker that polls (SQLite) or listens (PostgreSQL) for DB changes. */
+    /** Internal worker that drains SQLite `mb_change_log` or listens (PostgreSQL) for DB changes. */
     class MbRtDbWorker {
     public:
         /** @param app Owning application (used for db access/config). Stored by reference. */
@@ -145,7 +148,7 @@ namespace mb {
 
         void stopWorker();
 
-        /** Re-init the DB poller connection and spawn a new worker thread. */
+        /** Re-init the worker DB connection and spawn a new worker thread. */
         void restartWorker();
 
         /** Signal the worker (SQLite) to wake and drain the change log now. */

@@ -25,7 +25,8 @@ namespace {
 
 void register_entity(nb::module_ &m) {
     nb::class_<mb::MbEntity>(m, "Entity",
-                             "One database table and its CRUD operations")
+                             "One database table and its CRUD operations. "
+                             "In-process calls skip HTTP access rules.")
             .def_prop_ro("id", &mb::MbEntity::id)
             .def_prop_ro("name", &mb::MbEntity::name)
             .def_prop_ro("type", &mb::MbEntity::type)

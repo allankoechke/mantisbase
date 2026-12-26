@@ -3,7 +3,10 @@
  * @brief MbEntity class for database table operations and CRUD functionality.
  *
  * Represents a database table/entity with schema information and provides
- * methods for creating, reading, updating, and deleting records.
+ * methods for creating, reading, updating, and deleting records. List and read
+ * accept query opts (`filter`, `sort`, `fields`, `expand`, `decrypt_secrets`).
+ * Batch helpers `createMany` / `updateMany` / `removeMany` cap at
+ * @ref MAX_BATCH_SIZE and reject file fields.
  */
 
 #ifndef MANTISBASE_ENTITY_H
@@ -84,7 +87,7 @@ namespace mb {
         // --------------- DB TABLE OPS ------------------ //
         /**
          * @brief Get entity unique identifier.
-         * @return MbEntity ID string
+         * @return `mbt_` plus a Sqids encoding of the entity name
          */
         [[nodiscard]] std::string id() const;
 
@@ -291,7 +294,7 @@ namespace mb {
 
         /**
          * @brief Count records in the entity table, optionally matching a filter.
-         * @param filter JSON object of `{field: value}` equality filters (same shape as list `filter`)
+         * @param filter JSON object matching list `filter` (scalar equality or operator objects)
          * @return Number of matching records
          */
         [[nodiscard]] int countRecords(const json &filter = json::object()) const;

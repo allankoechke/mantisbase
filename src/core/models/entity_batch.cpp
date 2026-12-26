@@ -10,6 +10,7 @@
 
 namespace mb {
     namespace {
+        // REST and in-process batch helpers share MAX_BATCH_SIZE and reject file fields.
         json requireBatchArray(const json &items, const char *what) {
             if (!items.is_array()) {
                 throw MbException(400, std::format("Batch {} body must be a JSON array.", what));

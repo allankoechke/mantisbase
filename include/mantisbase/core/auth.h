@@ -33,8 +33,8 @@ namespace mb
      * auto app = MantisBase::create();
      * auto& auth = app->auth();
      *
-     * json claims = {{"id", "user123"}, {"table", "users"}};
-     * std::string token = auth.createToken(claims, 3600); // 1 hour
+     * json claims = {{"id", "user123"}, {"entity", "users"}};
+     * std::string token = auth.createToken(claims, 3600); // 1 hour override
      *
      * json result = auth.verifyToken(token);
      * if (result["verified"].get<bool>()) {
@@ -64,12 +64,12 @@ namespace mb
 
         /**
          * @brief Create JWT token with custom claims.
-         * @param claims_params JSON object with claims (must include "id" and "table")
-         * @param timeout Token expiration in seconds (-1 for default, typically 1 hour)
+         * @param claims_params JSON object with claims (must include "id" and "entity")
+         * @param timeout Token expiration in seconds (-1 for default: 24 hours for users, 1 hour for admins)
          * @return JWT token string
          * @code
          * std::string token = app.auth().createToken(
-         *     {{"id", "user123"}, {"table", "users"}}, 3600);
+         *     {{"id", "user123"}, {"entity", "users"}}, 3600);
          * @endcode
          */
         [[nodiscard]] std::string createToken(const json& claims_params, int timeout = -1) const;

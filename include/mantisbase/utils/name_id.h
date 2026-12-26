@@ -3,7 +3,8 @@
  * @brief Portable Sqids encoding for schema, field, and settings names.
  *
  * Ids are derived from the name's character codes so the same input produces
- * the same id on every platform. Decoding recovers the original name.
+ * the same id on every platform. Decoding recovers the original name when the
+ * payload is a canonical encoding of a valid identifier.
  */
 
 #ifndef MANTISBASE_NAME_ID_H

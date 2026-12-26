@@ -1,6 +1,6 @@
 /**
  * @file scripting_engine.h
- * @brief Duktape VM lifecycle, mutex-guarded execution, and deadman switch.
+ * @brief Duktape VM lifecycle, recursive-mutex execution, and deadman switch.
  */
 
 #ifndef MB_SCRIPTING_ENGINE_H
@@ -28,7 +28,8 @@ namespace mb {
      * @brief Owns the Duktape heap and serializes all JS execution.
      *
      * One instance per @ref MantisBase. Handlers and middleware run under
-     * @ref withLock because Drogon serves requests on worker threads.
+     * @ref withLock because Drogon serves requests on worker threads. The mutex
+     * is recursive so a JS CRUD call can fire record hooks on the same thread.
      */
     class MANTISBASE_API MbScriptingEngine {
     public:

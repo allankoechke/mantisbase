@@ -630,6 +630,7 @@ namespace mb {
         const std::string ext = upload_path.has_extension() ? upload_path.extension().string() : std::string{};
         if (!ext.empty() && !isAllowedFileExtension(ext))
             throw MbException(415, fmt::format("File extension `{}` is not allowed.", ext));
+        // Magic-byte mismatch is 415, same as entity uploads.
         if (!fileContentMatchesExtension(ext, content))
             throw MbException(415, "File content does not match its extension.");
         std::string ext_lower = ext;

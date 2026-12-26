@@ -709,9 +709,9 @@ void mb::MbRtDbWorker::hydrateSqliteChange(mb::json &event) const {
 }
 
 void mb::MbRtDbWorker::pruneChangeLog(const int up_to_id) {
-    // The poller connection (sql_ro) is read-only, so acquire a writable
+    // The change-log connection (sql_ro) is read-only, so acquire a writable
     // session from the main pool for the delete. The pk index on `id` makes
-    // this a cheap range delete, and WAL lets it run alongside the poller.
+    // this a cheap range delete, and WAL lets it run alongside that reader.
     try {
         const auto write_sql = mApp.db().session();
         *write_sql << "DELETE FROM mb_change_log WHERE id <= :id", soci::use(up_to_id);
@@ -828,7 +828,7 @@ bool mb::MbRtDbWorker::initSQLite() {
     auto audit_db_path = joinPaths(mApp.dataDir(), "mantis.db").string();
 
     try {
-        // Read-only poller connection. Private cache + WAL lets it read the
+        // Read-only change-log connection. Private cache + WAL lets it read the
         // latest committed snapshot alongside the writable pool; shared_cache is
         // intentionally not enabled (legacy, discouraged with WAL).
         auto sqlite_conn_str = std::format(
