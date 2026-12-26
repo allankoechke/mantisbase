@@ -199,6 +199,26 @@ interface MbRequest {
     getPathParam(key: string): string;
     /** `true` when the request body is `multipart/form-data`. */
     isMultipartFormData(): boolean;
+    /** Parsed JSON or multipart body. Throws on malformed JSON. */
+    json(): any;
+    /** Multipart parts. Empty for non-multipart bodies. */
+    formData(): Array<{ name: string; filename: string; content_type: string; content: string }>;
+    /** File field metadata after `parseForm`. */
+    filesMetadata(): object;
+    /** Map multipart fields onto `entityName`. No-op for JSON bodies. */
+    parseForm(entityName: string): void;
+    /** Persist uploaded files for `entityName`. */
+    writeFiles(entityName: string): void;
+    /** Remove files written by `writeFiles` after a failed write. */
+    undoFiles(entityName: string): void;
+    /** Apply `field+` / `field-` gallery modifiers. Pass the existing record on PATCH. */
+    applyFileFieldModifiers(entityName: string, existing?: object): void;
+    cookie(key: string): string;
+    bearerToken(): string;
+    authToken(): string;
+    isGuest(): boolean;
+    isAdmin(): boolean;
+    isUser(): boolean;
 
     /** `true` when the per-request context store contains `key`. */
     hasKey(key: string): boolean;
@@ -486,6 +506,12 @@ interface MbRealtime {
     addDbHooks(entityName: string): void;
     /** Remove database change hooks for `entityName`. */
     dropDbHooks(entityName: string): void;
+    /** Create an in-memory channel. Uses the current route auth when called from a handler. */
+    createChannel(body: { name: string; publish?: string; subscribe?: string }): object;
+    /** Publish `payload` to a channel. */
+    publishChannel(name: string, payload: any): object;
+    /** Delete a channel owned by the current caller. */
+    deleteChannel(name: string): object;
 }
 
 /** C++ middleware factories. Each returns a `(req, res) => boolean` function. */

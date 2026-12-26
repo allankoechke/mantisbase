@@ -16,6 +16,7 @@
 
 #ifdef MB_SCRIPTING_ENABLED
 #include <dukglue/dukglue.h>
+#include "../scripting/script_json.h"
 #endif
 
 #include "context_store.h"
@@ -194,6 +195,11 @@ namespace mb {
         DukValue get_duk(const std::string &key) const;
         DukValue getOr_duk(const std::string &key, const DukValue &default_value) const;
         void set_duk(const std::string &key, const DukValue &value);
+        [[nodiscard]] MbScriptJson jsonJs() const;
+        [[nodiscard]] MbScriptJson formDataJs() const;
+        [[nodiscard]] MbScriptJson filesMetadataJs() const;
+        void parseFormJs(const std::string &entity_name) const;
+        duk_ret_t applyFileFieldModifiersJs(duk_context *ctx) const;
 #endif
 
         /** Get a per-request attribute, inserting `default_value` if missing. */

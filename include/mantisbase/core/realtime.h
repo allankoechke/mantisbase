@@ -23,6 +23,9 @@
 
 #include "mantisbase/mantis.h"
 #include "nlohmann/json.hpp"
+#ifdef MB_SCRIPTING_ENABLED
+#include "mantisbase/scripting/script_json.h"
+#endif
 
 #if MB_HAS_POSTGRESQL
 #include <soci/postgresql/soci-postgresql.h>
@@ -97,6 +100,12 @@ namespace mb {
          * is not running. Thread-safe.
          */
         void notifyChange() const;
+
+#ifdef MB_SCRIPTING_ENABLED
+        [[nodiscard]] MbScriptJson createChannelJs(const MbScriptJson &body) const;
+        [[nodiscard]] MbScriptJson publishChannelJs(const std::string &name, const MbScriptJson &payload) const;
+        [[nodiscard]] MbScriptJson deleteChannelJs(const std::string &name) const;
+#endif
 
     private:
 #if MB_HAS_POSTGRESQL

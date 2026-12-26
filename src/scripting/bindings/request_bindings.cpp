@@ -3,6 +3,7 @@
 #ifdef MB_SCRIPTING_ENABLED
 
 #include "../../../include/mantisbase/core/http.h"
+#include "../../../include/mantisbase/scripting/duk_json.h"
 
 #include <dukglue/dukglue.h>
 
@@ -26,6 +27,19 @@ namespace mb {
             "getPathParam");
 
         dukglue_register_method(ctx, &MbRequest::isMultipartFormData, "isMultipartFormData");
+        dukglue_register_method(ctx, &MbRequest::jsonJs, "json");
+        dukglue_register_method(ctx, &MbRequest::formDataJs, "formData");
+        dukglue_register_method(ctx, &MbRequest::filesMetadataJs, "filesMetadata");
+        dukglue_register_method(ctx, &MbRequest::parseFormJs, "parseForm");
+        dukglue_register_method(ctx, &MbRequest::writeFiles, "writeFiles");
+        dukglue_register_method(ctx, &MbRequest::undoWrittenFiles, "undoFiles");
+        dukglue_register_method_varargs(ctx, &MbRequest::applyFileFieldModifiersJs, "applyFileFieldModifiers");
+        dukglue_register_method(ctx, &MbRequest::cookieValue, "cookie");
+        dukglue_register_method(ctx, &MbRequest::bearerTokenAuth, "bearerToken");
+        dukglue_register_method(ctx, &MbRequest::resolveAuthToken, "authToken");
+        dukglue_register_method(ctx, &MbRequest::isGuestAuth, "isGuest");
+        dukglue_register_method(ctx, &MbRequest::isAdminAuth, "isAdmin");
+        dukglue_register_method(ctx, &MbRequest::isUserAuth, "isUser");
 
         dukglue_register_property(ctx, &MbRequest::body, nullptr, "body");
         dukglue_register_property(ctx, &MbRequest::method, nullptr, "method");

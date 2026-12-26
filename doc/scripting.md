@@ -116,9 +116,29 @@ Additionally, some methods are exposed on the `app` object:
 - `app.mailer()`: Outbound SMTP (`configure`, `send`, `sendTest`, templates, mock `sentMessages`).
 - `app.files()`: Entity upload directories (`createDir`, `dirPath`, `filePath`, `removeFile`, `fileExists`) and custom `@scripts` helpers (`saveCustom`, `listCustom`, `getCustom`, `removeCustom`).
 - `app.logs()`: Structured logging (`info`, `warn`, `error`, `critical`, `debug`, `trace`). `error` and `critical` both record a critical log. `info`, `warn`, and `critical` are queued into the log database. `debug` and `trace` stay on the console unless `databaseDebugLogs` is true.
-- `app.rt()`: Realtime change notifications (`notifyChange`, `addDbHooks`, `dropDbHooks`).
+- `app.rt()`: Realtime change notifications (`notifyChange`, `addDbHooks`, `dropDbHooks`) and in-memory channels (`createChannel`, `publishChannel`, `deleteChannel`).
+- `app.entity(name)`: In-process CRUD for one table. `app.hasEntity(name)` reports whether the schema is loaded.
 - `app.schemas`: Migration-only helpers (`create`, `update`, `drop`) for entity tables. Available while a `*.js` migration runs.
 - `app.loadScript(path)`: Load an additional script relative to `scriptsDir`.
+
+### Entity CRUD
+
+`app.entity("posts")` returns a handle with `create`, `list`, `listPage`, `read`, `update`, `remove`, `count`, `createMany`, `updateMany`, and `removeMany`. These calls skip HTTP access rules, same as Python. Related foreign keys expand when `opts.expand` is set. Password, hidden, and secret fields stay redacted.
+
+```js
+const posts = app.entity("posts");
+const created = posts.create({ title: "Hello" });
+const page = posts.listPage({
+    pagination: { limit: 20 },
+    sort: "title",
+    fields: "id,title,author",
+    expand: "author"
+});
+posts.update(created.id, { title: "Updated" });
+posts.remove(created.id);
+```
+
+`read` returns `null` when the record is missing. Batch helpers accept at most 100 records and reject file fields.
 
 ### Settings
 
@@ -168,7 +188,7 @@ app.mailer().sendTest("user@example.com");
 
 ```js
 const auth = app.auth();
-const token = auth.createToken(JSON.stringify({ id: "user123", table: "users" }), 3600);
+const token = auth.createToken(JSON.stringify({ id: "user123", entity: "users" }), 3600);
 JSON.parse(auth.verifyToken(token));
 
 auth.requestLoginOtp("users", "user@example.com");
@@ -222,13 +242,12 @@ const db = app.db() // Get db unit instance
 
 ```js
 const db = app.db();
-const items = db.query("SELECT * FROM mb_settings");
+const items = db.query("SELECT * FROM mb_store");
 console.log("Settings: ", JSON.stringify(items));
 
 // Find a specific data or value based on some column
 // The bind value name in SQL (`:id` here) should match the bind's object key `id`
-const r = db.query("SELECT * FROM mb_settings WHERE id = :id", { id: "12509202836555480207" });
-// db.query("SELECT * FROM __settings WHERE id = :id && updated = :updated", { id: "12509202836555480207" }, { updated: "2025-10-24 01:32:49" });
+const r = db.query("SELECT * FROM mb_store WHERE id = :id", { id: "12509202836555480207" });
 console.log("Settings:  ", r.id); // `r` may be null if not found.
 ```
 
@@ -370,6 +389,14 @@ app.router().addRoute("POST", "/foo/bar", function (req, res) {}, checkIfAuthent
 - `req.hasPathParam("key")`: return true/false
 - `req.getPathParam("key")`: Return header value given the key
 - `req.isMultipartFormData()`: Return true if request type is of Multipart/FormData
+- `req.json()`: Parsed JSON or multipart body. Throws on malformed JSON.
+- `req.formData()`: Multipart parts (`name`, `filename`, `content_type`, `content`).
+- `req.filesMetadata()`: File field metadata after `parseForm`.
+- `req.parseForm(entityName)`: Map multipart fields onto an entity. No-op for JSON.
+- `req.applyFileFieldModifiers(entityName, existing?)`: Apply `field+` / `field-` gallery updates. Pass the current record on PATCH.
+- `req.writeFiles(entityName)` / `req.undoFiles(entityName)`: Persist or roll back uploaded files.
+- `req.cookie(name)`, `req.bearerToken()`, `req.authToken()`: Cookie and bearer helpers.
+- `req.isGuest()`, `req.isAdmin()`, `req.isUser()`: Auth state for this request.
 - `req.body`: Get request body data
 - `req.method`: Get request method ('GET', 'POST', ...)
 - `req.path`: Get request path value
@@ -570,6 +597,25 @@ const created = requests.post("https://example.com/api/v1/entities/notes", {
 const note = JSON.parse(created.body);
 ```
 
+`download(url, path, options)` writes the response body to `path` and returns the same object plus `path`, without copying the body into the script. Parent directories are created. The body is written when the transport succeeds, including for a non-2xx status. `upload(url, path, options)` sends `path` as `multipart/form-data`. The default method is `POST`. `field` defaults to `"file"`. `filename` and `contentType` override the file part. `fields` is an object of extra form fields. `sent` is the number of file bytes read. A missing file returns `error` and does not throw.
+
+`webSocket(url, options)` accepts `ws`, `wss`, `http`, or `https`. `http` is opened as `ws`, and `https` as `wss`. The call blocks until the handshake finishes or `options.timeout` expires. The handshake default is 10 seconds. `connected()` is `true` after the handshake. `send(text)` and `sendJson(value)` write a text frame and return `false` when the socket is not open. `receive(timeoutMs)` returns `{ type, data }` or `null` on timeout. The default receive timeout is 30 seconds. `type` is `text`, `binary`, `ping`, `pong`, or `close`. Binary frames set `encoding` to `"base64"`. `close()` ends the socket. `error()` is empty after a successful handshake.
+
+Incoming frames are queued on the network thread, up to 256 messages. The oldest frame is dropped when the queue is full. JavaScript has no `onmessage` callback. Call `receive` to take the next frame. While `receive` waits, the script lock stays held and no other JavaScript runs. Frames that arrive during the wait are returned by that call or by a later `receive`.
+
+`eventSource(url, options)` reads a Server-Sent Events stream over `http` or `https`. The call blocks until response headers arrive or `options.timeout` expires. The header default is 10 seconds. `next(timeoutMs)` returns `{ event, data, id }` or `null` on timeout. The default `next` timeout is 30 seconds. `event` defaults to `"message"`. When the stream ends or fails, `next` returns `{ closed: true, error }`. `close()` ends the stream. `error()` is set when the connection fails. As with WebSocket, events are queued and delivered only when the script calls `next`.
+
+```js
+const ws = requests.webSocket("ws://127.0.0.1:" + app.port + "/api/v1/realtime/ws");
+const welcome = ws.receive(5000);
+ws.sendJson({ type: "subscribe", topics: ["notes"] });
+ws.close();
+
+const stream = requests.eventSource("http://127.0.0.1:" + app.port + "/api/v1/realtime");
+const connected = stream.next(5000);
+stream.close();
+```
+
 ## Migrations
 
 CLI migrations are JavaScript files in the migrations directory. Each file calls `migrate(up, down?)` once. Use `function` callbacks; Duktape does not parse arrow functions.
@@ -590,21 +636,4 @@ migrate(function (app) {
 
 `app.schemas.create(schema)`, `app.schemas.update(name, patch)`, and `app.schemas.drop(name)` write entity tables, `mb_tables`, and API routes. `app.db().query` runs on the same transaction as the rest of that file. Pending files apply automatically on app start. `mantisbase migrate diff` writes the next file from the live schema. With `--automigrate`, or when debug/`--dev` is on, each schema change writes that file automatically. See [CLI migrate](cmd.md#migrate).
 
-`download(url, path, options)` writes the response body to `path` and returns the same object plus `path`, without copying the body into the script. Parent directories are created. The body is written when the transport succeeds, including for a non-2xx status. `upload(url, path, options)` sends `path` as `multipart/form-data`. The default method is `POST`. `field` defaults to `"file"`. `filename` and `contentType` override the file part. `fields` is an object of extra form fields. `sent` is the number of file bytes read. A missing file returns `error` and does not throw.
-
-`webSocket(url, options)` accepts `ws`, `wss`, `http`, or `https`. `http` is opened as `ws`, and `https` as `wss`. The call blocks until the handshake finishes or `options.timeout` expires. The handshake default is 10 seconds. `connected()` is `true` after the handshake. `send(text)` and `sendJson(value)` write a text frame and return `false` when the socket is not open. `receive(timeoutMs)` returns `{ type, data }` or `null` on timeout. The default receive timeout is 30 seconds. `type` is `text`, `binary`, `ping`, `pong`, or `close`. Binary frames set `encoding` to `"base64"`. `close()` ends the socket. `error()` is empty after a successful handshake.
-
-Incoming frames are queued on the network thread, up to 256 messages. The oldest frame is dropped when the queue is full. JavaScript has no `onmessage` callback. Call `receive` to take the next frame. While `receive` waits, the script lock stays held and no other JavaScript runs. Frames that arrive during the wait are returned by that call or by a later `receive`.
-
-`eventSource(url, options)` reads a Server-Sent Events stream over `http` or `https`. The call blocks until response headers arrive or `options.timeout` expires. The header default is 10 seconds. `next(timeoutMs)` returns `{ event, data, id }` or `null` on timeout. The default `next` timeout is 30 seconds. `event` defaults to `"message"`. When the stream ends or fails, `next` returns `{ closed: true, error }`. `close()` ends the stream. `error()` is set when the connection fails. As with WebSocket, events are queued and delivered only when the script calls `next`.
-
-```js
-const ws = requests.webSocket("ws://127.0.0.1:" + app.port + "/api/v1/realtime/ws");
-const welcome = ws.receive(5000);
-ws.sendJson({ type: "subscribe", topics: ["notes"] });
-ws.close();
-
-const stream = requests.eventSource("http://127.0.0.1:" + app.port + "/api/v1/realtime");
-const connected = stream.next(5000);
-stream.close();
-```
+`app.rt().createChannel({ name, publish, subscribe })` creates an in-memory channel. Inside a route, the bound request auth is the channel owner. `publishChannel(name, payload)` fans the payload out to subscribers. `deleteChannel(name)` removes a channel owned by the caller.

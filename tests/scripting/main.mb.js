@@ -454,6 +454,35 @@ app.router().get("/api/v1/test/scripting/entity-crud", function (req, res) {
     }
 });
 
+app.router().post("/api/v1/test/scripting/request-helpers", function (req, res) {
+    try {
+        const body = req.json();
+        res.json(200, {
+            title: body.title,
+            guest: req.isGuest(),
+            bearer: req.bearerToken().length > 0,
+            cookie: req.cookie("mb_token").length >= 0
+        });
+    } catch (err) {
+        res.json(400, { error: "" + err });
+    }
+});
+
+app.router().post("/api/v1/test/scripting/channels", function (req, res) {
+    try {
+        const created = app.rt().createChannel({ name: "js_chan", publish: "auth", subscribe: "auth" });
+        const published = app.rt().publishChannel("js_chan", { msg: "hi" });
+        const deleted = app.rt().deleteChannel("js_chan");
+        res.json(200, {
+            created: created.name === "js_chan",
+            published: published.topic === "ch:js_chan",
+            deleted: deleted.name === "js_chan"
+        });
+    } catch (err) {
+        res.json(500, { error: "" + err, guest: req.isGuest() });
+    }
+});
+
 app.router().get("/api/v1/test/scripting/name-sqid", function (req, res) {
     const encoded = utils.encodeNameSqid("posts");
     res.json(200, {

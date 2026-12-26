@@ -4,6 +4,7 @@
 
 #include "../../../include/mantisbase/core/realtime.h"
 #include "../../../include/mantisbase/core/router.h"
+#include "../../../include/mantisbase/scripting/duk_json.h"
 
 #include <dukglue/dukglue.h>
 
@@ -19,6 +20,9 @@ namespace mb {
             static_cast<void (MbRealtimeDB::*)(const std::string &) const>(&MbRealtimeDB::dropDbHooks),
             "dropDbHooks");
         dukglue_register_method(ctx, &MbRouter::broadcastChangeJson, "broadcastChange");
+        dukglue_register_method(ctx, &MbRealtimeDB::createChannelJs, "createChannel");
+        dukglue_register_method(ctx, &MbRealtimeDB::publishChannelJs, "publishChannel");
+        dukglue_register_method(ctx, &MbRealtimeDB::deleteChannelJs, "deleteChannel");
     }
 }
 
