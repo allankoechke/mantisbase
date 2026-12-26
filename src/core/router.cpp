@@ -516,6 +516,15 @@ namespace mb {
                 return;
             }
 
+            if (!isSafeStoredFilename(file_name)) {
+                res.sendJSON(400, {
+                    {"error", "Invalid file name."},
+                    {"status", 400},
+                    {"data", json::object()}
+                });
+                return;
+            }
+
             if (!req.mbApp().hasEntity(table_name)) {
                 res.sendJSON(404, {
                     {"error", "Entity not found."},

@@ -120,12 +120,13 @@ For example, if `dataDir` is `./data` and entity is `posts`, a file `image.jpg` 
 
 Uploaded filenames are automatically sanitized before storage:
 
-- A random 8-character prefix is prepended (e.g., `a3b7c2d1_image.jpg`) to prevent collisions
+- A unique 12-character id is prepended (e.g., `abC82xM01qP_image.jpg`) to prevent collisions
 - Invalid characters (control characters, `><:"/\|?*+`, spaces, tabs, `%`, `=`) are replaced with underscores
 - Consecutive underscores are collapsed
 - Leading and trailing spaces or dots are trimmed
-- Filenames longer than 255 characters are truncated with `...` in the middle
+- The stem is shortened with `...` in the middle when the sanitized name would exceed 50 characters before the id
 - If the result is empty after sanitization, the filename falls back to `"unnamed"`
+- Stored names must be a single basename: empty names, `.` / `..`, path separators, and control characters are rejected with **400**
 
 ### Path Traversal Protection
 

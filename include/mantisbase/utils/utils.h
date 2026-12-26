@@ -282,6 +282,14 @@ namespace mb {
     /** Duktape/JS wrapper around @ref sanitizeFilename (string arguments). */
     std::string sanitizeFilename_JSWrapper(const std::string &original);
 
+    /**
+     * @brief Whether @p filename is a stored basename with no path segments.
+     *
+     * Rejects empty names, `.` / `..`, path separators, and names whose
+     * filesystem basename differs from the input.
+     */
+    MANTISBASE_API bool isSafeStoredFilename(const std::string &filename);
+
     /** @return `true` if @p extension is on the upload allow-list. */
     MANTISBASE_API bool isAllowedFileExtension(const std::string &extension);
 

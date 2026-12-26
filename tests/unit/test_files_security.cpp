@@ -46,6 +46,20 @@ TEST_F(FilesSecurityTest, EntityNameValidation) {
     EXPECT_FALSE(mb::MbEntitySchema::isValidEntityName("name_with_too_many_characters_abcdefghijklmnopqrstuvwxyz1234567890")); // Too long
 }
 
+TEST_F(FilesSecurityTest, StoredFilenameValidation) {
+    EXPECT_TRUE(mb::isSafeStoredFilename("abC82xM01qP_image.jpg"));
+    EXPECT_TRUE(mb::isSafeStoredFilename("notes.pdf"));
+
+    EXPECT_FALSE(mb::isSafeStoredFilename(""));
+    EXPECT_FALSE(mb::isSafeStoredFilename("."));
+    EXPECT_FALSE(mb::isSafeStoredFilename(".."));
+    EXPECT_FALSE(mb::isSafeStoredFilename("../secret.txt"));
+    EXPECT_FALSE(mb::isSafeStoredFilename("dir/file.txt"));
+    EXPECT_FALSE(mb::isSafeStoredFilename("dir\\file.txt"));
+    EXPECT_FALSE(mb::isSafeStoredFilename("file..txt"));
+    EXPECT_FALSE(mb::isSafeStoredFilename(std::string("bad\nname.txt")));
+}
+
 TEST_F(FilesSecurityTest, FilenameSanitization) {
     // Test invalid characters are replaced
     std::string unsafe = "file*name?.txt";

@@ -6,6 +6,7 @@
 #include "../../include/mantisbase/core/files.h"
 #include "../../include/mantisbase/core/logger/logger.h"
 #include "../../include/mantisbase/mantisbase.h"
+#include "../../include/mantisbase/utils/utils.h"
 
 #include <filesystem>
 
@@ -146,9 +147,8 @@ namespace mb {
                                   std::format("Entity name `{}` is not a valid SQL table name format!", entity_name));
         }
 
-        // TODO add proper filename check?
-        if (filename.empty()) {
-            throw MbException(500, "Invalid File Name",
+        if (!isSafeStoredFilename(filename)) {
+            throw MbException(400, "Invalid File Name",
                                   std::format("File name `{}` is empty or invalid!", filename));
         }
 

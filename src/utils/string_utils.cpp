@@ -189,6 +189,22 @@ namespace mb {
         {".mov", "video/quicktime"}, {".webm", "video/webm"}, {".mkv", "video/x-matroska"},
     };
 
+    bool isSafeStoredFilename(const std::string &filename) {
+        if (filename.empty() || filename == "." || filename == "..") {
+            return false;
+        }
+        if (filename.find("..") != std::string::npos) {
+            return false;
+        }
+        for (const unsigned char c: filename) {
+            if (c < 0x20 || c == 0x7F || c == '/' || c == '\\' || c == ':') {
+                return false;
+            }
+        }
+        const auto base = fs::path(filename).filename().string();
+        return !base.empty() && base == filename;
+    }
+
     bool isAllowedFileExtension(const std::string &extension) {
         if (extension.empty()) return false;
         std::string ext_lower = extension;
