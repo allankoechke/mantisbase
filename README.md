@@ -2,6 +2,8 @@
   <img src="assets/mantisbase-banner.jpg" alt="MantisBase" width="100%" />
 </p>
 
+> **v0.5.x development tree.** This branch includes the unreleased 0.5 changes. For previous stable **v0.4.10**, use GitHub branch [`0.4.x`](https://github.com/allankoechke/mantisbase/tree/0.4.x).
+
 <!-- Hero GIF: replace the line below with the actual GIF once recorded -->
 <!-- <img src="assets/demo.gif" alt="MantisBase Admin Dashboard Demo" width="100%" /> -->
 
@@ -17,7 +19,7 @@
 
 </p>
 
-**MantisBase is a self-hosted C++20 BaaS — one binary gives you instant REST APIs, authentication, realtime SSE, file uploads, and a web admin dashboard.**
+**MantisBase is a self-hosted C++20 BaaS — one binary gives you instant REST APIs, authentication, realtime SSE and WebSocket, file uploads, and a web admin dashboard.**
 
 Perfect for embedded devices, desktop apps, or standalone servers. No runtime dependencies.
 
@@ -28,7 +30,7 @@ Perfect for embedded devices, desktop apps, or standalone servers. No runtime de
 **1. Run it**
 
 ```bash
-# Option A: Download the latest binary from GitHub Releases
+# Option A: Download a 0.5 release binary when published, or the latest tag
 wget https://github.com/allankoechke/mantisbase/releases/latest/download/mantisbase_linux-x86_64.zip
 unzip mantisbase_linux-x86_64.zip
 ./mantisbase serve
@@ -68,7 +70,7 @@ That's it — you have a full backend with auth, realtime, and file uploads in u
 | Single binary | ✅ | ✅ | ❌ | ❌ |
 | Self-hosted | ✅ | ✅ | ✅ | ❌ |
 | Embeddable in C++ | ✅ | ❌ | ❌ | ❌ |
-| Realtime (SSE) | ✅ | ✅ | ✅ | ✅ |
+| Realtime (SSE + WebSocket) | ✅ | ✅ | ✅ | ✅ |
 | Admin dashboard | ✅ | ✅ | ✅ | ✅ |
 | MbAuth & access rules | ✅ | ✅ | ✅ | ✅ |
 | File uploads | ✅ | ✅ | ✅ | ✅ |
@@ -78,16 +80,29 @@ That's it — you have a full backend with auth, realtime, and file uploads in u
 
 ## Features
 
-- **Auto-generated REST APIs** — create a table, get CRUD endpoints instantly → [API Reference](doc/api.md)
+- **Auto-generated REST APIs** — create a table, get CRUD, query, expand, and batch endpoints instantly → [API Reference](doc/api.md)
 - **Built-in authentication** — JWT login (password or email one-time code), refresh, logout, and token verify → [MbAuth API](doc/auth.md)
 - **Access control rules** — public, auth, or custom expression-based permissions → [Access Rules](doc/rules.md)
-- **Realtime updates** — SSE streams for live database changes (SQLite & PostgreSQL) → [API Reference](doc/api.md)
-- **Admin dashboard** — web UI for managing schemas, records, users, and files → [Quick Start](doc/QuickStart.md)
-- **File uploads** — multipart upload and serving tied to entity records → [File Handling](doc/files.md)
+- **Realtime updates** — SSE and WebSocket streams, plus user channels (SQLite & PostgreSQL) → [API Reference](doc/api.md)
+- **Admin dashboard** — Svelte UI at `/mb` for schemas, records, users, and files → [Quick Start](doc/QuickStart.md)
+- **File uploads** — catalog-backed `file` fields, protected downloads, and gallery updates → [File Handling](doc/files.md)
+- **JavaScript migrations** — `*.js` schema history with `--down`, `diff`, and automigrate → [CLI Reference](doc/cmd.md)
+- **Metrics and backups** — Prometheus scrape, health readiness, and snapshot archives → [API Reference](doc/api.md)
 - **Embeddable** — use as a C++ library in your own application → [Embedding Guide](doc/embedding.md)
 - **Python** — embed the server and call entities, auth, files, and realtime from Python → [Python Bindings](doc/python.md)
-- **JavaScript extensions** — extend with custom routes and logic → [Scripting Guide](doc/scripting.md)
+- **JavaScript extensions** — custom routes, `require`, `requests`, workers, and migrations → [Scripting Guide](doc/scripting.md)
 - **Self-update** — check GitHub Releases and replace the binary with `mantisbase update` → [CLI Reference](doc/cmd.md#update)
+
+## Breaking changes vs v0.4.10
+
+- MySQL support is removed. Use SQLite or PostgreSQL.
+- CLI migrations are JavaScript files (`*.js`), not JSON.
+- Schema ids are Sqids strings.
+- File fields use `file` with an optional `multiple` flag instead of `files`.
+- PATCH keeps omitted file fields; send `gallery+` / `gallery-` to add or remove items.
+- `hidden`, `password`, and `secret` change list and get response shapes.
+- File GET requires a catalog row. Uploads whose bytes do not match the extension return **415**.
+- Admin UI is the Svelte app at `/mb`. Realtime sessions have outbound caps.
 
 ![MantisBase Admin Dashboard](assets/mantisbase-admin.png)
 
@@ -118,7 +133,7 @@ Set `MB_JWT_SECRET` in production for secure token signing. See the [CLI Referen
 |---|---|
 | **Pre-built binary** | Download from [GitHub Releases](https://github.com/allankoechke/mantisbase/releases), extract, and run `./mantisbase serve` → [Installation Guide](doc/installation.md) |
 | **Docker** | `docker run -p 7070:8080 allankoech/mantisbase` → [Docker Guide](doc/docker.md) |
-| **Build from source** | `git clone https://github.com/allankoechke/mantisbase.git && cd mantisbase && cmake -B build && cmake --build build` → [Installation Guide](doc/installation.md) |
+| **Build from source** | `git clone --recurse-submodules https://github.com/allankoechke/mantisbase.git && cd mantisbase && cmake -B build && cmake --build build` then run `./build/bin/mantisbase serve` → [Installation Guide](doc/installation.md) |
 | **Embed in C++** | Add as a CMake submodule and `#include <mantisbase/mantisbase.h>` in your app → [Embedding Guide](doc/embedding.md) |
 | **Python package** | `pip install mantisbase` (CPython 3.10–3.14 wheels; Windows ARM64 from 3.11) → [Python Bindings](doc/python.md) |
 | **C++ dev package** | Prebuilt shared library + headers, no source build (`*-linux-cpp-dev.zip`, `*-windows-cpp-dev.zip`, `*-darwin-cpp-dev.zip`) → [C++ Dev Package Guide](doc/cpp-dev-package.md) |
@@ -135,15 +150,16 @@ Set `MB_JWT_SECRET` in production for secure token signing. See the [CLI Referen
 | [Quick Start](doc/QuickStart.md) | Get running in under 2 minutes |
 | [Installation](doc/installation.md) | Binary, source, and embedding setup |
 | [C++ Dev Package](doc/cpp-dev-package.md) | Prebuilt shared library + headers for your own app |
-| [CLI Reference](doc/cmd.md) | Command-line options and flags |
-| [API Reference](doc/api.md) | REST endpoints, schemas, and realtime SSE |
+| [CLI Reference](doc/cmd.md) | Command-line options, migrations, backups, and update |
+| [API Reference](doc/api.md) | REST endpoints, schemas, query, batch, and realtime |
 | [Authentication](doc/auth.md) | MbAuth endpoints and JWT flow |
 | [Access Rules](doc/rules.md) | Permission system and expressions |
 | [Docker](doc/docker.md) | Container deployment |
-| [File Handling](doc/files.md) | Upload and serve files |
-| [Health Check](doc/healthcheck.md) | Monitoring endpoint |
-| [Scripting](doc/scripting.md) | JavaScript extensions |
+| [File Handling](doc/files.md) | Upload, serve, catalog, and protected files |
+| [Health Check](doc/healthcheck.md) | Readiness endpoint |
+| [Scripting](doc/scripting.md) | JavaScript routes, requests, workers, and migrations |
 | [Python](doc/python.md) | Python bindings (`pip install mantisbase`) |
+| [Embedding](doc/embedding.md) | Use MantisBase as a C++ library |
 
 Full API docs: [docs.mantisbase.dev](https://allankoechke.github.io/mantisbase/)
 
