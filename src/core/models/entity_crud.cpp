@@ -6,6 +6,7 @@
 #include "../../../include/mantisbase/utils/utils.h"
 #include "../../../include/mantisbase/utils/uuidv7.h"
 #include "entity_query.h"
+#include "mantisbase/core/models/entity_expand.h"
 #include "mantisbase/utils/soci_wrappers.h"
 #include "mantisbase/utils/field_crypto.h"
 #include "mantisbase/core/realtime.h"
@@ -75,6 +76,29 @@ namespace mb {
 
         bool optsFlag(const json &opts, const char *key) {
             return opts.contains(key) && opts[key].is_boolean() && opts[key].get<bool>();
+        }
+
+        std::string expandFromOpts(const json &opts) {
+            if (!opts.contains("expand") || opts["expand"].is_null()) {
+                return {};
+            }
+            if (opts["expand"].is_string()) {
+                return opts["expand"].get<std::string>();
+            }
+            if (opts["expand"].is_array()) {
+                std::string joined;
+                for (const auto &item: opts["expand"]) {
+                    if (!item.is_string()) {
+                        throw MbException(400, "expand must be a string or list of field names.");
+                    }
+                    if (!joined.empty()) {
+                        joined += ",";
+                    }
+                    joined += item.get<std::string>();
+                }
+                return joined;
+            }
+            throw MbException(400, "expand must be a string or list of field names.");
         }
     }
 
@@ -175,6 +199,8 @@ namespace mb {
 
         const auto filter_obj = parseFilterOpt(opts);
         const auto sort = parseSortOpt(*this, opts);
+        const auto expand = expandFromOpts(opts);
+        const auto expand_fields = expand.empty() ? std::vector<std::string>{} : parseExpandParam(*this, expand);
         const auto projected = parseFieldsOpt(*this, opts);
         const int fetch_limit = limit + 1;
 
@@ -211,13 +237,22 @@ namespace mb {
             // Drop hidden columns after the row is built so a fields projection
             // cannot add them back into the response.
             redactSensitiveFields(row_json, false, optsFlag(opts, "decrypt_secrets"));
-            projectRecordFields(row_json, projected);
+            if (expand_fields.empty()) {
+                projectRecordFields(row_json, projected);
+            }
             page.items.push_back(std::move(row_json));
         }
 
         if (static_cast<int>(page.items.size()) > limit) {
             page.has_more = true;
             page.items.resize(static_cast<size_t>(limit));
+        }
+
+        if (!expand_fields.empty()) {
+            expandEntityRecordsTrusted(mbApp(), *this, page.items, expand);
+            if (!projected.empty()) {
+                projectRecordsFields(page.items, projected, expand_fields);
+            }
         }
 
         return page;
@@ -242,7 +277,15 @@ namespace mb {
 
         const bool keep_password = optsFlag(opts, "keep_passwords");
         redactSensitiveFields(record, keep_password, optsFlag(opts, "decrypt_secrets"));
-        projectRecordFields(record, parseFieldsOpt(*this, opts));
+        const auto expand = expandFromOpts(opts);
+        const auto expand_fields = expand.empty() ? std::vector<std::string>{} : parseExpandParam(*this, expand);
+        const auto projected = parseFieldsOpt(*this, opts);
+        if (!expand_fields.empty()) {
+            Records expanded{record};
+            expandEntityRecordsTrusted(mbApp(), *this, expanded, expand);
+            record = std::move(expanded.front());
+        }
+        projectRecordFields(record, projected, expand_fields);
         return record;
     }
 

@@ -51,6 +51,16 @@ namespace mb {
                                             ExpandParentOp parent_op);
 
     /**
+     * @brief Expand related rows without evaluating HTTP access rules.
+     *
+     * Used by in-process `list`/`read` callers (scripts, Python, C++). Related
+     * records are still redacted: password and hidden fields are omitted and
+     * secrets are masked. Missing related rows leave the original key in place.
+     */
+    MANTISBASE_API void expandEntityRecordsTrusted(const MantisBase &app, const MbEntity &entity, Records &records,
+                                                   const std::string &expand);
+
+    /**
      * @brief Expand records using the `expand` query parameter when it is present.
      */
     MANTISBASE_API void expandEntityRecordsFromRequest(MbRequest &req, const MbEntity &entity, Records &records,

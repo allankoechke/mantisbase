@@ -216,6 +216,10 @@ namespace mb {
          *   appended as a tie-break. Default is `id` ascending.
          * - `fields` — comma-separated or JSON list of columns to return. `id`
          *   is always included. Password and hidden fields stay omitted.
+         * - `expand` — comma-separated or JSON list of foreign-key field names.
+         *   Related rows are loaded without HTTP access-rule checks. Password,
+         *   hidden, and secret fields on related rows stay redacted.
+         * - `decrypt_secrets` — when true, return decrypted `secret` values.
          *
          * @param opts Optional list parameters
          * @return Page of records and whether more rows exist
@@ -235,6 +239,7 @@ namespace mb {
          * @param opts `keep_passwords` (bool) includes password-typed fields.
          *        `decrypt_secrets` (bool) returns decrypted `secret` values instead of the mask.
          *        `fields` projects the returned columns (`id` is always kept).
+         *        `expand` loads related foreign-key rows without HTTP rule checks.
          * @return Optional record JSON if found, nullopt otherwise
          */
         [[nodiscard]] std::optional<Record> read(const std::string &id, const json &opts = json::object()) const;
@@ -253,6 +258,29 @@ namespace mb {
          * @param id Record identifier to delete
          */
         void remove(const std::string &id) const;
+
+        /**
+         * @brief Create many records in one call.
+         *
+         * Accepts at most @ref MAX_BATCH_SIZE objects and rejects file fields.
+         * Malformed items fail the whole call. Per-item write errors are
+         * returned in `{items, ok, failed}`.
+         */
+        [[nodiscard]] json createMany(const json &records) const;
+
+        /**
+         * @brief Update many records in one call.
+         *
+         * Each item must include a string `id`. Same limits as @ref createMany.
+         */
+        [[nodiscard]] json updateMany(const json &records) const;
+
+        /**
+         * @brief Delete many records in one call.
+         *
+         * Each item is an id string or `{id}` object. Same size limit as @ref createMany.
+         */
+        [[nodiscard]] json removeMany(const json &ids) const;
 
         // --------------- SCHEMA OPS ------------------ //
         /**
