@@ -169,12 +169,14 @@ TEST(UpdateArchive, ExtractsStoredAndDeflatedBinaries) {
     mb::extractReleaseBinary(stored_zip, stored_out);
     mb::extractReleaseBinary(deflated_zip, deflated_out);
 
-    std::ifstream stored_in(stored_out, std::ios::binary);
-    std::ifstream deflated_in(deflated_out, std::ios::binary);
-    std::string stored_text((std::istreambuf_iterator<char>(stored_in)), std::istreambuf_iterator<char>());
-    std::string deflated_text((std::istreambuf_iterator<char>(deflated_in)), std::istreambuf_iterator<char>());
-    EXPECT_EQ(stored_text, payload);
-    EXPECT_EQ(deflated_text, payload);
+    {
+        std::ifstream stored_in(stored_out, std::ios::binary);
+        std::ifstream deflated_in(deflated_out, std::ios::binary);
+        std::string stored_text((std::istreambuf_iterator<char>(stored_in)), std::istreambuf_iterator<char>());
+        std::string deflated_text((std::istreambuf_iterator<char>(deflated_in)), std::istreambuf_iterator<char>());
+        EXPECT_EQ(stored_text, payload);
+        EXPECT_EQ(deflated_text, payload);
+    }
 
     fs::remove_all(dir);
 }
@@ -195,8 +197,10 @@ TEST(UpdateArchive, ReplacesTargetExecutable) {
 
     mb::replaceExecutable(target, staged);
 
-    std::ifstream in(target);
-    std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    EXPECT_EQ(text, "new-binary");
+    {
+        std::ifstream in(target);
+        std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        EXPECT_EQ(text, "new-binary");
+    }
     fs::remove_all(dir);
 }

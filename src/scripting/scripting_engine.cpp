@@ -223,16 +223,23 @@ namespace mb {
         return withLock([&]() -> bool {
             MbFilesMgr::bindScriptRequest(&req);
             RealtimeHub::bindScriptRequest(&req);
+            // dukglue keys native wrappers by C++ pointer. Request objects live on
+            // the worker-thread stack, and Windows reuse of those stacks otherwise
+            // hands the next call a wrapper whose type_info belongs to a previous
+            // MbRequest/MbResponse (or a dangling pointer into a freed stack).
+            const auto release = [&]() {
+                dukglue_invalidate_object(m_ctx, &req);
+                dukglue_invalidate_object(m_ctx, &res);
+                MbFilesMgr::bindScriptRequest(nullptr);
+                RealtimeHub::bindScriptRequest(nullptr);
+                duk_gc(m_ctx, 0);
+            };
             try {
                 const bool ok = dukglue_pcall<bool>(m_ctx, fn, &req, &res);
-                MbFilesMgr::bindScriptRequest(nullptr);
-                RealtimeHub::bindScriptRequest(nullptr);
-                duk_gc(m_ctx, 0);
+                release();
                 return ok;
             } catch (const DukErrorException &e) {
-                MbFilesMgr::bindScriptRequest(nullptr);
-                RealtimeHub::bindScriptRequest(nullptr);
-                duk_gc(m_ctx, 0);
+                release();
                 m_app.logger().critical("Scripting", fmt::format("JS middleware error: {}", e.what()));
                 return false;
             }
@@ -243,15 +250,18 @@ namespace mb {
         withLock([&]() {
             MbFilesMgr::bindScriptRequest(&req);
             RealtimeHub::bindScriptRequest(&req);
+            const auto release = [&]() {
+                dukglue_invalidate_object(m_ctx, &req);
+                dukglue_invalidate_object(m_ctx, &res);
+                MbFilesMgr::bindScriptRequest(nullptr);
+                RealtimeHub::bindScriptRequest(nullptr);
+                duk_gc(m_ctx, 0);
+            };
             try {
                 dukglue_pcall<void>(m_ctx, fn, &req, &res);
-                MbFilesMgr::bindScriptRequest(nullptr);
-                RealtimeHub::bindScriptRequest(nullptr);
-                duk_gc(m_ctx, 0);
+                release();
             } catch (const DukErrorException &e) {
-                MbFilesMgr::bindScriptRequest(nullptr);
-                RealtimeHub::bindScriptRequest(nullptr);
-                duk_gc(m_ctx, 0);
+                release();
                 m_app.logger().critical("Scripting", fmt::format("JS handler error: {}", e.what()));
             }
         });

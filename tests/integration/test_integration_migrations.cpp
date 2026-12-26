@@ -125,7 +125,11 @@ namespace {
         std::array<char, 256> buf{};
         std::string out;
 #ifdef _WIN32
-        FILE *pipe = _popen(cmd.c_str(), "r");
+        // _popen runs `cmd.exe /c`. When the command has more than one quoted
+        // argument, cmd strips the first and last quote and the executable path
+        // becomes invalid. Wrapping the whole command keeps those quotes.
+        const std::string wrapped = "\"" + cmd + "\"";
+        FILE *pipe = _popen(wrapped.c_str(), "r");
 #else
         FILE *pipe = popen(cmd.c_str(), "r");
 #endif
