@@ -279,17 +279,6 @@ namespace mb {
                     );
                 }
 
-                // `maxFileSize` is stored in bytes (see MbKVStore defaults).
-                const auto max_file_size = mbApp().settings().configs()
-                                                .value("maxFileSize", 10 * 1024 * 1024);
-                if (max_file_size > 0 && form_data.content.size() > static_cast<size_t>(max_file_size)) {
-                    throw MbException(
-                        413,
-                        fmt::format("File `{}` exceeds the maximum allowed size of {} bytes.",
-                                    form_data.filename, max_file_size)
-                    );
-                }
-
                 const fs::path upload_path{form_data.filename};
                 const std::string ext = upload_path.has_extension()
                     ? upload_path.extension().string() : std::string{};
@@ -304,6 +293,44 @@ namespace mb {
                         415,
                         fmt::format("File `{}` content does not match extension `{}`.",
                                     form_data.filename, ext.empty() ? "(none)" : ext)
+                    );
+                }
+
+                const auto mime_types = e_field.mimeTypes();
+                if (!mime_types.empty()) {
+                    std::string ext_lower = ext;
+                    toLowerCase(ext_lower);
+                    const auto mime = safeContentType(ext_lower);
+                    const bool allowed = std::ranges::any_of(mime_types, [&](const std::string &allowed_type) {
+                        std::string token = allowed_type;
+                        toLowerCase(token);
+                        if (!token.empty() && token.front() == '.')
+                            token.erase(token.begin());
+                        std::string ext_token = ext_lower;
+                        if (!ext_token.empty() && ext_token.front() == '.')
+                            ext_token.erase(ext_token.begin());
+                        return token == mime || token == ext_token;
+                    });
+                    if (!allowed) {
+                        throw MbException(
+                            415,
+                            fmt::format("File `{}` is not an allowed type for field `{}`.",
+                                        form_data.filename, form_data.name)
+                        );
+                    }
+                }
+
+                // `maxFileSize` is stored in bytes (see MbKVStore defaults). Per-field
+                // `maxSize` overrides the app setting when it is greater than zero.
+                auto max_file_size = mbApp().settings().configs()
+                                         .value("maxFileSize", 10 * 1024 * 1024);
+                if (e_field.maxSize() > 0)
+                    max_file_size = e_field.maxSize();
+                if (max_file_size > 0 && form_data.content.size() > static_cast<size_t>(max_file_size)) {
+                    throw MbException(
+                        413,
+                        fmt::format("File `{}` exceeds the maximum allowed size of {} bytes.",
+                                    form_data.filename, max_file_size)
                     );
                 }
 
@@ -334,8 +361,18 @@ namespace mb {
                         if (!json_files.contains(form_data.name) || !json_files[form_data.name].is_array())
                             json_files[form_data.name] = json::array();
 
+                        if (static_cast<int>(json_body[form_data.name].size()) >= e_field.maxSelect()) {
+                            throw MbException(
+                                400,
+                                fmt::format("Field `{}` accepts at most {} files.",
+                                            form_data.name, e_field.maxSelect())
+                            );
+                        }
+
                         json_body[form_data.name].push_back(new_filename);
                         json_files[form_data.name].push_back(file_record);
+                    } catch (const MbException &) {
+                        throw;
                     } catch (const std::exception &) {
                         throw MbException(
                             500,

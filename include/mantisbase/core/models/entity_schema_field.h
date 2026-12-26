@@ -11,6 +11,7 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "nlohmann/json.hpp"
 #include "soci/soci-backend.h"
@@ -95,6 +96,27 @@ namespace mb {
 
         /** Set the multiple-file flag (fluent). Valid only on `file` fields. */
         MbEntitySchemaField &setMultiple(bool multiple);
+
+        /** @return Max files stored on this `file` field. Always 1 for non-file types. */
+        [[nodiscard]] int maxSelect() const;
+
+        /** Set the file cap (fluent). Values above 1 enable multiple-file storage. */
+        MbEntitySchemaField &setMaxSelect(int max_select);
+
+        /** @return Allowed MIME types or extensions. Empty means the global allow-list. */
+        [[nodiscard]] const std::vector<std::string> &mimeTypes() const;
+
+        MbEntitySchemaField &setMimeTypes(const std::vector<std::string> &mime_types);
+
+        /** @return Per-field max upload size in bytes, or 0 to use the app `maxFileSize`. */
+        [[nodiscard]] int maxSize() const;
+
+        MbEntitySchemaField &setMaxSize(int max_size);
+
+        /** @return true when serving this field requires the file/entity access rule. */
+        [[nodiscard]] bool isProtected() const;
+
+        MbEntitySchemaField &setProtected(bool protected_field);
 
         /** @return Int storage precision for `int`-typed fields. */
         [[nodiscard]] MbIntPrecision intPrecision() const;
@@ -316,6 +338,9 @@ namespace mb {
         MbIntPrecision m_intPrecision = MbIntPrecision::I32;
         bool m_required = false, m_primaryKey = false, m_isSystem = false, m_isUnique = false;
         bool m_hidden = false, m_writable = true, m_multiple = false;
+        int m_maxSelect = 1, m_maxSize = 0;
+        bool m_protected = false;
+        std::vector<std::string> m_mimeTypes{};
         nlohmann::json m_constraints{}, m_foreignKey{};
     };
 } // mb

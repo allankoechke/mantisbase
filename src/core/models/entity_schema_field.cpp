@@ -30,6 +30,7 @@ namespace mb {
         if (m_type == "files") {
             m_type = "file";
             m_multiple = true;
+            m_maxSelect = 99;
         }
         if (m_name == "password" || m_type == "password") {
             m_hidden = true;
@@ -78,6 +79,36 @@ namespace mb {
                 throw MbException(400, "Expected a bool for field property `multiple`.");
 
             setMultiple(field_schema["multiple"].get<bool>());
+        }
+
+        if (field_schema.contains("maxSelect")) {
+            if (!field_schema["maxSelect"].is_number_integer())
+                throw MbException(400, "Expected an integer for field property `maxSelect`.");
+            setMaxSelect(field_schema["maxSelect"].get<int>());
+        }
+
+        if (field_schema.contains("mimeTypes")) {
+            if (!field_schema["mimeTypes"].is_array())
+                throw MbException(400, "Expected an array for field property `mimeTypes`.");
+            std::vector<std::string> types;
+            for (const auto &item: field_schema["mimeTypes"]) {
+                if (!item.is_string() || item.get<std::string>().empty())
+                    throw MbException(400, "Expected non-empty strings in field property `mimeTypes`.");
+                types.push_back(item.get<std::string>());
+            }
+            setMimeTypes(types);
+        }
+
+        if (field_schema.contains("maxSize")) {
+            if (!field_schema["maxSize"].is_number_integer())
+                throw MbException(400, "Expected an integer for field property `maxSize`.");
+            setMaxSize(field_schema["maxSize"].get<int>());
+        }
+
+        if (field_schema.contains("protected")) {
+            if (!field_schema["protected"].is_boolean())
+                throw MbException(400, "Expected a bool for field property `protected`.");
+            setProtected(field_schema["protected"].get<bool>());
         }
 
         if (field_schema.contains("precision")) {
@@ -218,10 +249,16 @@ namespace mb {
             throw MbException(400, "Unsupported field type `" + type + "`");
 
         m_type = resolved;
-        if (legacy_files)
+        if (legacy_files) {
             m_multiple = true;
-        else if (m_type != "file")
+            if (m_maxSelect < 2) m_maxSelect = 99;
+        } else if (m_type != "file") {
             m_multiple = false;
+            m_maxSelect = 1;
+            m_maxSize = 0;
+            m_protected = false;
+            m_mimeTypes.clear();
+        }
         if (m_type == "password") {
             m_hidden = true;
             if (!m_constraints.contains("validator") || m_constraints["validator"].is_null())
@@ -240,6 +277,59 @@ namespace mb {
         if (multiple && m_type != "file")
             throw MbException(400, "Field property `multiple` applies only to `file` fields.");
         m_multiple = multiple && m_type == "file";
+        if (m_multiple && m_maxSelect < 2)
+            m_maxSelect = 99;
+        if (!m_multiple)
+            m_maxSelect = 1;
+        return *this;
+    }
+
+    int MbEntitySchemaField::maxSelect() const {
+        return m_type == "file" ? std::max(1, m_maxSelect) : 1;
+    }
+
+    MbEntitySchemaField &MbEntitySchemaField::setMaxSelect(const int max_select) {
+        if (m_type != "file")
+            throw MbException(400, "Field property `maxSelect` applies only to `file` fields.");
+        if (max_select < 1)
+            throw MbException(400, "Field property `maxSelect` must be at least 1.");
+        m_maxSelect = max_select;
+        m_multiple = max_select > 1;
+        return *this;
+    }
+
+    const std::vector<std::string> &MbEntitySchemaField::mimeTypes() const {
+        return m_mimeTypes;
+    }
+
+    MbEntitySchemaField &MbEntitySchemaField::setMimeTypes(const std::vector<std::string> &mime_types) {
+        if (m_type != "file")
+            throw MbException(400, "Field property `mimeTypes` applies only to `file` fields.");
+        m_mimeTypes = mime_types;
+        return *this;
+    }
+
+    int MbEntitySchemaField::maxSize() const {
+        return m_type == "file" ? m_maxSize : 0;
+    }
+
+    MbEntitySchemaField &MbEntitySchemaField::setMaxSize(const int max_size) {
+        if (m_type != "file")
+            throw MbException(400, "Field property `maxSize` applies only to `file` fields.");
+        if (max_size < 0)
+            throw MbException(400, "Field property `maxSize` cannot be negative.");
+        m_maxSize = max_size;
+        return *this;
+    }
+
+    bool MbEntitySchemaField::isProtected() const {
+        return m_type == "file" && m_protected;
+    }
+
+    MbEntitySchemaField &MbEntitySchemaField::setProtected(const bool protected_field) {
+        if (protected_field && m_type != "file")
+            throw MbException(400, "Field property `protected` applies only to `file` fields.");
+        m_protected = protected_field && m_type == "file";
         return *this;
     }
 
@@ -442,6 +532,10 @@ namespace mb {
 
         if (m_type == "file") {
             json_obj["multiple"] = m_multiple;
+            json_obj["maxSelect"] = maxSelect();
+            json_obj["mimeTypes"] = m_mimeTypes;
+            json_obj["maxSize"] = m_maxSize;
+            json_obj["protected"] = m_protected;
         }
 
         if (isForeignKey()) {
@@ -491,6 +585,10 @@ namespace mb {
 
         if (m_multiple && m_type != "file")
             return "Field property `multiple` applies only to `file` fields.";
+        if (m_type == "file" && m_maxSelect < 1)
+            return "Field property `maxSelect` must be at least 1.";
+        if (m_type != "file" && (m_maxSelect != 1 || m_maxSize != 0 || m_protected || !m_mimeTypes.empty()))
+            return "File field properties apply only to `file` fields.";
 
         return std::nullopt;
     }
@@ -507,6 +605,8 @@ namespace mb {
             return;
         field["type"] = "file";
         field["multiple"] = true;
+        if (!field.contains("maxSelect"))
+            field["maxSelect"] = 99;
     }
 
     bool MbEntitySchemaField::isFileField(const nlohmann::json &field) {
@@ -517,7 +617,11 @@ namespace mb {
     bool MbEntitySchemaField::allowsMultipleFiles(const nlohmann::json &field) {
         if (field.value("type", "") == "files")
             return true;
-        return field.value("type", "") == "file" && field.value("multiple", false);
+        if (field.value("type", "") != "file" && field.value("type", "") != "files")
+            return false;
+        if (field.value("multiple", false) || field.value("type", "") == "files")
+            return true;
+        return field.value("maxSelect", 1) > 1;
     }
 
     std::string MbEntitySchemaField::genFieldId(const std::string &id) {

@@ -238,3 +238,29 @@ TEST(MbEntitySchemaField, FileMultipleFlag) {
     EXPECT_THROW(mb::MbEntitySchemaField("title", "string").setMultiple(true), mb::MbException);
 }
 
+TEST(MbEntitySchemaField, FileFieldOptions) {
+    mb::MbEntitySchemaField gallery(nlohmann::json{
+        {"name", "gallery"},
+        {"type", "file"},
+        {"multiple", true},
+        {"maxSelect", 5},
+        {"mimeTypes", nlohmann::json::array({"image/png", ".jpg"})},
+        {"maxSize", 1024},
+        {"protected", true}
+    });
+    EXPECT_TRUE(gallery.multiple());
+    EXPECT_EQ(gallery.maxSelect(), 5);
+    EXPECT_EQ(gallery.maxSize(), 1024);
+    EXPECT_TRUE(gallery.isProtected());
+    EXPECT_EQ(gallery.mimeTypes().size(), 2u);
+
+    const auto json = gallery.toJSON();
+    EXPECT_EQ(json["maxSelect"], 5);
+    EXPECT_TRUE(json["protected"].get<bool>());
+
+    mb::MbEntitySchemaField roundtrip(json);
+    EXPECT_EQ(roundtrip.maxSelect(), 5);
+    EXPECT_EQ(roundtrip.maxSize(), 1024);
+    EXPECT_TRUE(roundtrip.isProtected());
+}
+
