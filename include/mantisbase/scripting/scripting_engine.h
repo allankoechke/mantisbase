@@ -42,7 +42,7 @@ namespace mb {
         /** Create heap, register bindings. No-op when disabled at runtime. */
         void init();
 
-        /** Load scriptsDir/main.mb.js (fallback index.mantis.js). */
+        /** Load scriptsDir/main.mb.js. */
         void loadStartScript();
 
         /** Load a script relative to scriptsDir. */

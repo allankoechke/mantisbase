@@ -104,6 +104,7 @@ Extend that binary with JavaScript in `scripts/main.mb.js`, and keep schema hist
 - `hidden`, `password`, and `secret` change list and get response shapes.
 - File GET requires a catalog row. Uploads whose bytes do not match the extension return **415**.
 - Admin UI is the Svelte app at `/mb`. Realtime sessions have outbound caps.
+- JavaScript extensions load `scripts/main.mb.js`. Rename a remaining `index.mantis.js` entry to that name.
 
 ![MantisBase Admin Dashboard](assets/mantisbase-admin.png)
 

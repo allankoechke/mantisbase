@@ -7,7 +7,7 @@
  * checking of JavaScript (VS Code, Cursor, etc.).
  *
  * Requires MantisBase built with `MB_SCRIPTING_ENABLED=ON`.
- * Entry script: `main.mb.js` (deprecated fallback: `index.mantis.js`).
+ * Entry script: `main.mb.js`.
  *
  * This file is types-only: it is never executed by the server.
  * @see doc/scripting.md for the full scripting guide.

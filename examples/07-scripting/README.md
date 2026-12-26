@@ -54,13 +54,6 @@ curl -X POST http://localhost:7070/api/v1/custom/echo
 curl -i http://localhost:7070/api/v1/custom/health-old  # 302 -> /api/v1/custom/health
 ```
 
-## Entry script
-
-| File | Status |
-|---|---|
-| `main.mb.js` | Primary entry point |
-| `index.mantis.js` | Deprecated fallback (logged once at startup) |
-
 ## Next steps
 
 - [Scripting Guide](../../doc/scripting.md) — router, `require`, `requests`, `workers`, middlewares, request/response API

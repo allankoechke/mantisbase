@@ -423,8 +423,8 @@ namespace mb
         void initJSEngine();
 
         /**
-         * @brief Load startup `.js` file `main.mb.js` from the mantis
-         * scripts directory. Falls back to deprecated `index.mantis.js`.
+         * @brief Load startup `.js` file `main.mb.js` from the mantisbase
+         * scripts directory.
          */
         void loadStartScript() const;
 

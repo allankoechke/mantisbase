@@ -120,18 +120,9 @@ namespace mb {
 
         const auto scripts_dir = fs::path(m_app.scriptsDir());
         const auto main_script = scripts_dir / "main.mb.js";
-        const auto legacy_script = scripts_dir / "index.mantis.js";
 
         if (fs::exists(main_script)) {
             evalFile(main_script.string());
-            return;
-        }
-
-        if (fs::exists(legacy_script)) {
-            m_app.logger().warn(
-                "Scripting",
-                "Loading deprecated index.mantis.js — rename to main.mb.js.");
-            evalFile(legacy_script.string());
             return;
         }
 
