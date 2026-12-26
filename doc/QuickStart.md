@@ -36,11 +36,11 @@ brew install libpq ossp-uuid
 ### Build from Source
 
 ```bash
-git clone https://github.com/allankoechke/mantisbase.git
+git clone --recurse-submodules https://github.com/allankoechke/mantisbase.git
 cd mantisbase
 cmake -B build
 cmake --build build
-./build/mantisbase serve
+./build/bin/mantisbase serve
 ```
 
 See [Installation Guide](installation.md) for more details.
@@ -188,7 +188,7 @@ Set `MB_JWT_SECRET` in production. See [CLI Reference](cmd.md) for all options.
 
 ## Next Steps
 
-1. [API Reference](api.md) — All endpoints, schema management, realtime SSE and WebSocket
+1. [API Reference](api.md) — REST index, with [schemas](schemas.md), [query](query.md), [realtime](realtime.md), and [system](sys.md) pages
 2. [Authentication API](auth.md) — MbAuth endpoints, API keys, OAuth
 3. [Access Rules](rules.md) — Permission system
 4. [File Handling](files.md) — Upload, serve, and delete files
@@ -203,7 +203,11 @@ Set `MB_JWT_SECRET` in production. See [CLI Reference](cmd.md) for all options.
 
 - [Installation Guide](installation.md) — Detailed installation instructions
 - [CLI Reference](cmd.md) — All command-line options
-- [API Reference](api.md) — Complete API documentation
+- [API Reference](api.md) — REST index
+- [Schemas](schemas.md) — Schema CRUD and field types
+- [Query and batch](query.md) — Filters, sort, expand, and batch writes
+- [Realtime](realtime.md) — SSE, WebSocket, and user channels
+- [System API](sys.md) — Health, metrics, backups, and settings
 - [Authentication API](auth.md) — MbAuth endpoints and usage
 - [Access Rules](rules.md) — Permission system guide
 - [Embedding Guide](embedding.md) — Use as a C++ library

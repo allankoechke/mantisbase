@@ -625,7 +625,7 @@ auto url = oauth.buildAuthorizeUrl("users", "google", redirect_uri);
 
 ## Token Expiration
 
-By default, tokens expire after 1 hour. Use the refresh endpoint to extend token validity without requiring the user to log in again.
+User tokens expire after 24 hours (`sessionTimeout`, default `86400`). Admin tokens expire after 1 hour (`adminSessionTimeout`, default `3600`). Use the refresh endpoint to extend token validity without requiring the user to log in again.
 
 ---
 

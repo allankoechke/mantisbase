@@ -190,7 +190,7 @@ Create or load schema dump from a given .json file. Exactly **one** of `--to` or
 
 ```bash
 mantisbase migrate schema --to <file.json>
-mantisbase migrate apply  --from <file.json>
+mantisbase migrate schema --from <file.json>
 ```
 
 > NB: `file.json` can be an absolute path or a relative path.  
