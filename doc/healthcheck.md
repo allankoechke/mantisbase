@@ -60,7 +60,7 @@ curl -i http://localhost:7070/api/v1/health
 - Kubernetes `readinessProbe` (and optionally `livenessProbe` if you want the same bar)
 - Load balancer health checks
 
-Process counters for hub sizing are a separate scrape. Enable `GET /api/v1/metrics` with `MB_METRICS=1` or `mantisbase serve --metrics`. See [Metrics](api.md#metrics).
+Process counters for hub sizing are a separate scrape. Enable `GET /api/v1/metrics` with `MB_METRICS=1` or `mantisbase serve --metrics`. See [Metrics](sys.md#metrics).
 
 **Example Docker health check:**
 

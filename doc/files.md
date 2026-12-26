@@ -208,5 +208,5 @@ Existing schemas that still use type `files` are rewritten on startup to `file` 
 - Files are automatically deleted when records are deleted, and the catalog row is removed with them
 - File names are sanitized to ensure filesystem safety
 - **Runtime:** Set environment variable `MB_DISABLE_FILE_UPLOADS=1` to disable file uploads; the API responds with **503**
-- Uploaded files live under `<dataDir>/files` and are included in `mantisbase backup` and `POST /api/v1/sys/backups` unless the backup opts out. See [Backups](api.md#backups)
+- Uploaded files live under `<dataDir>/files` and are included in `mantisbase backup` and `POST /api/v1/sys/backups` unless the backup opts out. See [Backups](sys.md#backups)
 

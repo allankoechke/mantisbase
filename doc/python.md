@@ -111,7 +111,7 @@ Keyword names are snake_case. Any other keyword is ignored, including the camelC
 
 `mantisbase.version()` returns the same version string.
 
-Schema JSON matches the REST schema body. See the [API Reference](api.md) for field types, rules, and indexes. Field keys include `hidden` (omit from responses), `writable` (`false` rejects client writes), type `password` (always hidden, stored as a bcrypt hash), type `secret` (encrypted at rest, returned as `********`), and type `file` (`multiple` stores several names; modifiers `name+` / `name-` add or drop names).
+Schema JSON matches the REST schema body. See [Schemas](schemas.md) for field types, rules, and indexes. Field keys include `hidden` (omit from responses), `writable` (`false` rejects client writes), type `password` (always hidden, stored as a bcrypt hash), type `secret` (encrypted at rest, returned as `********`), and type `file` (`multiple` stores several names; modifiers `name+` / `name-` add or drop names).
 
 ## Router
 
@@ -411,7 +411,7 @@ app.logs.info("Notes", "Created", details=note["id"], data={"title": note["title
 | `is_running()` | Whether cleanup is running. |
 | `ws_connection_count()` | Active WebSocket connections. |
 
-Clients still connect through `GET /api/v1/realtime` and the WebSocket endpoint. See the [API Reference](api.md).
+Clients still connect through `GET /api/v1/realtime` and the WebSocket endpoint. See [Realtime](realtime.md).
 
 ## Mailer
 

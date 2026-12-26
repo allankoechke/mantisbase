@@ -83,11 +83,11 @@ That's it — you have a full backend with auth, realtime, and file uploads in u
 - **Auto-generated REST APIs** — create a table, get CRUD, query, expand, and batch endpoints instantly → [API Reference](doc/api.md)
 - **Built-in authentication** — JWT login (password or email one-time code), refresh, logout, and token verify → [MbAuth API](doc/auth.md)
 - **Access control rules** — public, auth, or custom expression-based permissions → [Access Rules](doc/rules.md)
-- **Realtime updates** — SSE and WebSocket streams, plus user channels (SQLite & PostgreSQL) → [API Reference](doc/api.md)
+- **Realtime updates** — SSE and WebSocket streams, plus user channels (SQLite & PostgreSQL) → [Realtime](doc/realtime.md)
 - **Admin dashboard** — Svelte UI at `/mb` for schemas, records, users, and files → [Quick Start](doc/QuickStart.md)
 - **File uploads** — catalog-backed `file` fields, protected downloads, and gallery updates → [File Handling](doc/files.md)
 - **JavaScript migrations** — `*.js` schema history with `--down`, `diff`, and automigrate → [CLI Reference](doc/cmd.md)
-- **Metrics and backups** — Prometheus scrape, health readiness, and snapshot archives → [API Reference](doc/api.md)
+- **Metrics and backups** — Prometheus scrape, health readiness, and snapshot archives → [System API](doc/sys.md)
 - **Embeddable** — use as a C++ library in your own application → [Embedding Guide](doc/embedding.md)
 - **Python** — embed the server and call entities, auth, files, and realtime from Python → [Python Bindings](doc/python.md)
 - **JavaScript extensions** — custom routes, `require`, `requests`, workers, and migrations → [Scripting Guide](doc/scripting.md)
@@ -151,7 +151,11 @@ Set `MB_JWT_SECRET` in production for secure token signing. See the [CLI Referen
 | [Installation](doc/installation.md) | Binary, source, and embedding setup |
 | [C++ Dev Package](doc/cpp-dev-package.md) | Prebuilt shared library + headers for your own app |
 | [CLI Reference](doc/cmd.md) | Command-line options, migrations, backups, and update |
-| [API Reference](doc/api.md) | REST endpoints, schemas, query, batch, and realtime |
+| [API Reference](doc/api.md) | REST index: entity CRUD, auth notes, and custom routes |
+| [Schemas](doc/schemas.md) | Schema CRUD, field types, views, indexes, and foreign keys |
+| [Query and batch](doc/query.md) | List filters, sort, fields, expand, and batch writes |
+| [Realtime](doc/realtime.md) | SSE, WebSocket, and user channels |
+| [System API](doc/sys.md) | Health, metrics, backups, logs, settings, SMTP, and update |
 | [Authentication](doc/auth.md) | MbAuth endpoints and JWT flow |
 | [Access Rules](doc/rules.md) | Permission system and expressions |
 | [Docker](doc/docker.md) | Container deployment |

@@ -46,7 +46,7 @@ If the entity is missing or does not meet these requirements, the route returns 
 | POST | `/api/v1/auth/<entity>/refresh` | Refresh an existing token |
 | POST | `/api/v1/auth/<entity>/logout` | Logout (invalidate token) |
 
-For admin authentication and initial setup, see [System Endpoints – Admin Accounts](api.md#admin-accounts) (`/api/v1/sys/admins/`).
+For admin authentication and initial setup, see [System Endpoints – Admin Accounts](sys.md#admin-accounts) (`/api/v1/sys/admins/`).
 
 ---
 
@@ -467,7 +467,7 @@ curl http://localhost:7070/api/v1/auth/verify \
 
 ## Admin Setup and Authentication
 
-Admin account setup and admin-only authentication use the `/api/v1/sys/admins/` namespace. See [System Endpoints – Admin Accounts](api.md#admin-accounts) in the API reference.
+Admin account setup and admin-only authentication use the `/api/v1/sys/admins/` namespace. See [System Endpoints – Admin Accounts](sys.md#admin-accounts) in the API reference.
 
 **Initial setup:** `POST /api/v1/sys/admins/setup` (only when no admin accounts exist)
 

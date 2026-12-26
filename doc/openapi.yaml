@@ -15,7 +15,7 @@ info:
     **CORS:** credentialed cross-origin browser access is allowed only for origins listed in
     `corsAllowedOrigins` (settings) and/or the `MB_CORS_ORIGINS` environment variable
     (comma-separated, merged at runtime). See `AppSettings.corsAllowedOrigins` and
-    [doc/api.md](api.md#cross-origin-resource-sharing-cors).
+    [doc/sys.md](sys.md#cross-origin-resource-sharing-cors).
 
     **Response envelope:** most JSON endpoints return `{ "status", "data", "error" }`.
     The health check is an exception (`{ "status": "OK" }` or `{ "status": "unavailable", "reason": "…" }`).
@@ -90,6 +90,29 @@ paths:
                     type: string
                     enum: [database, disk]
                 required: [status, reason]
+
+  /metrics:
+    get:
+      tags: [System]
+      summary: Prometheus process metrics
+      description: |
+        Returns Prometheus text. The route is **404** until metrics are enabled
+        with `mantisbase serve --metrics` or `MB_METRICS=1`. Loopback peers are
+        served without a token. Any other peer needs an admin token.
+      security: []
+      responses:
+        "200":
+          description: Prometheus exposition text
+          content:
+            text/plain:
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          description: Metrics are disabled
 
   /auth/verify:
     get:
@@ -1899,6 +1922,92 @@ paths:
           $ref: "#/components/responses/ServiceUnavailable"
         "500":
           $ref: "#/components/responses/InternalError"
+
+  /sys/backups:
+    post:
+      tags: [System]
+      summary: Create a backup archive
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                include_files:
+                  type: boolean
+                  default: true
+                include_logs:
+                  type: boolean
+                  default: false
+                background:
+                  type: boolean
+                  default: false
+      responses:
+        "201":
+          description: Backup finished
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "202":
+          description: Backup started in the background
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          description: A backup is already running
+        "413":
+          description: Estimated size exceeds the sync limit
+    get:
+      tags: [System]
+      summary: List backup jobs started by this process
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Backup job list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /sys/backups/{id}:
+    get:
+      tags: [System]
+      summary: Fetch one backup job
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Backup job
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiEnvelope"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
 
   /sys/logs:
     get:

@@ -142,7 +142,7 @@ posts.remove(created.id);
 
 ### Settings
 
-`app.settings()` reads and writes the same configuration record as the admin dashboard (**Settings** at `/mb/settings`) and `PATCH /api/v1/sys/settings/config`. SMTP changes take effect on the mailer immediately. See [SMTP](api.md#smtp) for field names, TLS modes, and the password mask.
+`app.settings()` reads and writes the same configuration record as the admin dashboard (**Settings** at `/mb/settings`) and `PATCH /api/v1/sys/settings/config`. SMTP changes take effect on the mailer immediately. See [SMTP](sys.md#smtp) for field names, TLS modes, and the password mask.
 
 ```js
 app.settings().set("smtp", JSON.stringify({
