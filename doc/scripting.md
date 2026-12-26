@@ -1,8 +1,8 @@
 @page docs_scripting Scripting
 
-On server startup, MantisBase loads JavaScript from your configured scripts directory. The primary entry file is **`main.mb.js`**. If that file is missing, MantisBase falls back to **`index.mantis.js`** and logs a deprecation warning.
+JavaScript is the first-class way to extend a MantisBase server and to write migrations. On startup the binary loads scripts from the configured scripts directory. The primary entry file is **`main.mb.js`**. If that file is missing, MantisBase falls back to **`index.mantis.js`** and logs a deprecation warning. Schema history lives in `migrations/*.js`; see the [CLI Reference](cmd.md).
 
-To embed the server in Python instead of extending it with JavaScript, see the [Python Bindings](python.md) guide.
+Python embedding is secondary. A Python process can drive the same engine on its own, and it can also point `scripts_dir` at these JavaScript files. See the [Python Bindings](python.md) guide. HTTP client SDKs for other languages come later.
 
 Scripts run once at startup. Custom routes registered via `app.router().addRoute()` are stored in the Duktape heap and invoked by the C++ HTTP layer when matching requests arrive.
 

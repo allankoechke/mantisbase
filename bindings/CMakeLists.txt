@@ -1,5 +1,4 @@
-# Language bindings for mantisbase
-# Each subdirectory is added when its dependencies are available.
+# Python bindings for mantisbase.
+# The subdirectory is added when Python and nanobind are available.
 
-add_subdirectory(node)
 add_subdirectory(python)

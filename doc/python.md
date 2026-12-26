@@ -1,6 +1,6 @@
 @page docs_python Python Bindings
 
-Python bindings embed the MantisBase server in a process and expose the same services the C++ API does: routing, SQL, entity CRUD, schemas, auth, files, settings, logs, realtime, and mail.
+Python bindings are the secondary embedding path. They put the MantisBase server in a process and expose the same services the C++ API does: routing, SQL, entity CRUD, schemas, auth, files, settings, logs, realtime, and mail. JavaScript is the first-class surface for custom routes, hooks, and migrations. A Python app can register its own routes, and it can also set `scripts_dir` to load the same `main.mb.js` and `migrations/*.js` files the binary uses.
 
 ```bash
 pip install mantisbase
@@ -83,7 +83,7 @@ app = mantisbase.App(
 )
 ```
 
-Keyword names are snake_case. Any other keyword is ignored, including the camelCase names used by the Node bindings (`dataDir`, `dbType`, and so on).
+Keyword names are snake_case. Any other keyword is ignored.
 
 | Member | Meaning |
 |---|---|
@@ -112,6 +112,10 @@ Keyword names are snake_case. Any other keyword is ignored, including the camelC
 `mantisbase.version()` returns the same version string.
 
 Schema JSON matches the REST schema body. See [Schemas](schemas.md) for field types, rules, and indexes. Field keys include `hidden` (omit from responses), `writable` (`false` rejects client writes), type `password` (always hidden, stored as a bcrypt hash), type `secret` (encrypted at rest, returned as `********`), and type `file` (`multiple` stores several names; modifiers `name+` / `name-` add or drop names).
+
+## JavaScript scripts
+
+`start()` loads JavaScript from `scripts_dir` the same way the binary loads `--scriptsDir`. Put custom routes and hooks in `main.mb.js`, and keep schema history in `migrations_dir` as `*.js` files. Those files are documented in the [Scripting Guide](scripting.md) and the [CLI Reference](cmd.md). A Python-only app can leave `scripts_dir` empty and register routes on `app.router`. Export `MB_SCRIPTING_DISABLED=1` before `start()` to skip the JavaScript VM.
 
 ## Router
 

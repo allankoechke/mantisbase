@@ -1,6 +1,6 @@
 # MantisBase — Agent Guide
 
-MantisBase is a self-hosted C++20 BaaS. Define JSON entity schemas and get instant REST CRUD, query/expand/batch, JWT auth, SSE and WebSocket realtime, file uploads, and an admin dashboard at `/mb`.
+MantisBase is a self-hosted C++20 BaaS. Define JSON entity schemas and get instant REST CRUD, query/expand/batch, JWT auth, SSE and WebSocket realtime, file uploads, and an admin dashboard at `/mb`. Extend a running server and write migrations in JavaScript (`scripts/main.mb.js`, `migrations/*.js`). Python embedding is secondary and can load those same scripts.
 
 ## Start here (vibecoding)
 
@@ -29,6 +29,8 @@ Project skills in `.cursor/skills/` guide AI-assisted backend building:
 - Batch: `/api/v1/batch/entities/{name}`
 - MbAuth: `/api/v1/auth/{entity}/login`
 - Realtime: `/api/v1/realtime` and `/api/v1/realtime/ws`
+- JavaScript extensions: `scripts/main.mb.js`
+- JavaScript migrations: `migrations/*.js`
 
 ## Documentation
 

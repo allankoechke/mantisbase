@@ -60,6 +60,8 @@ curl http://localhost:7070/api/v1/entities/posts
 
 That's it — you have a full backend with auth, realtime, and file uploads in under a minute.
 
+Extend that binary with JavaScript in `scripts/main.mb.js`, and keep schema history in `migrations/*.js`. Python can embed the same server on its own, and it can load those JavaScript files when you want both. Language SDKs for calling the HTTP API from other apps come later.
+
 ---
 
 ## Why MantisBase?
@@ -86,11 +88,10 @@ That's it — you have a full backend with auth, realtime, and file uploads in u
 - **Realtime updates** — SSE and WebSocket streams, plus user channels (SQLite & PostgreSQL) → [Realtime](doc/realtime.md)
 - **Admin dashboard** — Svelte UI at `/mb` for schemas, records, users, and files → [Quick Start](doc/QuickStart.md)
 - **File uploads** — catalog-backed `file` fields, protected downloads, and gallery updates → [File Handling](doc/files.md)
-- **JavaScript migrations** — `*.js` schema history with `--down`, `diff`, and automigrate → [CLI Reference](doc/cmd.md)
+- **JavaScript extensions** — first-class custom routes, hooks, `require`, workers, and `*.js` migrations → [Scripting Guide](doc/scripting.md)
 - **Metrics and backups** — Prometheus scrape, health readiness, and snapshot archives → [System API](doc/sys.md)
 - **Embeddable** — use as a C++ library in your own application → [Embedding Guide](doc/embedding.md)
-- **Python** — embed the server and call entities, auth, files, and realtime from Python → [Python Bindings](doc/python.md)
-- **JavaScript extensions** — custom routes, `require`, `requests`, workers, and migrations → [Scripting Guide](doc/scripting.md)
+- **Python** — secondary embedding: drive the same server from Python, or load the JavaScript scripts when you want them → [Python Bindings](doc/python.md)
 - **Self-update** — check GitHub Releases and replace the binary with `mantisbase update` → [CLI Reference](doc/cmd.md#update)
 
 ## Breaking changes vs v0.4.10
@@ -161,8 +162,8 @@ Set `MB_JWT_SECRET` in production for secure token signing. See the [CLI Referen
 | [Docker](doc/docker.md) | Container deployment |
 | [File Handling](doc/files.md) | Upload, serve, catalog, and protected files |
 | [Health Check](doc/healthcheck.md) | Readiness endpoint |
-| [Scripting](doc/scripting.md) | JavaScript routes, requests, workers, and migrations |
-| [Python](doc/python.md) | Python bindings (`pip install mantisbase`) |
+| [Scripting](doc/scripting.md) | First-class JavaScript routes, requests, workers, and migrations |
+| [Python](doc/python.md) | Secondary embedding (`pip install mantisbase`); can also load the JS scripts |
 | [Embedding](doc/embedding.md) | Use MantisBase as a C++ library |
 
 Full API docs: [docs.mantisbase.dev](https://allankoechke.github.io/mantisbase/)

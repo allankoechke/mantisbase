@@ -19,7 +19,7 @@ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
 set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
 
 option(MB_SCRIPTING_ENABLED "Enable JS Scripting vis duktape" ON)
-option(MB_BUILD_BINDINGS "Build language bindings (Node.js, Python)" OFF)
+option(MB_BUILD_BINDINGS "Build Python bindings" OFF)
 
 # Flag for building deps as shared/static libs
 option(MB_SHARED_DEPS "Build MantisBase as a shared library" FALSE)
@@ -371,7 +371,7 @@ if(TARGET mantisbase-dll)
         endif()
     endif()
 
-    # Installed so the Node.js / Python binding builds can consume the shared
+    # Installed so the Python binding builds can consume the shared
     # library and public headers without re-building the whole project.
     install(TARGETS mantisbase-dll
             LIBRARY DESTINATION lib
@@ -389,7 +389,7 @@ endif()
 # already defined above.
 include(cmake/coalesce-headers.cmake)
 
-# Language bindings (Node.js N-API, Python nanobind)
+# Python bindings (nanobind)
 if(MB_BUILD_BINDINGS)
     if(NOT MB_BUILD_SHARED_LIB AND NOT MB_SHARED_DEPS)
         message(FATAL_ERROR "MB_BUILD_BINDINGS requires MB_BUILD_SHARED_LIB=ON or MB_SHARED_DEPS=ON")

@@ -65,6 +65,7 @@ Place test routes in `tests/scripting/main.mb.js` (loaded automatically via `scr
 | `MB_SHARED_DEPS` | OFF | Build dependencies as shared libraries |
 | `MB_BUILD_SHARED_LIB` | OFF | Also produce a shared `libmantisbase` alongside the static library |
 | `MB_SCRIPTING_ENABLED` | ON | Enable JavaScript extensions via Duktape |
+| `MB_BUILD_BINDINGS` | OFF | Build the Python bindings (`bindings/python`); requires a shared library |
 | `MB_BUILD_DOCS` | ON | Generate Doxygen documentation |
 | `MB_BUILD_WITH_ASAN` | ON | AddressSanitizer on Linux debug builds |
 
@@ -77,7 +78,7 @@ mantisbase/
 ├── tests/                # Unit and integration tests
 ├── doc/                  # User and API documentation
 ├── examples/             # Copy-paste schemas, migrations, HTTP scripts
-├── bindings/             # Python package (bindings/python) and Node addon
+├── bindings/             # Python package (bindings/python)
 ├── .cursor/skills/       # Cursor skills for vibecoding on MantisBase
 ├── cmake/                # Dependency and build modules
 ├── 3rdParty/             # Git submodules (Drogon, SOCI, etc.)

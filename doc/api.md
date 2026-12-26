@@ -10,6 +10,7 @@ MantisBase REST APIs. This page is the index: entity CRUD, auth notes, middlewar
 | [System](sys.md) | Health, metrics, backups, logs, admins, settings, SMTP, CORS, update |
 | [Files](files.md) | Uploads, catalog, protected files, gallery modifiers |
 | [Auth](auth.md) | Login, refresh, logout, OTP, OAuth, API keys |
+| [Scripting](scripting.md) | First-class JavaScript custom routes, hooks, and migrations |
 | [OpenAPI](openapi.yaml) | Machine-readable spec |
 
 ---

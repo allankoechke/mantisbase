@@ -74,8 +74,8 @@ section_for() {
         feat|feature) echo "Features" ;;
         fix|bug|hotfix|fixes|fixes\ *) echo "Fixes" ;;
         binding\ \[py\]|binding\ \[python\]|bindiing\ \[py\]) echo "Python bindings" ;;
-        binding\ \[node\]|binding\ \[js\]) echo "Node.js bindings" ;;
-        scripting) echo "Scripting" ;;
+        binding\ \[node\]) echo "Node.js bindings" ;;
+        binding\ \[js\]|scripting) echo "Scripting" ;;
         docs|doc|docs\ *) echo "Documentation" ;;
         refactor) echo "Refactoring" ;;
         test|tests) echo "Tests" ;;

@@ -1,6 +1,6 @@
 ﻿@page docs_cli Command Line Usage
 
-MantisBase has a comprehensive CLI built on `argparse` for server management, admin accounts, migrations, and schema operations.
+MantisBase has a comprehensive CLI built on `argparse` for server management, admin accounts, JavaScript migrations, and schema operations. Extensions load from the scripts directory (`main.mb.js`). Python embedding can point at those same directories.
 
 # mantisbase CLI Reference
 
