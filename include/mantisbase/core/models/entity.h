@@ -201,12 +201,18 @@ namespace mb {
         [[nodiscard]] Record create(const json &record, const json &opts = json::object()) const;
 
         /**
-         * @brief List entity records with cursor pagination (always ordered by `id` ASC).
+         * @brief List entity records with cursor pagination.
          *
          * Supported @p opts keys:
          * - `pagination.limit` — page size (1–500, default 50)
          * - `pagination.after` — cursor (`id` of last item from previous page)
-         * - `filter` — JSON object or JSON string of `{field: value}` equality filters
+         * - `filter` — JSON object or JSON string of field filters. A scalar is
+         *   equality. An object may use `eq`, `ne`, `gt`, `gte`, `lt`, `lte`,
+         *   `in`, `like`, and `null`.
+         * - `sort` — comma-separated `field` or `field:asc|desc`. `id` is always
+         *   appended as a tie-break. Default is `id` ascending.
+         * - `fields` — comma-separated or JSON list of columns to return. `id`
+         *   is always included. Password and hidden fields stay omitted.
          *
          * @param opts Optional list parameters
          * @return Page of records and whether more rows exist
@@ -225,6 +231,7 @@ namespace mb {
          * @param id Record identifier
          * @param opts `keep_passwords` (bool) includes password-typed fields.
          *        `decrypt_secrets` (bool) returns decrypted `secret` values instead of the mask.
+         *        `fields` projects the returned columns (`id` is always kept).
          * @return Optional record JSON if found, nullopt otherwise
          */
         [[nodiscard]] std::optional<Record> read(const std::string &id, const json &opts = json::object()) const;

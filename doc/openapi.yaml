@@ -787,13 +787,15 @@ paths:
     get:
       tags: [Entities]
       summary: List entity records
-      description: Authorization depends on the entity `list` access rule. Results are ordered by record `id` ascending.
+      description: Authorization depends on the entity `list` access rule. Default order is record `id` ascending. `sort` always appends `id` as a tie-break.
       security: []
       parameters:
         - $ref: "#/components/parameters/DynamicEntityName"
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/AfterCursor"
         - $ref: "#/components/parameters/Filter"
+        - $ref: "#/components/parameters/Sort"
+        - $ref: "#/components/parameters/Fields"
         - $ref: "#/components/parameters/Expand"
       responses:
         "200":
@@ -880,6 +882,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/DynamicEntityName"
         - $ref: "#/components/parameters/ResourceId"
+        - $ref: "#/components/parameters/Fields"
         - $ref: "#/components/parameters/Expand"
       responses:
         "200":
@@ -2222,7 +2225,19 @@ components:
       in: query
       schema:
         type: string
-      description: "URL-encoded JSON object of `{field: value}` equality filters."
+      description: "URL-encoded JSON object of field filters. A scalar is equality. An object may use eq, ne, gt, gte, lt, lte, in, like, and null."
+    Sort:
+      name: sort
+      in: query
+      schema:
+        type: string
+      description: Comma-separated `field` or `field:asc` / `field:desc`. `id` is always appended as a tie-break.
+    Fields:
+      name: fields
+      in: query
+      schema:
+        type: string
+      description: Comma-separated or JSON list of columns to return. `id` is always included. Password and hidden fields stay omitted.
     Expand:
       name: expand
       in: query

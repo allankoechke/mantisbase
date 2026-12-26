@@ -1,0 +1,41 @@
+/**
+ * @file entity_query.h
+ * @brief List/get query parsing, filter SQL, sort keyset paging, and field projection.
+ */
+
+#ifndef MANTISBASE_ENTITY_QUERY_H
+#define MANTISBASE_ENTITY_QUERY_H
+
+#include <string>
+#include <vector>
+
+#include <nlohmann/json.hpp>
+#include <soci/soci.h>
+
+#include "mantisbase/core/models/entity.h"
+
+namespace mb {
+    struct EntitySortKey {
+        std::string field;
+        bool desc = false;
+    };
+
+    nlohmann::json parseFilterOpt(const nlohmann::json &opts);
+    std::vector<EntitySortKey> parseSortOpt(const MbEntity &entity, const nlohmann::json &opts);
+    std::vector<std::string> parseFieldsOpt(const MbEntity &entity, const nlohmann::json &opts);
+
+    bool isDefaultIdSort(const std::vector<EntitySortKey> &sort);
+
+    std::string buildFilterWhere(const MbEntity &entity, const nlohmann::json &filter_obj, soci::values &binds);
+    std::string buildKeysetWhere(const MbEntity &entity, const std::vector<EntitySortKey> &sort,
+                                 const nlohmann::json &cursor_row, soci::values &binds);
+    std::string buildOrderBySql(const std::vector<EntitySortKey> &sort);
+    std::string combineWhere(const std::string &left, const std::string &right);
+
+    void projectRecordFields(nlohmann::json &record, const std::vector<std::string> &fields,
+                             const std::vector<std::string> &keep_extra = {});
+    void projectRecordsFields(Records &records, const std::vector<std::string> &fields,
+                              const std::vector<std::string> &keep_extra = {});
+} // namespace mb
+
+#endif // MANTISBASE_ENTITY_QUERY_H

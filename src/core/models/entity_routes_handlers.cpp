@@ -4,6 +4,7 @@
 #include "../../include/mantisbase/core/auth.h"
 #include "../../include/mantisbase/core/middlewares.h"
 #include "../../include/mantisbase/mantisbase.h"
+#include "entity_query.h"
 
 namespace mb {
     namespace {
@@ -59,15 +60,26 @@ namespace mb {
                     if (flag == "1" || flag == "true")
                         read_opts["decrypt_secrets"] = true;
                 }
+                std::vector<std::string> expand_fields;
                 if (req.hasQueryParam("expand")) {
-                    parseExpandParam(entity, req.queryParamValue("expand"));
+                    expand_fields = parseExpandParam(entity, req.queryParamValue("expand"));
+                }
+                const bool has_fields = req.hasQueryParam("fields");
+                if (has_fields && expand_fields.empty()) {
+                    read_opts["fields"] = req.queryParamValue("fields");
+                } else if (has_fields) {
+                    parseFieldsOpt(entity, json{{"fields", req.queryParamValue("fields")}});
                 }
                 if (auto record = entity.read(entity_id, read_opts); record.has_value()) {
                     Records expanded{*record};
                     expandEntityRecordsFromRequest(req, entity, expanded, ExpandParentOp::Get);
-                    record = std::move(expanded.front());
+                    Record out = std::move(expanded.front());
+                    if (has_fields && !expand_fields.empty()) {
+                        projectRecordFields(out, parseFieldsOpt(entity, json{{"fields", req.queryParamValue("fields")}}),
+                                            expand_fields);
+                    }
                     res.sendJSON(200, {
-                                     {"data", record},
+                                     {"data", out},
                                      {"error", ""},
                                      {"status", 200}
                                  });
@@ -116,17 +128,31 @@ namespace mb {
                     {"after", after}
                 };
                 opts["filter"] = filter;
+                if (req.hasQueryParam("sort")) {
+                    opts["sort"] = req.queryParamValue("sort");
+                }
                 if (req.isAdminAuth() && req.hasQueryParam("decrypt_secrets")) {
                     const auto flag = req.queryParamValue("decrypt_secrets");
                     if (flag == "1" || flag == "true")
                         opts["decrypt_secrets"] = true;
                 }
+                std::vector<std::string> expand_fields;
                 if (req.hasQueryParam("expand")) {
-                    parseExpandParam(entity, req.queryParamValue("expand"));
+                    expand_fields = parseExpandParam(entity, req.queryParamValue("expand"));
+                }
+                const bool has_fields = req.hasQueryParam("fields");
+                if (has_fields && expand_fields.empty()) {
+                    opts["fields"] = req.queryParamValue("fields");
+                } else if (has_fields) {
+                    parseFieldsOpt(entity, json{{"fields", req.queryParamValue("fields")}});
                 }
 
                 auto page = entity.listPage(opts);
                 expandEntityRecordsFromRequest(req, entity, page.items, ExpandParentOp::List);
+                if (has_fields && !expand_fields.empty()) {
+                    projectRecordsFields(page.items, parseFieldsOpt(entity, json{{"fields", req.queryParamValue("fields")}}),
+                                         expand_fields);
+                }
 
                 std::string cursor;
                 if (!page.items.empty()) {

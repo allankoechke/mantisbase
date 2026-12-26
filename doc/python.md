@@ -268,7 +268,9 @@ List options:
 
 - `pagination.limit` — page size from 1 to 500, default 50. `list` and `list_page` both apply it.
 - `pagination.after` — id of the last row from the previous page
-- `filter` — `{field: value}` equality filters, as a dict or a JSON string
+- `filter` — `{field: value}` equality filters, as a dict or a JSON string. Operator objects such as `{"price": {"gte": 10}}` are also accepted.
+- `sort` — `created:desc` or another comma-separated field list. `id` is always the tie-break.
+- `fields` — comma-separated names or a list of columns to return. `id` is always included.
 
 `list`, `list_page`, `read`, `create`, and `update` omit password fields and any field marked `hidden: true`. `secret` fields are returned as `********`. `read(id, {"keep_passwords": True})` returns password hashes and still omits other hidden fields. `read(id, {"decrypt_secrets": True})` returns decrypted secrets. A field with `writable: false` is rejected on create and update.
 

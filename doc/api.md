@@ -429,13 +429,15 @@ On SQLite, changes to `required`, `unique`, `primary_key`, foreign keys, or colu
 
 ## Query Parameters
 
-MbEntity list endpoints use cursor-based pagination ordered by record `id` (ascending):
+MbEntity list endpoints use cursor-based pagination. The default order is record `id` ascending. `sort` always appends `id` as a tie-break so `after` stays stable.
 
 | Parameter | Default | Description |
 |-----------|---------|-------------|
 | `limit` | `50` | Number of records to return (1–500) |
-| `after` | — | Cursor (`id` of the last item from the previous page) |
-| `filter` | — | URL-encoded JSON object of field equality filters, e.g. `{"status":"active"}` |
+| `after` | — | Cursor (`id` of the last item from the previous page). Reuse the same `sort` and `filter` on the next page. |
+| `filter` | — | URL-encoded JSON object of field filters. A scalar is equality, e.g. `{"status":"active"}`. An object may use `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `in`, `like`, and `null`. |
+| `sort` | `id:asc` | Comma-separated `field` or `field:asc` / `field:desc` |
+| `fields` | — | Comma-separated or JSON list of columns to return. `id` is always included. Also valid on `GET /api/v1/entities/<entity>/:id`. |
 | `expand` | — | Comma-separated foreign-key field names to load related records (depth 1). Also valid on `GET /api/v1/entities/<entity>/:id`. |
 
 **Example:**
@@ -449,6 +451,13 @@ curl "http://localhost:7070/api/v1/entities/posts?limit=20&after=<cursor>"
 
 # Filtered list
 curl "http://localhost:7070/api/v1/entities/posts?filter=%7B%22status%22%3A%22active%22%7D"
+
+# Range and membership filters
+curl "http://localhost:7070/api/v1/entities/posts?filter=%7B%22price%22%3A%7B%22gte%22%3A10%2C%22lt%22%3A20%7D%7D"
+curl "http://localhost:7070/api/v1/entities/posts?filter=%7B%22status%22%3A%7B%22in%22%3A%5B%22active%22%2C%22draft%22%5D%7D%7D"
+
+# Sort and project columns
+curl "http://localhost:7070/api/v1/entities/posts?sort=created:desc&fields=id,title"
 
 # Expand a foreign-key field on get or list
 curl "http://localhost:7070/api/v1/entities/posts/<id>?expand=author"
@@ -472,6 +481,27 @@ curl "http://localhost:7070/api/v1/entities/posts?expand=author"
 ```
 
 When `has_more` is `false`, you have reached the last page.
+
+### Sort, filter operators, and field projection
+
+`sort=created:desc` orders by `created` descending, then `id` ascending. Pass the previous page `cursor` as `after` with the same `sort`.
+
+Filter operators:
+
+| Operator | Meaning |
+|----------|---------|
+| `eq` / scalar | Equal |
+| `ne` | Not equal |
+| `gt`, `gte`, `lt`, `lte` | Range comparison |
+| `in` | Value is in a non-empty array (at most 100 entries) |
+| `like` | SQL `LIKE` pattern, at most 128 characters |
+| `null` | `true` for `IS NULL`, `false` for `IS NOT NULL`. A JSON `null` value is also `IS NULL`. |
+
+Unknown fields or operators return **400**. `like` is limited to string and single-file fields. Range operators apply to string, int, double, date, and single-file fields.
+
+Date filters accept `YYYY-MM-DD`, `YYYY-MM-DDTHH:MM:SS`, a trailing `Z`, or a numeric offset such as `+03:00`. Date-only values use `00:00:00`. The canonical stored form is UTC `YYYY-MM-DD HH:MM:SS`.
+
+`fields=id,title` returns only those columns. `id` is always included. Password and hidden fields stay omitted even when named. Unknown field names return **400**.
 
 ### Expand foreign keys
 
@@ -1429,8 +1459,8 @@ The MantisBase Admin Dashboard is a comprehensive web-based interface accessible
 - **View MbEntity Support** - Create and manage SQL view entities
 
 #### Data Exploration
-- **Search & Filter** - Filter records by exact field equality
-- **Pagination** - Cursor pagination with `limit` and `after`
+- **Search & Filter** - Filter records with equality, range, `in`, `like`, and null checks
+- **Pagination** - Cursor pagination with `limit`, `after`, and `sort`
 - **Real-time Updates** - The open table refreshes on insert, update, and delete
 
 #### User Management

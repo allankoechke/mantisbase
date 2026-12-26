@@ -368,6 +368,16 @@ namespace mb {
     MANTISBASE_API std::tm strToTM(const std::string &value);
 
     /**
+     * @brief Parse an entity date/time filter or write value into UTC `std::tm`.
+     *
+     * Accepts `YYYY-MM-DD`, `YYYY-MM-DDTHH:MM:SS`, a space instead of `T`,
+     * optional fractional seconds, and a trailing `Z` or numeric offset.
+     * Date-only values use `00:00:00`. Throws `MbException(400)` when the
+     * value cannot be parsed.
+     */
+    MANTISBASE_API std::tm parseEntityDateTime(const std::string &value);
+
+    /**
      * @brief Convert database date value from SOCI row to string.
      * @param db_type database type, ie `sqlite3`
      * @param row SOCI row containing the date value

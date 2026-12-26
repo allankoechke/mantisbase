@@ -84,6 +84,8 @@ See [`examples/03-ecommerce/schemas/`](../../examples/03-ecommerce/schemas/).
 
 `GET` and list accept `expand=author` for foreign-key fields on that entity (depth 1). Related rows follow the target `get`/`list` rules; a denied expand keeps the id. Unknown names return **400**.
 
+List accepts `sort=created:desc`, operator filters such as `filter={"price":{"gte":10}}`, and `fields=id,title`. Equality filters such as `filter={"title":"Hello"}` still work.
+
 ## Apply schema
 
 **API:** `POST /api/v1/schemas` with admin Bearer token.

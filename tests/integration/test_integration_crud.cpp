@@ -458,7 +458,7 @@ TEST_F(IntegrationCRUDTest, HiddenFieldIsStoredButOmittedFromResponses) {
     ASSERT_EQ(got->status, 200) << got->body;
     EXPECT_FALSE(nlohmann::json::parse(got->body)["data"].contains("secret"));
 
-    auto listed = client->Get("/api/v1/entities/hidden_notes?fields=secret", headers);
+    auto listed = client->Get("/api/v1/entities/hidden_notes?fields=id,title,secret", headers);
     ASSERT_TRUE(listed != nullptr);
     ASSERT_EQ(listed->status, 200) << listed->body;
     const auto items = nlohmann::json::parse(listed->body)["data"]["items"];
