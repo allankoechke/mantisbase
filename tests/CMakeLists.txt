@@ -52,6 +52,7 @@ file(GLOB TEST_FILES
         integration/test_integration_expand.cpp
         integration/test_integration_query.cpp
         integration/test_integration_batch.cpp
+        integration/test_integration_files.cpp
         integration/test_integration_schema.cpp
         integration/test_integration_health.cpp
         integration/test_integration_auth.cpp
