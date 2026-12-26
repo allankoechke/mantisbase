@@ -39,5 +39,6 @@ export ADMIN_TOKEN=<your_admin_jwt>   # required for product creation
 
 ## Next steps
 
-- [API Reference — Foreign Keys](../../doc/api.md)
+- [Schemas — Foreign Keys](../../doc/schemas.md)
+- [Query — expand](../../doc/query.md)
 - [02-auth-users](../02-auth-users/) — user registration details

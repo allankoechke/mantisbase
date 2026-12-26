@@ -7,7 +7,7 @@ app.router().addRoute("GET", "/api/v1/custom/health", function (req, res) {
 
 app.router().addRoute("GET", "/api/v1/custom/settings-count", function (req, res) {
     var db = app.db();
-    var row = db.query("SELECT COUNT(*) AS cnt FROM __settings");
+    var row = db.query("SELECT COUNT(*) AS cnt FROM mb_store");
     var count = row && row.cnt !== undefined ? row.cnt : 0;
     res.json(200, { settings_count: count });
 });

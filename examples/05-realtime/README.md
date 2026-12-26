@@ -81,5 +81,4 @@ curl -X POST "$BASE_URL/api/v1/realtime/channels/room" \
 
 ## Next steps
 
-- [API Reference — Realtime](../../doc/api.md)
-- [05-realtime vs WebSocket](../../doc/api.md) — WS at `/api/v1/realtime/ws`
+- [Realtime API](../../doc/realtime.md) — SSE, WebSocket at `/api/v1/realtime/ws`, and user channels
