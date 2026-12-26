@@ -200,6 +200,7 @@ namespace mb {
                 const auto entity = req.mbApp().entity(entity_name);
 
                 req.parseFormDataToEntity(entity);
+                req.applyFileFieldModifiers(entity);
 
                 if (const auto &val_err = MbValidators::validateRequestBody(entity, req.jsonBody());
                     val_err.has_value()) {
@@ -249,6 +250,11 @@ namespace mb {
 
                 req.parseFormDataToEntity(entity);
 
+                json existing = json::object();
+                if (const auto current = entity.read(entity_id); current.has_value())
+                    existing = *current;
+                req.applyFileFieldModifiers(entity, existing);
+
                 if (const auto &val_err = MbValidators::validateUpdateRequestBody(entity, req.jsonBody());
                     val_err.has_value()) {
                     res.sendJSON(400, {
@@ -257,12 +263,6 @@ namespace mb {
                                      {"status", 400}
                                  });
                     return;
-                }
-
-                json existing = json::object();
-                if (entity.type() == "auth" && !entity.isSystem()) {
-                    if (const auto current = entity.read(entity_id); current.has_value())
-                        existing = *current;
                 }
 
                 req.writeFiles(entity_name);

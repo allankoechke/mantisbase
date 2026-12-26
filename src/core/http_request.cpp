@@ -263,14 +263,18 @@ namespace mb {
                     throw MbException(503, "File uploads are disabled.");
                 }
 
-                if (!entity.hasField(form_data.name)) {
+                std::string field_name = form_data.name;
+                if (!field_name.empty() && (field_name.back() == '+' || field_name.back() == '-'))
+                    field_name.pop_back();
+
+                if (!entity.hasField(field_name)) {
                     throw MbException(
                         400,
                         fmt::format("Unknown field `{}` for file type upload!", form_data.name)
                     );
                 }
 
-                const auto e_field = MbEntitySchemaField(entity.field(form_data.name).value());
+                const auto e_field = MbEntitySchemaField(entity.field(field_name).value());
 
                 if (e_field.type() != "file") {
                     throw MbException(
@@ -344,32 +348,25 @@ namespace mb {
                 file_record["name"] = form_data.name;
                 file_record["hash"] = MbRequest::hashMultipartMetadata(form_data);
 
+                const auto body_key = form_data.name;
                 if (!e_field.multiple()) {
-                    if (json_body.contains(form_data.name) && json_body[form_data.name].is_string() &&
-                        !json_body[form_data.name].get<std::string>().empty()) {
+                    if (json_body.contains(body_key) && json_body[body_key].is_string() &&
+                        !json_body[body_key].get<std::string>().empty()) {
                         throw MbException(
                             400,
-                            fmt::format("Field `{}` accepts a single file.", form_data.name)
+                            fmt::format("Field `{}` accepts a single file.", field_name)
                         );
                     }
                     json_files[form_data.name] = file_record;
-                    json_body[form_data.name] = new_filename;
+                    json_body[body_key] = new_filename;
                 } else {
                     try {
-                        if (!json_body.contains(form_data.name) || !json_body[form_data.name].is_array())
-                            json_body[form_data.name] = json::array();
+                        if (!json_body.contains(body_key) || !json_body[body_key].is_array())
+                            json_body[body_key] = json::array();
                         if (!json_files.contains(form_data.name) || !json_files[form_data.name].is_array())
                             json_files[form_data.name] = json::array();
 
-                        if (static_cast<int>(json_body[form_data.name].size()) >= e_field.maxSelect()) {
-                            throw MbException(
-                                400,
-                                fmt::format("Field `{}` accepts at most {} files.",
-                                            form_data.name, e_field.maxSelect())
-                            );
-                        }
-
-                        json_body[form_data.name].push_back(new_filename);
+                        json_body[body_key].push_back(new_filename);
                         json_files[form_data.name].push_back(file_record);
                     } catch (const MbException &) {
                         throw;
@@ -382,7 +379,10 @@ namespace mb {
                 }
             } else {
                 try {
-                    auto e_field_opt = entity.field(form_data.name);
+                    std::string field_name = form_data.name;
+                    if (!field_name.empty() && (field_name.back() == '+' || field_name.back() == '-'))
+                        field_name.pop_back();
+                    auto e_field_opt = entity.field(field_name);
                     if (e_field_opt.has_value()) {
                         auto schema_field = MbEntitySchemaField(e_field_opt.value());
 
@@ -424,6 +424,96 @@ namespace mb {
 
         m_unifiedJson = json_body;
         m_filesMetadata = json_files;
+    }
+
+    namespace {
+        json fileNamesFromValue(const json &value, const bool multiple) {
+            if (value.is_null()) return multiple ? json::array() : json("");
+            if (multiple) {
+                if (value.is_array()) return value;
+                if (value.is_string() && !value.get<std::string>().empty())
+                    return json::array({value});
+                return json::array();
+            }
+            if (value.is_string()) return value;
+            if (value.is_array() && !value.empty() && value.front().is_string())
+                return value.front();
+            return "";
+        }
+
+        std::vector<std::string> fileNameList(const json &value) {
+            std::vector<std::string> names;
+            if (value.is_string() && !value.get<std::string>().empty()) {
+                names.push_back(value.get<std::string>());
+            } else if (value.is_array()) {
+                for (const auto &item: value) {
+                    if (item.is_string() && !item.get<std::string>().empty())
+                        names.push_back(item.get<std::string>());
+                }
+            }
+            return names;
+        }
+    }
+
+    void MbRequest::applyFileFieldModifiers(const MbEntity &entity, const json &existing) const {
+        ensureBodyParsed();
+        if (!m_unifiedJson.is_object()) return;
+
+        for (const auto &field: entity.fields()) {
+            if (!MbEntitySchemaField::isFileField(field)) continue;
+            const auto name = field.value("name", "");
+            if (name.empty()) continue;
+
+            const auto plus_key = name + "+";
+            const auto minus_key = name + "-";
+            const bool has_set = m_unifiedJson.contains(name);
+            const bool has_plus = m_unifiedJson.contains(plus_key);
+            const bool has_minus = m_unifiedJson.contains(minus_key);
+            if (!has_set && !has_plus && !has_minus) continue;
+
+            const bool multiple = MbEntitySchemaField::allowsMultipleFiles(field);
+            json current = json::array();
+            if (existing.is_object() && existing.contains(name))
+                current = fileNamesFromValue(existing[name], true);
+            else
+                current = json::array();
+
+            json next = current;
+            if (has_set) {
+                next = fileNamesFromValue(m_unifiedJson[name], true);
+            }
+            if (has_plus) {
+                for (const auto &added: fileNameList(m_unifiedJson[plus_key])) {
+                    if (std::ranges::find(next, json(added)) == next.end())
+                        next.push_back(added);
+                }
+            }
+            if (has_minus) {
+                const auto removed = fileNameList(m_unifiedJson[minus_key]);
+                json kept = json::array();
+                for (const auto &item: next) {
+                    if (!item.is_string()) continue;
+                    if (std::ranges::find(removed, item.get<std::string>()) == removed.end())
+                        kept.push_back(item);
+                }
+                next = std::move(kept);
+            }
+
+            const int max_select = field.value("maxSelect", multiple ? 99 : 1);
+            if (static_cast<int>(next.size()) > max_select) {
+                throw MbException(400, std::format("Field `{}` accepts at most {} files.", name, max_select));
+            }
+
+            if (multiple) {
+                m_unifiedJson[name] = next;
+            } else if (next.empty()) {
+                m_unifiedJson[name] = nullptr;
+            } else {
+                m_unifiedJson[name] = next.back();
+            }
+            m_unifiedJson.erase(plus_key);
+            m_unifiedJson.erase(minus_key);
+        }
     }
 
     void MbRequest::writeFiles(const std::string &entity_name) const {

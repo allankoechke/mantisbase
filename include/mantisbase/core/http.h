@@ -167,6 +167,14 @@ namespace mb {
         /** Map parsed multipart form fields onto an entity for create/update (no-op for JSON). */
         void parseFormDataToEntity(const MbEntity &entity) const;
 
+        /**
+         * @brief Apply PocketBase-style `field+` / `field-` file modifiers.
+         *
+         * Omitting a file field leaves stored names unchanged. `field+` appends,
+         * `field-` removes listed names, and `[]` or `null` clears the field.
+         */
+        void applyFileFieldModifiers(const MbEntity &entity, const json &existing = json::object()) const;
+
         /** Persist uploaded files for `entity_name` using stored metadata (no-op for JSON). */
         void writeFiles(const std::string &entity_name) const;
 
