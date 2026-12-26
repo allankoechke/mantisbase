@@ -73,3 +73,5 @@ migrations/
 ./public/
 ./files/
 build-*/
+
+__pycache__/
