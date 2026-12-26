@@ -1,6 +1,6 @@
 # MantisBase — Agent Guide
 
-MantisBase is a self-hosted C++20 BaaS. Define JSON entity schemas and get instant REST CRUD, JWT auth, SSE realtime, file uploads, and an admin dashboard at `/mb`.
+MantisBase is a self-hosted C++20 BaaS. Define JSON entity schemas and get instant REST CRUD, query/expand/batch, JWT auth, SSE and WebSocket realtime, file uploads, and an admin dashboard at `/mb`.
 
 ## Start here (vibecoding)
 
@@ -26,12 +26,18 @@ Project skills in `.cursor/skills/` guide AI-assisted backend building:
 - API base: `/api/v1/`
 - Schemas: `POST /api/v1/schemas` (admin)
 - Entities: `/api/v1/entities/{name}`
+- Batch: `/api/v1/batch/entities/{name}`
 - MbAuth: `/api/v1/auth/{entity}/login`
+- Realtime: `/api/v1/realtime` and `/api/v1/realtime/ws`
 
 ## Documentation
 
 - [Quick Start](doc/QuickStart.md)
 - [API Reference](doc/api.md)
+- [Schemas](doc/schemas.md)
+- [Query and batch](doc/query.md)
+- [Realtime](doc/realtime.md)
+- [System API](doc/sys.md)
 - [Authentication](doc/auth.md)
 - [Access Rules](doc/rules.md)
 

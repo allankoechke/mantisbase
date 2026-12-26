@@ -106,5 +106,6 @@ Index names and columns must be 1–64 letters, digits, or underscores. Anything
 
 ## Docs
 
-- [API Reference — Schemas](../../doc/api.md)
+- [Schemas](../../doc/schemas.md)
+- [Query and batch](../../doc/query.md)
 - [CLI migrate](../../doc/cmd.md#migrate)

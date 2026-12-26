@@ -1,11 +1,9 @@
 # mantisbase (Node.js)
 
-Node.js bindings for [mantisbase](https://github.com/allankoechke/mantisbase), a
-C++20 single-binary backend-as-a-service. Require it like Express and drive the
-whole server from JavaScript.
+Thin unpublished Node.js wrapper around the MantisBase C++ engine. It is not on npm; build it from this tree. Require it like Express and drive the server from JavaScript.
 
 ```bash
-npm install mantisbase
+cd bindings/node && npm install
 ```
 
 ```js

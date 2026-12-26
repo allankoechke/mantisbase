@@ -7,7 +7,7 @@ description: >-
 
 # MantisBase Vibecoding
 
-MantisBase is a self-hosted C++ BaaS: define JSON schemas → get instant REST APIs, JWT auth, SSE realtime, and file uploads.
+MantisBase is a self-hosted C++ BaaS: define JSON schemas → get instant REST APIs, JWT auth, SSE and WebSocket realtime, batch writes, and file uploads.
 
 ## Workflow
 
@@ -36,8 +36,11 @@ MantisBase is a self-hosted C++ BaaS: define JSON schemas → get instant REST A
 | Batch CRUD | `/api/v1/batch/entities/{name}` |
 | Login | `POST /api/v1/auth/{entity}/login` |
 | Verify | `GET /api/v1/auth/verify` |
-| Realtime SSE | `GET /api/v1/realtime?topics={entity}` |
+| Realtime SSE / WS | `GET /api/v1/realtime?topics={entity}` / `/api/v1/realtime/ws` |
+| User channels | `POST /api/v1/realtime/channels` |
 | Files | `POST /api/v1/entities/{name}` (multipart) |
+
+List query: `limit`, `after`, `filter`, `sort`, `fields`, `expand`. JS scripts can call `app.entity(name)` (skips HTTP rules).
 
 ## Safety defaults
 
@@ -57,3 +60,5 @@ MantisBase is a self-hosted C++ BaaS: define JSON schemas → get instant REST A
 
 - [Quick Start](../../doc/QuickStart.md)
 - [API Reference](../../doc/api.md)
+- [Query and batch](../../doc/query.md)
+- [Realtime](../../doc/realtime.md)

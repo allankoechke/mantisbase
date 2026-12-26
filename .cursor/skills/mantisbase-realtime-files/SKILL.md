@@ -84,5 +84,5 @@ Example: [`examples/06-files/`](../../examples/06-files/).
 
 ## Docs
 
-- [API — Realtime](../../doc/api.md)
+- [Realtime](../../doc/realtime.md)
 - [File Handling](../../doc/files.md)

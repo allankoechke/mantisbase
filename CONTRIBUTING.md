@@ -47,10 +47,10 @@ Python bindings, after a wheel is installed in the active environment:
 python -m unittest discover -s bindings/python/tests -v
 ```
 
-With scripting enabled:
+Scripting is on by default. The scripting tests:
 
 ```bash
-cmake -B build -DMB_BUILD_TESTS=ON -DMB_SCRIPTING_ENABLED=ON
+cmake -B build -DMB_BUILD_TESTS=ON
 cmake --build build
 cd build && ctest --output-on-failure -R Scripting
 ```
@@ -64,8 +64,8 @@ Place test routes in `tests/scripting/main.mb.js` (loaded automatically via `scr
 | `MB_BUILD_TESTS` | OFF | Build and register unit/integration tests |
 | `MB_SHARED_DEPS` | OFF | Build dependencies as shared libraries |
 | `MB_BUILD_SHARED_LIB` | OFF | Also produce a shared `libmantisbase` alongside the static library |
-| `MB_SCRIPTING_ENABLED` | OFF | Enable JavaScript extensions via Duktape |
-| `MB_BUILD_DOCS` | OFF | Generate Doxygen documentation |
+| `MB_SCRIPTING_ENABLED` | ON | Enable JavaScript extensions via Duktape |
+| `MB_BUILD_DOCS` | ON | Generate Doxygen documentation |
 | `MB_BUILD_WITH_ASAN` | ON | AddressSanitizer on Linux debug builds |
 
 ## Project layout

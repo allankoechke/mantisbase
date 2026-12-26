@@ -2,7 +2,7 @@
 
 ## Workflows
 
-- **ci.yml** — Build and test on push/PR to `master` and `v0.3.x`. Uses `build-matrix.yml`.
+- **ci.yml** — Build and test on push/PR to `master`, `v0.4.x`, `v0.5.x`, and `0.5.x`. Uses `build-matrix.yml`.
 - **bench-nightly.yml** — Nightly (and manual) hub-sizing run: Release build, `bench/scripts/run_hub_bench.sh --quick` by default. Not a pull-request gate. Manual dispatch can request the full 60s/180s/3-repeat windows.
 - **release.yml** — On tag push `v*`: build, create GitHub Release with assets, then build and push Docker image. Uses `build-matrix.yml` and `docker-publish.yml`. The release notes are the grouped changelog from `.github/release/changelog.sh` (stable tags: changes since the previous stable release; pre-release tags: changes since the previous pre-release), and the same text is attached as `CHANGELOG.md`. Stable tags (e.g. `v1.2.0`) create a normal GitHub Release and push Docker tags `{version}` and `latest`. Pre-release tags (e.g. `v1.2.0-beta.1`, `v1.2.0-alpha.1`, `v1.2.0-rc.1`) create a GitHub pre-release and push Docker tags `{version}` plus a moving channel tag (`alpha`, `beta`, or `rc`); they do not update `latest`.
 - **docs.yml** — Build Doxygen docs and publish to `gh-pages`. Triggered by a stable tag push (`v1.2.0`) or manually via **Run workflow** (`workflow_dispatch`). Pre-release tags (`v1.2.0-alpha.1`, `v1.2.0-beta.1`, `v1.2.0-rc.1`) do not publish, including when a manual run's ref is one of those tags.
