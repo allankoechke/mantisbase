@@ -20,6 +20,8 @@
 #endif
 
 namespace mb {
+    class MbRequest;
+
     /**
      * @brief File management for entity file assets.
      *
@@ -131,7 +133,15 @@ namespace mb {
         [[nodiscard]] std::string canonicalPathString(const std::string &path) const;
         [[nodiscard]] bool isCanonicalPathString(const std::string &path) const;
         [[nodiscard]] std::string filesBaseDirString() const;
+        [[nodiscard]] MbScriptJson saveCustomJson(const std::string &original_name, const std::string &content,
+                                                  const std::string &owner_id = "") const;
+        [[nodiscard]] MbScriptJson listCustomJson(const std::string &owner_id = "") const;
+        [[nodiscard]] std::string getCustomPathJson(const std::string &filename) const;
+        bool removeCustomJson(const std::string &filename) const;
 #endif
+
+        /** Bind the script route request so custom file helpers can read auth. */
+        static void bindScriptRequest(MbRequest *req);
 
         /**
          * @brief Remove a file from an entity's directory.

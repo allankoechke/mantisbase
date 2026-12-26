@@ -353,6 +353,13 @@ class BindingsTest(unittest.TestCase):
         with self.assertRaises(mantisbase.MantisError):
             self.app.files.canonical_path("../outside")
 
+        saved = self.app.files.save_custom("note.txt", "hello custom", "py_owner")
+        self.assertTrue(saved["filename"])
+        listed = self.app.files.list_custom("py_owner")
+        self.assertEqual(len(listed), 1)
+        self.assertTrue(self.app.files.get_custom(saved["filename"]))
+        self.assertTrue(self.app.files.remove_custom(saved["filename"]))
+
     def test_auth_token_and_api_key(self):
         token = self.app.auth.create_token(
             {"id": "user-1", "entity": "notes"}, timeout=120

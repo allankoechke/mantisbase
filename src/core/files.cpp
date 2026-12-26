@@ -5,6 +5,7 @@
 
 #include "../../include/mantisbase/core/files.h"
 #include "../../include/mantisbase/core/database.h"
+#include "../../include/mantisbase/core/http.h"
 #include "../../include/mantisbase/core/logger/logger.h"
 #include "../../include/mantisbase/core/models/access_rules.h"
 #include "../../include/mantisbase/core/models/entity_schema.h"
@@ -21,6 +22,14 @@
 
 namespace mb {
     namespace fs = std::filesystem;
+
+    namespace {
+        thread_local MbRequest *t_script_request = nullptr;
+    }
+
+    void MbFilesMgr::bindScriptRequest(MbRequest *req) {
+        t_script_request = req;
+    }
 
     MbFilesMgr::MbFilesMgr(const MantisBase &app)
         : MbAppMixin(app) {
@@ -596,6 +605,62 @@ namespace mb {
         if (!fs::exists(path)) return std::nullopt;
         return path.string();
     }
+
+#ifdef MB_SCRIPTING_ENABLED
+    namespace {
+        std::pair<std::string, std::string> resolveCustomOwner(const std::string &owner_id) {
+            if (!owner_id.empty())
+                return {"", owner_id};
+            if (t_script_request == nullptr)
+                throw MbException(401, "Custom files require an authenticated owner.");
+            const auto auth = t_script_request->get<json>("auth", json::object());
+            if (!auth.contains("id") || !auth["id"].is_string() || auth["id"].get<std::string>().empty())
+                throw MbException(401, "Custom files require an authenticated owner.");
+            std::string entity;
+            if (auth.contains("entity") && auth["entity"].is_string())
+                entity = auth["entity"].get<std::string>();
+            return {entity, auth["id"].get<std::string>()};
+        }
+    }
+
+    MbScriptJson MbFilesMgr::saveCustomJson(const std::string &original_name, const std::string &content,
+                                            const std::string &owner_id) const {
+        const auto [owner_entity, resolved] = resolveCustomOwner(owner_id);
+        const fs::path upload_path{original_name};
+        const std::string ext = upload_path.has_extension() ? upload_path.extension().string() : std::string{};
+        if (!ext.empty() && !isAllowedFileExtension(ext))
+            throw MbException(415, fmt::format("File extension `{}` is not allowed.", ext));
+        if (!fileContentMatchesExtension(ext, content))
+            throw MbException(415, "File content does not match its extension.");
+        std::string ext_lower = ext;
+        toLowerCase(ext_lower);
+        return MbScriptJson(saveCustomFile(owner_entity, resolved, original_name, content, safeContentType(ext_lower)));
+    }
+
+    MbScriptJson MbFilesMgr::listCustomJson(const std::string &owner_id) const {
+        if (!owner_id.empty())
+            return MbScriptJson(listCustomFiles(owner_id));
+        if (t_script_request != nullptr && t_script_request->isAdminAuth())
+            return MbScriptJson(listCustomFiles());
+        const auto [_, resolved] = resolveCustomOwner("");
+        return MbScriptJson(listCustomFiles(resolved));
+    }
+
+    std::string MbFilesMgr::getCustomPathJson(const std::string &filename) const {
+        const auto catalog = findCatalogFile("@scripts", filename);
+        if (!catalog.has_value()) return {};
+        const auto owner = catalog->value("owner_id", "");
+        if (const auto path = customFilePath(owner, filename); path.has_value())
+            return *path;
+        return {};
+    }
+
+    bool MbFilesMgr::removeCustomJson(const std::string &filename) const {
+        const auto catalog = findCatalogFile("@scripts", filename);
+        if (!catalog.has_value()) return false;
+        return removeCustomFile(catalog->value("owner_id", ""), filename);
+    }
+#endif
 
     bool MbFilesMgr::removeCustomFile(const std::string &owner_id, const std::string &filename) const {
         const auto path = customFilePath(owner_id, filename);

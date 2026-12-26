@@ -257,12 +257,18 @@ app.router().get("/api/v1/test/scripting/files", function (req, res) {
     files.renameDir("script_probe", "script_probe_renamed");
     files.deleteDir("script_probe_renamed");
 
+    const saved = files.saveCustom("note.txt", "hello custom", "script_owner");
+    const listed = files.listCustom("script_owner");
+    const customPath = files.getCustom(saved.filename);
+    const customRemoved = files.removeCustom(saved.filename);
+
     res.json(200, {
         dir: dir.length > 0 && path.length > 0,
         exists: exists === false,
         missing: missing === "",
         removed: removed === false,
-        canonical: canonical.length > 0 && inside === true
+        canonical: canonical.length > 0 && inside === true,
+        custom: saved.filename.length > 0 && listed.length === 1 && customPath.length > 0 && customRemoved === true
     });
 });
 

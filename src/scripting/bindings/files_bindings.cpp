@@ -21,6 +21,10 @@ namespace mb {
         dukglue_register_method(ctx, &MbFilesMgr::canonicalPathString, "canonicalPath");
         dukglue_register_method(ctx, &MbFilesMgr::isCanonicalPathString, "isCanonical");
         dukglue_register_method(ctx, &MbFilesMgr::filesBaseDirString, "baseDir");
+        dukglue_register_method(ctx, &MbFilesMgr::saveCustomJson, "saveCustom");
+        dukglue_register_method(ctx, &MbFilesMgr::listCustomJson, "listCustom");
+        dukglue_register_method(ctx, &MbFilesMgr::getCustomPathJson, "getCustom");
+        dukglue_register_method(ctx, &MbFilesMgr::removeCustomJson, "removeCustom");
     }
 }
 

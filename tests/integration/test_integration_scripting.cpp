@@ -193,7 +193,7 @@ TEST_F(IntegrationScriptingTest, FileBindingsAcceptObjects) {
     ASSERT_EQ(res->status, 200) << res->body;
 
     const auto body = parseBody(*res);
-    for (const auto &key : {"dir", "exists", "missing", "removed", "canonical"}) {
+    for (const auto &key : {"dir", "exists", "missing", "removed", "canonical", "custom"}) {
         EXPECT_TRUE(body.value(key, false)) << key;
     }
 }
