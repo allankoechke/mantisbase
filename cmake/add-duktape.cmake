@@ -10,9 +10,10 @@ target_link_libraries(mantisbase
         PUBLIC duktape
 )
 
-# Include directories
+# Include directories. SYSTEM keeps dukglue/duktape header warnings
+# (-Wreturn-type around duk_error) out of MantisBase translation units.
 target_include_directories(mantisbase
-        PUBLIC
+        SYSTEM PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/3rdParty/duktape
         ${CMAKE_CURRENT_SOURCE_DIR}/3rdParty/dukglue/include
 )

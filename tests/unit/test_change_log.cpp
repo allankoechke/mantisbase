@@ -78,7 +78,7 @@ TEST_F(ChangeLogTest, UpdateLogsChangedColumnNames) {
     });
     const auto id = created["id"].get<std::string>();
 
-    entity.update(id, {{"title", "after"}});
+    (void)entity.update(id, {{"title", "after"}});
 
     const auto sql = mantis().db().session();
     std::string type;
@@ -105,7 +105,7 @@ TEST_F(ChangeLogServerTest, ConsumedRowsArePruned) {
 
     auto entity = mantis().entity("change_log_prune");
     for (int i = 0; i < 520; ++i) {
-        entity.create({{"title", "prune-" + std::to_string(i)}});
+        (void)entity.create({{"title", "prune-" + std::to_string(i)}});
     }
 
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(8);

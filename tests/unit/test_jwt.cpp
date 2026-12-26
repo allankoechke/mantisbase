@@ -21,10 +21,10 @@ TEST_F(JWTTestFixture, CreateValidToken) {
 
 TEST_F(JWTTestFixture, CreateTokenMissingFields) {
     nlohmann::json claims = {{"id", "123"}};
-    EXPECT_THROW(mantis().auth().createToken(claims, 3600), std::invalid_argument);
+    EXPECT_THROW((void)mantis().auth().createToken(claims, 3600), std::invalid_argument);
 
     claims = {{"entity", "users"}};
-    EXPECT_THROW(mantis().auth().createToken(claims, 3600), std::invalid_argument);
+    EXPECT_THROW((void)mantis().auth().createToken(claims, 3600), std::invalid_argument);
 }
 
 TEST_F(JWTTestFixture, VerifyValidToken) {

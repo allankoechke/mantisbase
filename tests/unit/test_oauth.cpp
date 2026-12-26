@@ -124,7 +124,7 @@ class OAuthDbTest : public MbAppFixture {
 
 TEST_F(OAuthDbTest, HandleCallbackRejectsInvalidState) {
     EXPECT_THROW(
-        mantis().auth().oauth().handleCallback("test_entity", "google", "fake_code", "invalid_state_value"),
+        (void)mantis().auth().oauth().handleCallback("test_entity", "google", "fake_code", "invalid_state_value"),
         std::runtime_error
     );
 }
@@ -140,7 +140,7 @@ TEST_F(OAuthDbTest, HandleCallbackRejectsExpiredState) {
         soci::use(state_id), soci::use(state), soci::use(verifier);
 
     EXPECT_THROW(
-        mantis().auth().oauth().handleCallback("test_entity", "google", "fake_code", state),
+        (void)mantis().auth().oauth().handleCallback("test_entity", "google", "fake_code", state),
         std::runtime_error
     );
 }

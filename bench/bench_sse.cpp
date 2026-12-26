@@ -209,7 +209,8 @@ static void BM_SSEFanout(benchmark::State& state) {
         const auto elapsed = std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - start).count();
         state.counters["fanout_ms"] = elapsed;
-        benchmark::DoNotOptimize(elapsed);
+        auto keep_elapsed = elapsed;
+        benchmark::DoNotOptimize(keep_elapsed);
     }
 
     const auto rss_after = currentRssKb();

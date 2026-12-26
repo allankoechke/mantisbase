@@ -44,6 +44,24 @@ set(HAS_STD_FILESYSTEM_PATH ON CACHE BOOL "" FORCE)
 # Add drogon sub dir
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/3rdParty/drogon)
 
+# Trantor publishes _WIN32_WINNT=0x0601 on MinGW. Combined with the 0x0A00
+# define above, every dependent TU warns about a macro redefinition. Keep the
+# Windows 10 value and drop trantor's older one without editing 3rdParty.
+if(WIN32 AND TARGET trantor)
+    foreach(_mb_winnt_prop COMPILE_DEFINITIONS INTERFACE_COMPILE_DEFINITIONS)
+        get_target_property(_mb_winnt_defs trantor ${_mb_winnt_prop})
+        if(_mb_winnt_defs)
+            set(_mb_winnt_kept "")
+            foreach(_mb_winnt_def IN LISTS _mb_winnt_defs)
+                if(NOT _mb_winnt_def MATCHES "(^|-D)_WIN32_WINNT=")
+                    list(APPEND _mb_winnt_kept "${_mb_winnt_def}")
+                endif()
+            endforeach()
+            set_property(TARGET trantor PROPERTY ${_mb_winnt_prop} ${_mb_winnt_kept})
+        endif()
+    endforeach()
+endif()
+
 # Fix for macOS BYTE_ORDER detection on sha1.cc compilation
 if(APPLE)
     if(TARGET trantor)

@@ -67,7 +67,7 @@ namespace TestHelpers {
                     {"email", TestConfig::getAdminEmail()},
                     {"password", TestConfig::getTestPassword()}
                 };
-                admin_entity.create(admin_data);
+                (void)admin_entity.create(admin_data);
             }
 
             nlohmann::json login = {

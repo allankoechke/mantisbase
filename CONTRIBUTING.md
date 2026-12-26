@@ -109,6 +109,14 @@ Key dependencies are managed as git submodules under `3rdParty/` and wired in th
 - Use C++20 and match existing patterns in the surrounding code.
 - Keep changes focused; avoid unrelated refactors in the same pull request.
 
+### Compiler warnings
+
+First-party sources under `src/`, `include/mantisbase/`, `tests/`, and `bindings/` should build without warnings on the compilers CI uses (Linux GCC, Windows MinGW, and macOS Clang/AppleClang).
+
+Treat discarded `[[nodiscard]]` results as real issues: use the value, or mark a deliberate discard with `(void)` / `std::ignore`. Prefer fixing the code over disabling warnings on MantisBase targets.
+
+Keep vendored noise out of first-party translation units with `SYSTEM` include directories and target-scoped warning flags on dependencies we compile ourselves. Do not pass blanket `-w` to MantisBase targets. Do not edit files under `3rdParty/` unless an upstream patch is required.
+
 ### Commit messages
 
 Use clear, descriptive messages. Conventional prefixes are welcome:

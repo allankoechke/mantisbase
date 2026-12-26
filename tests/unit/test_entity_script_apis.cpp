@@ -85,7 +85,7 @@ TEST_F(EntityScriptApiTest, BatchCreateUpdateAndDelete) {
     EXPECT_EQ(removed["ok"], 2);
     EXPECT_EQ(entity.countRecords(), 0);
 
-    EXPECT_THROW(entity.createMany(nlohmann::json::array()), mb::MbException);
+    EXPECT_THROW((void)entity.createMany(nlohmann::json::array()), mb::MbException);
 }
 
 TEST_F(EntityScriptApiTest, InProcessChannelCreatePublishDelete) {

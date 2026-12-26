@@ -51,9 +51,10 @@ else() # We are linking statically
             set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -static")
             # GCC 16 + -Os references a std::string constructor that
             # libstdc++-6.dll does not export (PR 125359). Keep every MinGW
-            # TU off that path so loading the DLL does not fail with
-            # "procedure could not be found".
-            add_compile_options(-fno-declone-ctor-dtor)
+            # C++ TU off that path so loading the DLL does not fail with
+            # "procedure could not be found". The flag is C++-only; zlib and
+            # other C sources warn if it is passed globally.
+            add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fno-declone-ctor-dtor>)
             message("-- Building MantisBase static libs (Windows MinGW fully static executables)")
         endif ()
     elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
@@ -346,13 +347,22 @@ endif()
 if(TARGET mantisbase-dll)
     get_target_property(_mb_libs mantisbase LINK_LIBRARIES)
     get_target_property(_mb_inc mantisbase INCLUDE_DIRECTORIES)
+    get_target_property(_mb_sys_inc mantisbase INTERFACE_SYSTEM_INCLUDE_DIRECTORIES)
     get_target_property(_mb_defs mantisbase COMPILE_DEFINITIONS)
 
     if(_mb_libs)
         target_link_libraries(mantisbase-dll PUBLIC ${_mb_libs})
     endif()
     if(_mb_inc)
-        target_include_directories(mantisbase-dll PUBLIC ${_mb_inc})
+        # INCLUDE_DIRECTORIES also lists SYSTEM paths. Copy those as SYSTEM so
+        # vendored headers stay quiet on the shared library too.
+        if(_mb_sys_inc)
+            list(REMOVE_ITEM _mb_inc ${_mb_sys_inc})
+            target_include_directories(mantisbase-dll SYSTEM PUBLIC ${_mb_sys_inc})
+        endif()
+        if(_mb_inc)
+            target_include_directories(mantisbase-dll PUBLIC ${_mb_inc})
+        endif()
     endif()
     if(_mb_defs)
         list(REMOVE_ITEM _mb_defs "MANTISBASE_STATIC")
