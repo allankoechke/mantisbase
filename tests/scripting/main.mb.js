@@ -421,6 +421,39 @@ app.router().get("/api/v1/test/scripting/http", function (req, res) {
     }
 });
 
+app.router().get("/api/v1/test/scripting/entity-crud", function (req, res) {
+    try {
+        if (!app.hasEntity("js_entity_notes")) {
+            res.json(500, { error: "js_entity_notes missing" });
+            return;
+        }
+        const notes = app.entity("js_entity_notes");
+        const created = notes.create({ title: "from-js" });
+        const listed = notes.list({ fields: "id,title", sort: "title" });
+        const page = notes.listPage({ pagination: { limit: 10 } });
+        const read = notes.read(created.id);
+        const updated = notes.update(created.id, { title: "from-js-updated" });
+        const batched = notes.createMany([{ title: "batch-a" }, { title: "batch-b" }]);
+        const patched = notes.updateMany([{ id: batched.items[0].data.id, title: "batch-a2" }]);
+        const removed = notes.removeMany([created.id, batched.items[1].data.id]);
+        notes.remove(batched.items[0].data.id);
+        res.json(200, {
+            created: created.title === "from-js" && !!created.id,
+            listed: listed.length >= 1 && listed[0].title !== undefined,
+            page: page.has_more === false && page.items.length >= 1,
+            read: read && read.id === created.id,
+            updated: updated.title === "from-js-updated",
+            batched: batched.ok === 2,
+            patched: patched.ok === 1 && patched.items[0].data.title === "batch-a2",
+            removed: removed.ok === 2,
+            missing: notes.read("missing-id") === null,
+            has: app.hasEntity("js_entity_notes") === true && app.hasEntity("no_such_entity") === false
+        });
+    } catch (err) {
+        res.json(500, { error: "" + err });
+    }
+});
+
 app.router().get("/api/v1/test/scripting/name-sqid", function (req, res) {
     const encoded = utils.encodeNameSqid("posts");
     res.json(200, {

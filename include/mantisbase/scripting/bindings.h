@@ -20,6 +20,7 @@ namespace mb {
     class MbMigrationSchemas;
 
     void registerAppBindings(duk_context *ctx, MantisBase *app);
+    void registerEntityBindings(duk_context *ctx);
     void registerConsoleBindings(duk_context *ctx);
     void registerUtilsBindings(duk_context *ctx);
     void registerDatabaseBindings(duk_context *ctx);

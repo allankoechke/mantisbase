@@ -47,6 +47,7 @@ namespace mb {
         void registerWorkerHeap(duk_context *ctx, MantisBase &app, MbHttp *http, MbScriptWorkers *workers) {
             registerHttpBindings(ctx, http);
             registerAppBindings(ctx, &app);
+            registerEntityBindings(ctx);
             registerConsoleBindings(ctx);
             registerUtilsBindings(ctx);
             registerDatabaseBindings(ctx);

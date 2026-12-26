@@ -84,10 +84,59 @@ interface MantisBaseApp {
     rt(): MbRealtime;
     /** Outbound SMTP mailer. */
     mailer(): MbMailer;
+    /**
+     * Entity CRUD handle. In-process calls skip HTTP access rules, same as Python.
+     * Throws when the entity does not exist.
+     */
+    entity(name: string): MbEntity;
+    /** `true` when an entity schema with `name` is loaded. */
+    hasEntity(name: string): boolean;
     /** Migration-only schema helpers. Present while a JS migration callback runs. */
     schemas: MbMigrationSchemas;
     /** Load an additional script relative to `scriptsDir`. */
     loadScript(path: string): void;
+}
+
+/** Entity handle returned by `app.entity(name)`. */
+interface MbEntity {
+    readonly id: string;
+    readonly name: string;
+    readonly type: string;
+    schema(): object;
+    fields(): object[];
+    create(record: object, opts?: object): object;
+    list(opts?: MbEntityListOpts): object[];
+    listPage(opts?: MbEntityListOpts): { items: object[]; has_more: boolean };
+    /** `null` when the record is missing. */
+    read(id: string, opts?: MbEntityReadOpts): object | null;
+    update(id: string, data: object, opts?: object): object;
+    remove(id: string): void;
+    count(filter?: object): number;
+    createMany(records: object[]): MbEntityBatchResult;
+    updateMany(records: object[]): MbEntityBatchResult;
+    removeMany(ids: Array<string | { id: string }>): MbEntityBatchResult;
+}
+
+interface MbEntityListOpts {
+    pagination?: { limit?: number; after?: string };
+    filter?: object | string;
+    sort?: string;
+    fields?: string | string[];
+    expand?: string | string[];
+    decrypt_secrets?: boolean;
+}
+
+interface MbEntityReadOpts {
+    fields?: string | string[];
+    expand?: string | string[];
+    keep_passwords?: boolean;
+    decrypt_secrets?: boolean;
+}
+
+interface MbEntityBatchResult {
+    items: object[];
+    ok: number;
+    failed: number;
 }
 
 /** Router unit returned by `app.router()`. */
@@ -489,6 +538,10 @@ interface MbUtils {
     safeContentType(extension: string): string;
     /** `true` for `true`, `1`, `on`, and `yes`. */
     strToBool(value: string): boolean;
+    /** Encode an entity name as a Sqids schema id. */
+    encodeNameSqid(name: string): string;
+    /** Decode a Sqids schema id, or `null` when the value is not a name id. */
+    decodeNameSqid(encoded: string): string | null;
 }
 
 /** Options for `MbHttp.fetch` and the method helpers. */

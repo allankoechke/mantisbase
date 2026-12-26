@@ -94,6 +94,7 @@ namespace mb {
     void MbScriptingEngine::registerBindings() const {
         registerHttpBindings(m_ctx, m_http.get());
         registerAppBindings(m_ctx, &m_app);
+        registerEntityBindings(m_ctx);
         registerRequestBindings(m_ctx);
         registerResponseBindings(m_ctx);
         registerConsoleBindings(m_ctx);

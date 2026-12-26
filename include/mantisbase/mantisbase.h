@@ -26,6 +26,7 @@
 namespace mb {
     class MbScriptingEngine;
     class MbMigrationSchemas;
+    class MbScriptEntity;
 }
 #endif
 
@@ -393,6 +394,7 @@ namespace mb
         [[nodiscard]] MbRealtimeDB *duk_rt() const;
         [[nodiscard]] MbMailer *duk_mailer() const;
         [[nodiscard]] MbMigrationSchemas *duk_schemas() const;
+        [[nodiscard]] MbScriptEntity *duk_entity(const std::string &entity_name) const;
         [[nodiscard]] MbScriptingEngine *scripting() const { return m_scripting.get(); }
 #endif
 

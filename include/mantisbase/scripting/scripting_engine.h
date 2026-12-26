@@ -95,7 +95,7 @@ namespace mb {
         duk_context *m_ctx = nullptr;
         std::unique_ptr<MbHttp> m_http;
         std::unique_ptr<MbScriptWorkers> m_workers;
-        mutable std::mutex m_mutex;
+        mutable std::recursive_mutex m_mutex;
         static MbScriptingEngine *s_active;
         DukValue m_migrationUp;
         DukValue m_migrationDown;

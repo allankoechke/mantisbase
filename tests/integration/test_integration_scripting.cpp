@@ -8,6 +8,8 @@
 #include "../common/test_fixture.h"
 #include "../common/test_http_client.h"
 #include "mantisbase/scripting/scripting_engine.h"
+#include "mantisbase/core/models/entity_schema.h"
+#include "mantisbase/core/models/entity_schema_field.h"
 
 #ifdef MB_SCRIPTING_ENABLED
 
@@ -281,6 +283,22 @@ TEST_F(IntegrationScriptingTest, RateLimitBindingLetsDisabledHarnessThrough) {
     ASSERT_TRUE(res);
     ASSERT_EQ(res->status, 200) << res->body;
     EXPECT_TRUE(parseBody(*res).value("reached", false));
+}
+
+TEST_F(IntegrationScriptingTest, EntityCrudQueryAndBatch) {
+    mb::MbEntitySchema schema{mantis(), "js_entity_notes", "base"};
+    schema.addField(mb::MbEntitySchemaField("title", "string").setRequired(true));
+    mb::MbEntitySchema::createTable(schema);
+
+    const auto res = client->Get("/api/v1/test/scripting/entity-crud");
+    ASSERT_TRUE(res);
+    ASSERT_EQ(res->status, 200) << res->body;
+
+    const auto body = parseBody(*res);
+    for (const auto &key : {"created", "listed", "page", "read", "updated", "batched", "patched", "removed", "missing",
+                            "has"}) {
+        EXPECT_TRUE(body.value(key, false)) << key << " " << res->body;
+    }
 }
 
 TEST_F(IntegrationScriptingTest, NameSqidUtilsRoundTrip) {
