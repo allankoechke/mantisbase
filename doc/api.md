@@ -436,6 +436,7 @@ MbEntity list endpoints use cursor-based pagination ordered by record `id` (asce
 | `limit` | `50` | Number of records to return (1–500) |
 | `after` | — | Cursor (`id` of the last item from the previous page) |
 | `filter` | — | URL-encoded JSON object of field equality filters, e.g. `{"status":"active"}` |
+| `expand` | — | Comma-separated foreign-key field names to load related records (depth 1). Also valid on `GET /api/v1/entities/<entity>/:id`. |
 
 **Example:**
 
@@ -448,6 +449,10 @@ curl "http://localhost:7070/api/v1/entities/posts?limit=20&after=<cursor>"
 
 # Filtered list
 curl "http://localhost:7070/api/v1/entities/posts?filter=%7B%22status%22%3A%22active%22%7D"
+
+# Expand a foreign-key field on get or list
+curl "http://localhost:7070/api/v1/entities/posts/<id>?expand=author"
+curl "http://localhost:7070/api/v1/entities/posts?expand=author"
 ```
 
 **Response:**
@@ -467,6 +472,16 @@ curl "http://localhost:7070/api/v1/entities/posts?filter=%7B%22status%22%3A%22ac
 ```
 
 When `has_more` is `false`, you have reached the last page.
+
+### Expand foreign keys
+
+`expand` names foreign-key fields on the requested entity. A successful expand replaces the stored id with the related record. Expansion is depth 1: related records keep their own foreign-key ids.
+
+Each expand field is loaded with one `WHERE <referenced field> IN (...)` query for the current page (at most 500 unique related keys per field). Related rows omit password and hidden fields; `secret` values stay masked.
+
+The related entity's access rules still apply. A single-record GET uses the related `get` rule. A list uses the related `list` and `get` rules. If the caller cannot read the related row, the response keeps the original id and does not include the related fields.
+
+Unknown expand names, names that are not foreign keys, and empty tokens return **400**.
 
 ---
 
@@ -616,6 +631,8 @@ When creating or updating schemas with foreign keys, MantisBase automatically va
 3. **Type Match** - The FK field type must match the referenced field type (e.g. string→string, int→int)
 
 Validation failures return **400** before DDL runs.
+
+Reads can include the related row with `expand=<fk field>` on get and list. See [Query Parameters](#query-parameters).
 
 #### Examples
 

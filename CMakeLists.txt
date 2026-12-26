@@ -111,6 +111,7 @@ set( MB_SOURCES
 
         src/core/models/entity.cpp
         src/core/models/entity_crud.cpp
+        src/core/models/entity_expand.cpp
         src/parse_cmd.cpp
 
         src/core/models/validators.cpp

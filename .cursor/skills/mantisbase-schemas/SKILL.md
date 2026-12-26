@@ -82,6 +82,8 @@ Referenced entity must exist before the dependent schema (self-references are al
 
 See [`examples/03-ecommerce/schemas/`](../../examples/03-ecommerce/schemas/).
 
+`GET` and list accept `expand=author` for foreign-key fields on that entity (depth 1). Related rows follow the target `get`/`list` rules; a denied expand keeps the id. Unknown names return **400**.
+
 ## Apply schema
 
 **API:** `POST /api/v1/schemas` with admin Bearer token.

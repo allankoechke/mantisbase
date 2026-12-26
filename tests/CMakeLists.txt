@@ -49,6 +49,7 @@ file(GLOB TEST_FILES
         unit/test_change_log.cpp
         unit/test_email.cpp
         integration/test_integration_crud.cpp
+        integration/test_integration_expand.cpp
         integration/test_integration_schema.cpp
         integration/test_integration_health.cpp
         integration/test_integration_auth.cpp

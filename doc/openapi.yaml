@@ -794,6 +794,7 @@ paths:
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/AfterCursor"
         - $ref: "#/components/parameters/Filter"
+        - $ref: "#/components/parameters/Expand"
       responses:
         "200":
           description: Paginated record list
@@ -806,6 +807,8 @@ paths:
                     properties:
                       data:
                         $ref: "#/components/schemas/EntityListPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -877,6 +880,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/DynamicEntityName"
         - $ref: "#/components/parameters/ResourceId"
+        - $ref: "#/components/parameters/Expand"
       responses:
         "200":
           description: Record found
@@ -889,6 +893,8 @@ paths:
                     properties:
                       data:
                         $ref: "#/components/schemas/EntityRecord"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -2217,6 +2223,12 @@ components:
       schema:
         type: string
       description: "URL-encoded JSON object of `{field: value}` equality filters."
+    Expand:
+      name: expand
+      in: query
+      schema:
+        type: string
+      description: Comma-separated foreign-key field names to load related records (depth 1). Unknown names return 400. Denied related rows stay as ids.
 
   responses:
     BadRequest:

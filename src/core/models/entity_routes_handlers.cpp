@@ -1,5 +1,6 @@
 #include "../../include/mantisbase/core/models/entity_routes.h"
 #include "../../include/mantisbase/core/models/entity.h"
+#include "../../include/mantisbase/core/models/entity_expand.h"
 #include "../../include/mantisbase/core/auth.h"
 #include "../../include/mantisbase/core/middlewares.h"
 #include "../../include/mantisbase/mantisbase.h"
@@ -58,7 +59,13 @@ namespace mb {
                     if (flag == "1" || flag == "true")
                         read_opts["decrypt_secrets"] = true;
                 }
-                if (const auto record = entity.read(entity_id, read_opts); record.has_value()) {
+                if (req.hasQueryParam("expand")) {
+                    parseExpandParam(entity, req.queryParamValue("expand"));
+                }
+                if (auto record = entity.read(entity_id, read_opts); record.has_value()) {
+                    Records expanded{*record};
+                    expandEntityRecordsFromRequest(req, entity, expanded, ExpandParentOp::Get);
+                    record = std::move(expanded.front());
                     res.sendJSON(200, {
                                      {"data", record},
                                      {"error", ""},
@@ -114,8 +121,12 @@ namespace mb {
                     if (flag == "1" || flag == "true")
                         opts["decrypt_secrets"] = true;
                 }
+                if (req.hasQueryParam("expand")) {
+                    parseExpandParam(entity, req.queryParamValue("expand"));
+                }
 
-                const auto page = entity.listPage(opts);
+                auto page = entity.listPage(opts);
+                expandEntityRecordsFromRequest(req, entity, page.items, ExpandParentOp::List);
 
                 std::string cursor;
                 if (!page.items.empty()) {
