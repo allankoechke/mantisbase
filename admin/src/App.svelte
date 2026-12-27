@@ -15,13 +15,17 @@
   import OAuthPage from './pages/OAuthPage.svelte'
   import BackupsPage from './pages/BackupsPage.svelte'
   import { authState, logout, refreshSession } from './lib/auth.svelte'
-  import { apiGet, getHealth } from './lib/api'
+  import { getHealth } from './lib/api'
+  import ConfirmDialog from './lib/ConfirmDialog.svelte'
+  import { clearCaches, loadSchema, loadSettings } from './lib/schemas.svelte'
   import { applyTheme, readStoredTheme, type ThemeName } from './lib/theme'
   import { hrefFor, matchRoute, navigate, startRouter, subscribeRoute, type RouteMatch } from './lib/router'
-  import type { EntitySchema, SchemaRecord } from './lib/types'
+  import type { EntitySchema } from './lib/types'
 
   let theme = $state<ThemeName>(readStoredTheme())
   let healthLabel = $state('Checking API…')
+  let healthOk = $state(true)
+  let reloadTick = $state(0)
   let route = $state<RouteMatch>(matchRoute())
   let createTick = $state(0)
   let docsTick = $state(0)
@@ -50,14 +54,31 @@
 
   $effect(() => {
     const controller = new AbortController()
-    getHealth(controller.signal)
-      .then((health) => {
-        healthLabel = health.status === 'OK' ? 'API ready' : `API ${health.status}`
-      })
-      .catch(() => {
-        healthLabel = 'API unreachable'
-      })
-    return () => controller.abort()
+    const check = () => {
+      getHealth(controller.signal)
+        .then((health) => {
+          healthOk = health.status === 'OK'
+          healthLabel = healthOk
+            ? 'API ready'
+            : `API ${health.status}${health.reason ? `: ${health.reason}` : ''}`
+        })
+        .catch(() => {
+          if (controller.signal.aborted) return
+          healthOk = false
+          healthLabel = 'API unreachable'
+        })
+    }
+    check()
+    const timer = setInterval(check, 30_000)
+    return () => {
+      clearInterval(timer)
+      controller.abort()
+    }
+  })
+
+  $effect(() => {
+    if (authState.authenticated) void loadSettings().catch(() => {})
+    else clearCaches()
   })
 
   onMount(() => {
@@ -77,6 +98,7 @@
     if (route.name !== 'entity') {
       createTick = 0
       docsTick = 0
+      reloadTick = 0
     }
     if (route.name !== 'admins' && route.name !== 'admins-keys') {
       adminCreateTick = 0
@@ -119,7 +141,7 @@
       return
     }
     let cancelled = false
-    void apiGet<SchemaRecord>(`/api/v1/schemas/${encodeURIComponent(name)}`)
+    void loadSchema(name)
       .then((record) => {
         if (!cancelled) entityType = record.schema.type
       })
@@ -207,11 +229,11 @@
             Select an entity
           {/if}
         </h1>
-        <p>{healthLabel}</p>
+        <p class={['health', !healthOk && 'health-bad']} role="status">{healthLabel}</p>
       </div>
       {#if route.name === 'entity'}
         <div class="entity-actions">
-          <IconBtn icon="reload" label="Reload" onclick={() => window.location.reload()} />
+          <IconBtn icon="reload" label="Reload" onclick={() => (reloadTick += 1)} />
           <IconBtn
             icon="settings"
             label="Configure"
@@ -224,10 +246,20 @@
           {/if}
         </div>
       {/if}
+      {#if authState.user}
+        <a class="account" href={hrefFor('/admins')} title={`Signed in as ${authState.user.email}`}>
+          {#if authState.user.avatar_url}
+            <img src={authState.user.avatar_url} alt="" referrerpolicy="no-referrer" />
+          {:else}
+            <span class="avatar" aria-hidden="true">{authState.user.email.slice(0, 1).toUpperCase()}</span>
+          {/if}
+          <span class="account-email">{authState.user.email}</span>
+        </a>
+      {/if}
     {/snippet}
 
     {#if route.name === 'entity'}
-      <RecordTable entity={route.params.name} {createTick} {docsTick} />
+      <RecordTable entity={route.params.name} {createTick} {docsTick} {reloadTick} />
     {:else if route.name === 'entity-settings'}
       <EntitySettings entity={route.params.name} />
     {:else if route.name === 'logs'}
@@ -262,6 +294,7 @@
       </div>
     {/if}
   </DashboardLayout>
+  <ConfirmDialog />
 {/if}
 
 <style>
@@ -298,6 +331,45 @@
   .empty-table p {
     color: var(--mb-muted);
     font-size: 0.9rem;
+  }
+
+  .title-block .health-bad {
+    display: block;
+    color: var(--mb-danger);
+  }
+
+  .account {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    color: var(--mb-fg);
+    text-decoration: none;
+    font-size: 0.85rem;
+    min-width: 0;
+  }
+
+  .account img,
+  .avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex: 0 0 auto;
+  }
+
+  .avatar {
+    display: grid;
+    place-items: center;
+    background: var(--mb-accent);
+    color: var(--mb-accent-fg);
+    font-weight: 600;
+  }
+
+  .account-email {
+    max-width: 14rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .empty-table {
@@ -338,6 +410,7 @@
     }
 
     .title-block p,
+    .account-email,
     .crumbs {
       display: none;
     }

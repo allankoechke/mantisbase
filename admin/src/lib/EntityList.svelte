@@ -1,9 +1,8 @@
 <script lang="ts">
-  import { apiGet, ApiError } from './api'
+  import { ApiError } from './api'
   import { navigate } from './router'
   import SchemaDialog from './SchemaDialog.svelte'
-  import { schemaState } from './schemas.svelte'
-  import type { SchemaRecord } from './types'
+  import { loadSchemas, schemaState } from './schemas.svelte'
 
   let {
     selected = '',
@@ -11,7 +10,7 @@
     selected?: string
   } = $props()
 
-  let schemas = $state<SchemaRecord[]>([])
+  const schemas = $derived(schemaState.items)
   let query = $state('')
   let error = $state('')
   let loading = $state(true)
@@ -25,7 +24,7 @@
     loading = true
     error = ''
     try {
-      schemas = await apiGet<SchemaRecord[]>('/api/v1/schemas')
+      await loadSchemas()
     } catch (err) {
       error = err instanceof ApiError ? err.message : 'Could not load entities.'
     } finally {

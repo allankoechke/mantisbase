@@ -1,19 +1,26 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { apiDelete, apiGet, apiPatch, apiPost, apiRequest, ApiError } from './api'
   import { apiDocs } from './apiDocs'
+  import { confirmAction } from './confirm.svelte'
+  import CopyButton from './CopyButton.svelte'
   import Drawer from './Drawer.svelte'
   import IconBtn from './IconBtn.svelte'
+  import Pager from './Pager.svelte'
   import RecordForm from './RecordForm.svelte'
+  import { loadSchema as fetchSchema } from './schemas.svelte'
   import { canFilterField, type EntitySchema, type ListPage, type SchemaField } from './types'
 
   let {
     entity,
     createTick = 0,
     docsTick = 0,
+    reloadTick = 0,
   }: {
     entity: string
     createTick?: number
     docsTick?: number
+    reloadTick?: number
   } = $props()
 
   let schema = $state<EntitySchema | null>(null)
@@ -33,7 +40,6 @@
   let docsOpen = $state(false)
   let editing = $state<Record<string, unknown> | null>(null)
   let viewing = $state<Record<string, unknown> | null>(null)
-  let pendingDelete = $state<string[] | null>(null)
   let selected = $state<string[]>([])
   const readOnly = $derived(schema?.type === 'view')
   const mutationsReady = $derived(Boolean(schema) && schema?.type !== 'view')
@@ -98,8 +104,8 @@
     return raw
   }
 
-  async function loadSchema() {
-    const record = await apiGet<{ schema: EntitySchema }>(`/api/v1/schemas/${encodeURIComponent(entity)}`)
+  async function loadSchema(force = false) {
+    const record = await fetchSchema(entity, force)
     schema = record.schema
     if (!filterField) {
       const first = record.schema.fields?.find(canFilterField)
@@ -156,7 +162,6 @@
     docsOpen = false
     editing = null
     viewing = null
-    pendingDelete = null
     selected = []
     filterValue = ''
     void (async () => {
@@ -223,6 +228,21 @@
     if (docsTick > 0) docsOpen = true
   })
 
+  let handledReloadTick = 0
+  $effect(() => {
+    if (reloadTick === handledReloadTick) return
+    handledReloadTick = reloadTick
+    if (reloadTick === 0) return
+    untrack(() => void (async () => {
+      try {
+        await loadSchema(true)
+        await loadPage(after)
+      } catch (err) {
+        error = err instanceof ApiError ? err.message : 'Could not reload records.'
+      }
+    })())
+  })
+
   async function createRecord(payload: { json: Record<string, unknown>; files: Record<string, File[]> }) {
     await savePayload(null, payload)
     createOpen = false
@@ -269,13 +289,17 @@
     await loadPage(after)
   }
 
-  async function confirmDelete() {
-    if (!pendingDelete?.length) return
+  async function confirmDelete(ids: string[]) {
+    if (!ids.length) return
+    const ok = await confirmAction('This cannot be undone.', {
+      title: `Delete ${ids.length} record${ids.length === 1 ? '' : 's'}?`,
+      confirmLabel: 'Delete',
+    })
+    if (!ok) return
     try {
-      for (const id of pendingDelete) {
+      for (const id of ids) {
         await apiDelete(`/api/v1/entities/${encodeURIComponent(entity)}/${encodeURIComponent(id)}`)
       }
-      pendingDelete = null
       selected = []
       cursorStack = []
       await loadPage('')
@@ -314,7 +338,7 @@
       Columns
     </button>
     {#if mutationsReady}
-      <button class="danger" type="button" disabled={selected.length === 0} onclick={() => (pendingDelete = selected)}>
+      <button class="danger" type="button" disabled={selected.length === 0} onclick={() => confirmDelete(selected)}>
         Delete selected
       </button>
     {/if}
@@ -436,7 +460,7 @@
                   <IconBtn icon="view" label="View" tone="view" onclick={() => (viewing = row)} />
                   {#if mutationsReady}
                     <IconBtn icon="edit" label="Edit" tone="edit" onclick={() => openEdit(row)} />
-                    <IconBtn icon="delete" label="Delete" tone="delete" onclick={() => (pendingDelete = [String(row.id)])} />
+                    <IconBtn icon="delete" label="Delete" tone="delete" onclick={() => confirmDelete([String(row.id)])} />
                   {/if}
                 </td>
               </tr>
@@ -445,15 +469,13 @@
         </tbody>
       </table>
     </div>
-    <div class="pager">
-      <button class="ghost" type="button" onclick={prevPage} disabled={cursorStack.length === 0}>Previous</button>
-      <span class="muted">
-        Page {cursorStack.length + 1}
-        · {page?.items_count ?? 0} rows
-        {#if page?.has_more}· more available{/if}
-      </span>
-      <button class="ghost" type="button" onclick={nextPage} disabled={!page?.has_more}>Next</button>
-    </div>
+    <Pager
+      page={cursorStack.length + 1}
+      count={page?.items_count ?? 0}
+      hasNext={Boolean(page?.has_more)}
+      onPrev={prevPage}
+      onNext={nextPage}
+    />
   {/if}
 
   <Drawer title={`View ${entity} record`} open={Boolean(viewing)} onClose={() => (viewing = null)}>
@@ -481,19 +503,6 @@
     {/if}
   </Drawer>
 
-  {#if pendingDelete}
-    <div class="dialog-backdrop">
-      <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="delete-record-title">
-        <h2 id="delete-record-title">Delete {pendingDelete.length} record{pendingDelete.length === 1 ? '' : 's'}?</h2>
-        <p class="muted">This cannot be undone.</p>
-        <div class="dialog-actions">
-          <button class="ghost" type="button" onclick={() => (pendingDelete = null)}>Cancel</button>
-          <button class="danger" type="button" onclick={confirmDelete}>Delete</button>
-        </div>
-      </div>
-    </div>
-  {/if}
-
   <Drawer title={`New ${entity} record`} open={Boolean(createOpen && schema)} onClose={() => (createOpen = false)}>
     {#if createOpen && schema}
       <RecordForm
@@ -507,6 +516,7 @@
 
   <Drawer title={`${entity} API docs`} open={Boolean(docsOpen && schema)} wide onClose={() => (docsOpen = false)}>
     {#if schema}
+      <div class="docs-actions"><CopyButton value={apiDocs(schema)} label="Copy docs" /></div>
       <pre class="docs">{apiDocs(schema)}</pre>
     {/if}
   </Drawer>
@@ -561,6 +571,12 @@
   .record-view dd {
     margin: 0;
     word-break: break-word;
+  }
+
+  .docs-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 0.6rem;
   }
 
   .docs {

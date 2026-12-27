@@ -109,6 +109,7 @@ input[type='password'],
 input[type='number'],
 input[type='search'],
 input[type='datetime-local'],
+input[type='url'],
 select,
 textarea {
   border: 1px solid var(--mb-border);
@@ -544,3 +545,100 @@ h3 {
   margin: 0;
 }
 
+
+input:disabled,
+select:disabled,
+textarea:disabled {
+  opacity: 0.6;
+}
+
+.hint-text {
+  margin: 0;
+  color: var(--mb-muted);
+  font-size: 0.82rem;
+}
+
+.notice {
+  margin: 0;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid color-mix(in srgb, var(--mb-accent) 40%, var(--mb-border));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--mb-accent) 10%, var(--mb-bg-elevated));
+  font-size: 0.9rem;
+}
+
+.notice.bad {
+  border-color: color-mix(in srgb, var(--mb-danger) 40%, var(--mb-border));
+  background: color-mix(in srgb, var(--mb-danger) 10%, var(--mb-bg-elevated));
+  color: var(--mb-danger);
+}
+
+.form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 0.6rem;
+}
+
+.form-row input,
+.form-row select,
+.form-grid input:not([type='checkbox']):not([type='radio']),
+.form-grid select,
+.form-grid textarea {
+  width: 100%;
+  min-width: 0;
+}
+
+.section-toggle {
+  border: 1px solid var(--mb-border);
+  border-radius: 10px;
+  padding: 0.6rem 0.8rem;
+}
+
+.section-toggle > summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+
+.section-toggle[open] > summary {
+  margin-bottom: 0.7rem;
+}
+
+.mono {
+  font-family: var(--mb-mono);
+  font-size: 0.85rem;
+}
+
+.code-block {
+  margin: 0;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--mb-border);
+  border-radius: 8px;
+  background: var(--mb-bg);
+  font-family: var(--mb-mono);
+  font-size: 0.82rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: auto;
+}
+
+.badge.bad {
+  color: var(--mb-danger);
+  background: color-mix(in srgb, var(--mb-danger) 14%, transparent);
+}
+
+.badge.ok {
+  color: var(--mb-ok);
+  background: color-mix(in srgb, var(--mb-ok) 14%, transparent);
+}
+
+a.link {
+  color: var(--mb-accent);
+}
+
+fieldset.plain {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}

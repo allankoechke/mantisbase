@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { apiGet, apiPost, ApiError } from './api'
+  import { apiPost, ApiError } from './api'
   import Drawer from './Drawer.svelte'
   import FieldEditor from './FieldEditor.svelte'
   import { emptyFieldDraft, fieldPayload, hasCustomOptions, type FieldDraft } from './fieldDraft'
   import IconBtn from './IconBtn.svelte'
   import { navigate } from './router'
-  import { bumpSchemas } from './schemas.svelte'
+  import { bumpSchemas, loadSchemas } from './schemas.svelte'
   import { FIELD_TYPES, type EntityType, type SchemaRecord } from './types'
 
   let { onClose }: { onClose: () => void } = $props()
@@ -22,7 +22,7 @@
   const nameOk = $derived(/^[A-Za-z0-9_]{1,64}$/.test(name))
 
   $effect(() => {
-    void apiGet<SchemaRecord[]>('/api/v1/schemas')
+    void loadSchemas()
       .then((list) => {
         schemas = list
       })

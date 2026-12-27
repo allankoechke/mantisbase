@@ -2,6 +2,7 @@
   import { apiDelete, apiGet, apiPatch, apiPost, ApiError } from '../lib/api'
   import Drawer from '../lib/Drawer.svelte'
   import IconBtn from '../lib/IconBtn.svelte'
+  import { loadSchemas } from '../lib/schemas.svelte'
   import type { SchemaRecord } from '../lib/types'
 
   type Provider = {
@@ -37,7 +38,7 @@
   async function load() {
     error = ''
     providers = await apiGet<Provider[]>('/api/v1/sys/oauth/providers')
-    schemas = await apiGet<SchemaRecord[]>('/api/v1/schemas')
+    schemas = await loadSchemas()
     if (!entityName) entityName = authEntities[0]?.schema.name ?? ''
     await loadEntityProviders()
   }

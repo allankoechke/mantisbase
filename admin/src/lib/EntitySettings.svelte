@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { apiDelete, apiGet, apiPatch, ApiError } from './api'
+  import { apiDelete, ApiError } from './api'
   import { apiDocs } from './apiDocs'
   import Drawer from './Drawer.svelte'
   import FieldEditor from './FieldEditor.svelte'
   import { draftFromField, emptyFieldDraft, fieldPayload, type FieldDraft } from './fieldDraft'
   import IconBtn from './IconBtn.svelte'
   import { hrefFor, navigate } from './router'
-  import { bumpSchemas } from './schemas.svelte'
+  import { bumpSchemas, loadSchema, loadSchemas, patchSchema } from './schemas.svelte'
   import {
     type AccessRule,
     type AuthFlags,
@@ -37,8 +37,8 @@
   async function load() {
     error = ''
     const [record, list] = await Promise.all([
-      apiGet<SchemaRecord>(`/api/v1/schemas/${encodeURIComponent(entity)}`),
-      apiGet<SchemaRecord[]>('/api/v1/schemas'),
+      loadSchema(entity),
+      loadSchemas(),
     ])
     schema = record.schema
     schemas = list
@@ -91,11 +91,10 @@
     notice = ''
     try {
       const field = fieldPayload(fieldDraft, editingField?.id)
-      const updated = await apiPatch<SchemaRecord>(`/api/v1/schemas/${encodeURIComponent(entity)}`, {
+      const updated = await patchSchema(entity, {
         fields: [field],
       })
       schema = updated.schema
-      bumpSchemas()
       notice = editingField ? `Updated field ${fieldDraft.name}.` : `Added field ${fieldDraft.name}.`
       closeFieldForm()
     } catch (err) {
@@ -125,11 +124,10 @@
     saving = true
     error = ''
     try {
-      const updated = await apiPatch<SchemaRecord>(`/api/v1/schemas/${encodeURIComponent(entity)}`, {
+      const updated = await patchSchema(entity, {
         fields: [{ id: field.id, op: 'delete' }],
       })
       schema = updated.schema
-      bumpSchemas()
     } catch (err) {
       error = err instanceof ApiError ? err.message : 'Could not delete field.'
     } finally {
@@ -151,7 +149,7 @@
           entity: rules[ruleName]?.entity ?? '',
         }
       }
-      const updated = await apiPatch<SchemaRecord>(`/api/v1/schemas/${encodeURIComponent(entity)}`, {
+      const updated = await patchSchema(entity, {
         rules: payload,
       })
       schema = updated.schema
@@ -169,7 +167,7 @@
     error = ''
     notice = ''
     try {
-      const updated = await apiPatch<SchemaRecord>(`/api/v1/schemas/${encodeURIComponent(entity)}`, { auth })
+      const updated = await patchSchema(entity, { auth })
       schema = updated.schema
       notice = 'Saved auth methods.'
     } catch (err) {

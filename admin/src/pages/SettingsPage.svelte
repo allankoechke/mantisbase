@@ -1,42 +1,6 @@
 <script lang="ts">
-  import { apiGet, apiPatch, apiPost, ApiError } from '../lib/api'
-
-  type Smtp = {
-    host: string
-    port: number
-    user: string
-    password: string
-    from: string
-    tls: boolean
-  }
-
-  type Settings = {
-    orgName: string
-    siteDomain: string
-    corsAllowedOrigins: string[]
-    maxFileSize: number
-    logRetentionDays: number
-    databaseDebugLogs: boolean
-    disableAdminRegistration: boolean
-    disableSchemaMutations: boolean
-    automigrate: boolean
-    emailVerificationRequired: boolean
-    sessionTimeout: number
-    adminSessionTimeout: number
-    jwtEnableSetIssuer: boolean
-    jwtEnableSetAudience: boolean
-    realtimeMaxSseConnections: number
-    realtimeMaxWsConnections: number
-    realtimeMaxTopicsPerSession: number
-    realtimeMaxOutboundMessages: number
-    realtimeMaxOutboundBytes: number
-    realtimeMaxChannelNameLength: number
-    realtimeMaxChannelPayloadBytes: number
-    realtimeMaxChannels: number
-    realtimeMaxChannelSubscribers: number
-    smtp: Smtp
-    mantisVersion?: string
-  }
+  import { apiPost, ApiError } from '../lib/api'
+  import { loadSettings, patchSettings, type Settings } from '../lib/schemas.svelte'
 
   let { section = 'general' }: { section?: string } = $props()
 
@@ -50,7 +14,7 @@
 
   async function load() {
     error = ''
-    const data = await apiGet<Settings>('/api/v1/sys/settings/config')
+    const data = $state.snapshot(await loadSettings(true)) as Settings
     settings = {
       ...data,
       corsAllowedOrigins: data.corsAllowedOrigins ?? [],
@@ -99,7 +63,7 @@
           password: settings.smtp.password === '' ? '********' : settings.smtp.password,
         },
       }
-      const updated = await apiPatch<Settings>('/api/v1/sys/settings/config', payload)
+      const updated = $state.snapshot(await patchSettings(payload)) as Settings
       settings = { ...settings, ...updated, smtp: { ...settings.smtp, ...(updated.smtp ?? {}) } }
       corsText = (settings.corsAllowedOrigins ?? []).join('\n')
       notice = 'Settings saved.'
