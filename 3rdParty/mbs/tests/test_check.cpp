@@ -60,6 +60,9 @@ TEST_CASE("check accepts valid rules and open objects", "[check]") {
 TEST_CASE("check warnings", "[check]") {
   const mbs::Script s;
   REQUIRE(find(s.check("@auth.id == @req.body.owner", schema), "nullable-equality"));
+  mbs::Options strict;
+  strict.strict = true;
+  REQUIRE_FALSE(find(mbs::Script(strict).check("@auth.id == @req.body.owner", schema), "nullable-equality"));
   REQUIRE(find(s.check("@auth.id != 'x'", schema), "nullable-inequality"));
   REQUIRE(find(s.check("!(@req.body.n > 3)", schema), "negated-nullable"));
   REQUIRE(find(s.check("false && @auth.id", schema), "unreachable"));

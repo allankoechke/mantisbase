@@ -105,7 +105,11 @@
       <ExprEditor
         bind:value={rule.expr}
         label={`${name} expression`}
-        placeholder={fileRule ? '@auth.id == @record.owner' : '@auth.id == @req.body.owner'}
+        placeholder={fileRule
+          ? '@auth.id == @record.owner'
+          : name === 'add'
+            ? '@auth.id == @req.body.owner'
+            : "@auth.user.role == 'editor'"}
         record={hasRecord}
         fields={knownFields}
         {userFields}
@@ -120,7 +124,7 @@
           <li>Context variables start with <code>@</code>. Type <code>@</code> or <code>.</code> for suggestions, or press Ctrl+Space.</li>
           <li><code>@auth.type</code> is guest, user, or admin. <code>@auth.id</code> and <code>@auth.entity</code> identify the caller.</li>
           <li><code>@auth.user</code> is the caller's record, for example <code>@auth.user.role == 'editor'</code>.</li>
-          <li><code>@req.body</code> is the request body, and <code>@req.remoteAddr</code> is the client address.</li>
+          <li><code>@req.body</code> is the body of a POST request or a batch item, and <code>@req.remoteAddr</code> is the client address.</li>
           {#if fileRule}
             <li><code>@record</code> is the record that owns this file, for example <code>@auth.id == @record.owner</code>.</li>
           {:else if hasRecord}

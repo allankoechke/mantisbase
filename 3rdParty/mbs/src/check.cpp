@@ -327,7 +327,8 @@ class Checker {
         return t;
       }
       case BinOp::Eq:
-        if (lt.from_context && rt.from_context && lt.nullable && rt.nullable)
+        // Strict mode already treats null == null as false.
+        if (!p_.options.strict && lt.from_context && rt.from_context && lt.nullable && rt.nullable)
           add(Severity::Warning, "nullable-equality",
               "both sides may be null; check that one of them is present first", sp(e.span));
         return plain("boolean");

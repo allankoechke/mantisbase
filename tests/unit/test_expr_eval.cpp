@@ -104,4 +104,5 @@ TEST(ExprEval, Check) {
     EXPECT_EQ(result["schema"]["req"]["fields"]["body"]["fields"]["count"], "number");
     EXPECT_EQ(result["schema"]["auth"]["fields"]["user"]["fields"]["role"], "any");
     EXPECT_FALSE(result["schema"].contains("record"));
+    EXPECT_TRUE(mb::Expr::check("@auth.id == @req.body.owner")["diagnostics"].empty());
 }
