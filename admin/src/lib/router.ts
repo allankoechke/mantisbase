@@ -74,6 +74,15 @@ export function matchRoute(path = appPath()): RouteMatch {
     return { path: clean, name: 'entity-settings', params: { name: decodeURIComponent(entitySettings[1]) } }
   }
 
+  const record = clean.match(/^\/entities\/([^/]+)\/records\/([^/]+)$/)
+  if (record) {
+    return {
+      path: clean,
+      name: 'entity',
+      params: { name: decodeURIComponent(record[1]), record: decodeURIComponent(record[2]) },
+    }
+  }
+
   const entity = clean.match(/^\/entities\/([^/]+)$/)
   if (entity) {
     return { path: clean, name: 'entity', params: { name: decodeURIComponent(entity[1]) } }
@@ -90,6 +99,17 @@ export function navigate(path: string, replace = false): void {
     history.pushState({}, '', href)
   }
   notify()
+}
+
+export function recordPath(entity: string, id: unknown): string {
+  return `/entities/${encodeURIComponent(entity)}/records/${encodeURIComponent(String(id))}`
+}
+
+/** Follow an in-app link without reloading, keeping modified clicks native. */
+export function followLink(event: MouseEvent, path: string): void {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  navigate(path)
 }
 
 export function startRouter(): () => void {

@@ -260,7 +260,7 @@
     {/snippet}
 
     {#if route.name === 'entity'}
-      <RecordTable entity={route.params.name} {createTick} {docsTick} {reloadTick} />
+      <RecordTable entity={route.params.name} recordId={route.params.record ?? ''} {createTick} {docsTick} {reloadTick} />
     {:else if route.name === 'entity-settings'}
       <EntitySettings entity={route.params.name} />
     {:else if route.name === 'logs'}

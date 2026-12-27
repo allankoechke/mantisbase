@@ -9,7 +9,10 @@
   import Pager from './Pager.svelte'
   import RecordForm from './RecordForm.svelte'
   import { entityPath, saveRecord } from './records'
-  import { hrefFor } from './router'
+  import RecordDetail from './RecordDetail.svelte'
+  import RelationLink from './RelationLink.svelte'
+  import { openSse, type RealtimeStatus, type SseConnection } from './realtime'
+  import { hrefFor, navigate } from './router'
   import { loadSchema as fetchSchema } from './schemas.svelte'
   import FilterBuilder from './FilterBuilder.svelte'
   import {
@@ -29,11 +32,13 @@
 
   let {
     entity,
+    recordId = '',
     createTick = 0,
     docsTick = 0,
     reloadTick = 0,
   }: {
     entity: string
+    recordId?: string
     createTick?: number
     docsTick?: number
     reloadTick?: number
@@ -59,7 +64,12 @@
   let createOpen = $state(false)
   let docsOpen = $state(false)
   let editing = $state<Record<string, unknown> | null>(null)
-  let viewing = $state<Record<string, unknown> | null>(null)
+  let viewing = $state<{ id: string; row: Record<string, unknown> | null } | null>(null)
+  let detailTick = $state(0)
+  let expanded = $state<string[]>([])
+  let liveStatus = $state<RealtimeStatus>('connecting')
+  let liveDetail = $state('')
+  let live: SseConnection | null = null
   let selected = $state<string[]>([])
   const readOnly = $derived(schema?.type === 'view')
   const apiOff = $derived(schema?.has_api === false)
@@ -71,6 +81,10 @@
   })
   const columns = $derived(allColumns.filter((field) => !hiddenColumns.includes(field.name)))
   const filterable = $derived(allColumns.filter((field) => operatorsFor(field).length > 0))
+  const relations = $derived(allColumns.filter((field) => field.foreign_key))
+  const liveLabel = $derived(
+    { connecting: 'Connecting…', live: 'Live', reconnecting: 'Reconnecting…', offline: 'Offline' }[liveStatus],
+  )
 
   function columnStorageKey(name: string): string {
     return `mb-admin-columns:${name}`
@@ -104,6 +118,16 @@
     if (visibleCount === 0) return
     writeHiddenColumns(entity, next)
     viewProjection = true
+    void loadPage(after)
+  }
+
+  function toggleExpand(name: string) {
+    expanded = expanded.includes(name) ? expanded.filter((item) => item !== name) : [...expanded, name]
+    void loadPage(after)
+  }
+
+  function toggleAllExpand() {
+    expanded = expanded.length > 0 ? [] : relations.map((field) => field.name)
     void loadPage(after)
   }
 
@@ -148,6 +172,7 @@
     schema = record.schema
     const names = record.schema.fields?.map((field) => field.name)
     if (names?.length) sortKeys = sortKeys.filter((key) => names.includes(key.field))
+    expanded = expanded.filter((name) => record.schema.fields?.some((field) => field.name === name && field.foreign_key && !field.hidden))
   }
 
   async function loadPage(nextAfter = after) {
@@ -162,6 +187,8 @@
       if (columns.length > 0 && columns.length < allColumns.length && (!readOnly || viewProjection)) {
         params.set('fields', columns.map((column) => column.name).join(','))
       }
+      const expand = expanded.filter((name) => columns.some((column) => column.name === name))
+      if (expand.length > 0) params.set('expand', expand.join(','))
       const next = await apiGet<ListPage<Record<string, unknown>>>(`${entityPath(entity)}?${params}`)
       if (id !== requestId) return
       page = next
@@ -179,16 +206,39 @@
   $effect(() => {
     const topic = entity
     if (apiOff) return
-    const source = new EventSource(`/api/v1/realtime?topics=${encodeURIComponent(topic)}`, {
-      withCredentials: true,
-    })
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let refreshDetail = false
     const refresh = () => {
-      void loadPage(after)
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        void loadPage(after)
+        if (refreshDetail) detailTick += 1
+        refreshDetail = false
+      }, 300)
     }
-    source.addEventListener('change', refresh)
+    const connection = openSse([topic], {
+      onStatus: (status, detail) => {
+        liveStatus = status
+        liveDetail = detail
+      },
+      onEvent: (event) => {
+        if (event.type !== 'change') return
+        if (viewing && String(event.data.row_id) === viewing.id) {
+          if (event.data.action === 'delete') closeDetail()
+          else refreshDetail = true
+        }
+        refresh()
+      },
+      onReconnect: () => {
+        refreshDetail = Boolean(viewing)
+        refresh()
+      },
+    })
+    live = connection
     return () => {
-      source.removeEventListener('change', refresh)
-      source.close()
+      clearTimeout(timer)
+      connection.close()
+      if (live === connection) live = null
     }
   })
 
@@ -211,6 +261,7 @@
     docsOpen = false
     editing = null
     viewing = null
+    expanded = []
     selected = []
     void (async () => {
       try {
@@ -228,6 +279,19 @@
       }
     })()
   })
+
+  $effect(() => {
+    const target = recordId
+    if (!target) return
+    untrack(() => {
+      viewing = { id: target, row: null }
+    })
+  })
+
+  function closeDetail() {
+    viewing = null
+    if (recordId) navigate(`/entities/${encodeURIComponent(entity)}`, true)
+  }
 
   function nextPage() {
     if (!page?.has_more || !page.cursor) return
@@ -317,6 +381,7 @@
     if (!editing) return
     await savePayload(String(editing.id), payload)
     editing = null
+    if (viewing) detailTick += 1
     await loadPage(after)
   }
 
@@ -380,6 +445,11 @@
     <button class="ghost" type="button" onclick={() => (columnsOpen = !columnsOpen)}>
       Columns
     </button>
+    {#if relations.length > 0}
+      <button class="ghost" type="button" aria-pressed={expanded.length > 0} onclick={toggleAllExpand}>
+        Expand relations{expanded.length > 0 ? ' · on' : ''}
+      </button>
+    {/if}
     {#if mutationsReady}
       <button class="danger" type="button" disabled={selected.length === 0} onclick={() => confirmDelete(selected)}>
         Delete selected
@@ -402,6 +472,13 @@
         Clear sort
       </button>
     {/if}
+    <span class={['live', liveStatus]} role="status" title={liveDetail || 'Realtime updates'}>
+      <span class="live-dot" aria-hidden="true"></span>
+      {liveLabel}{liveStatus === 'offline' && liveDetail ? `: ${liveDetail}` : ''}
+      {#if liveStatus === 'offline'}
+        <button class="ghost" type="button" onclick={() => live?.reconnect()}>Reconnect</button>
+      {/if}
+    </span>
   </div>
 
   {#if columnsOpen}
@@ -415,6 +492,16 @@
           />
           {column.name}
         </label>
+        {#if column.foreign_key && !hiddenColumns.includes(column.name)}
+          <label class="column-toggle expand-toggle">
+            <input
+              type="checkbox"
+              checked={expanded.includes(column.name)}
+              onchange={() => toggleExpand(column.name)}
+            />
+            Expand {column.name}
+          </label>
+        {/if}
       {/each}
     </div>
   {/if}
@@ -500,13 +587,15 @@
                           {/each}
                         </span>
                       {/if}
+                    {:else if column.foreign_key}
+                      <RelationLink relation={column.foreign_key} value={row[column.name]} />
                     {:else}
                       {cellValue(row, column.name)}
                     {/if}
                   </td>
                 {/each}
                 <td class="row-actions">
-                  <IconBtn icon="view" label="View" tone="view" onclick={() => (viewing = row)} />
+                  <IconBtn icon="view" label="View" tone="view" onclick={() => (viewing = { id: String(row.id), row })} />
                   {#if mutationsReady}
                     <IconBtn icon="edit" label="Edit" tone="edit" onclick={() => openEdit(row)} />
                     <IconBtn icon="delete" label="Delete" tone="delete" onclick={() => confirmDelete([String(row.id)])} />
@@ -531,18 +620,19 @@
   {/if}
   {/if}
 
-  <Drawer title={`View ${entity} record`} open={Boolean(viewing)} onClose={() => (viewing = null)}>
-    {#if viewing}
-      <dl class="record-view">
-        {#each Object.entries(viewing) as [key, value] (key)}
-          <div>
-            <dt>{key}</dt>
-            <dd>{cellValue(viewing, key)}</dd>
-          </div>
-        {/each}
-      </dl>
-    {/if}
-  </Drawer>
+  {#if viewing && schema && !apiOff}
+    <RecordDetail
+      {schema}
+      id={viewing.id}
+      fallback={viewing.row}
+      refreshTick={detailTick}
+      onClose={closeDetail}
+      onEdit={(id) => {
+        closeDetail()
+        void openEdit({ id })
+      }}
+    />
+  {/if}
 
   <Drawer title={`Edit ${entity} record`} open={Boolean(editing && schema)} onClose={() => (editing = null)}>
     {#if editing && schema}
@@ -619,25 +709,34 @@
     color: var(--mb-accent);
   }
 
-  .record-view {
-    display: grid;
-    gap: 0.75rem;
-    margin: 0;
+  .expand-toggle {
+    margin-left: 1.4rem;
+    color: var(--mb-muted);
+    font-size: 0.85rem;
   }
 
-  .record-view div {
-    display: grid;
-    gap: 0.15rem;
-  }
-
-  .record-view dt {
+  .live {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
     color: var(--mb-muted);
     font-size: 0.8rem;
   }
 
-  .record-view dd {
-    margin: 0;
-    word-break: break-word;
+  .live-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--mb-muted);
+  }
+
+  .live.live .live-dot {
+    background: var(--mb-ok);
+  }
+
+  .live.offline .live-dot {
+    background: var(--mb-danger);
   }
 
   .docs-actions {
