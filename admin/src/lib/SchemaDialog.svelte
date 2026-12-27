@@ -2,10 +2,11 @@
   import { apiGet, apiPost, ApiError } from './api'
   import Drawer from './Drawer.svelte'
   import FieldEditor from './FieldEditor.svelte'
-  import { emptyFieldDraft, fieldPayload, type FieldDraft } from './fieldDraft'
+  import { emptyFieldDraft, fieldPayload, hasCustomOptions, type FieldDraft } from './fieldDraft'
+  import IconBtn from './IconBtn.svelte'
   import { navigate } from './router'
   import { bumpSchemas } from './schemas.svelte'
-  import type { EntityType, SchemaRecord } from './types'
+  import { FIELD_TYPES, type EntityType, type SchemaRecord } from './types'
 
   let { onClose }: { onClose: () => void } = $props()
 
@@ -13,6 +14,7 @@
   let type = $state<EntityType>('base')
   let viewQuery = $state('SELECT id FROM posts')
   let fields = $state<FieldDraft[]>([emptyFieldDraft({ name: 'title', required: true })])
+  let openOptions = $state<string[]>([])
   let schemas = $state<SchemaRecord[]>([])
   let error = $state('')
   let saving = $state(false)
@@ -35,6 +37,15 @@
 
   function removeField(key: string) {
     fields = fields.filter((field) => field.key !== key)
+    openOptions = openOptions.filter((item) => item !== key)
+  }
+
+  function fieldLabel(field: FieldDraft, index: number) {
+    return field.name.trim() || `field ${index + 1}`
+  }
+
+  function toggleOptions(key: string) {
+    openOptions = openOptions.includes(key) ? openOptions.filter((item) => item !== key) : [...openOptions, key]
   }
 
   async function submit(event: Event) {
@@ -110,15 +121,37 @@
       {#if type === 'auth'}
         <p class="muted">Auth entities already include email, password, and related system fields.</p>
       {/if}
-      {#each fields as field, index (field.key)}
-        <div class="field-card">
-          <div class="field-card-head">
-            <span>{field.name.trim() || 'Untitled field'}</span>
-            <button class="ghost" type="button" onclick={() => removeField(field.key)}>Remove</button>
+      <div class="field-rows">
+        {#each fields as field, index (field.key)}
+          <div class={['field-row-wrap', openOptions.includes(field.key) && 'open']}>
+            <div class="field-row">
+              <input
+                type="text"
+                bind:value={fields[index].name}
+                placeholder="field_name"
+                aria-label={`Field ${index + 1} name`}
+              />
+              <select bind:value={fields[index].type} aria-label={`Field ${index + 1} type`}>
+                {#each FIELD_TYPES as item (item)}
+                  <option value={item}>{item}</option>
+                {/each}
+              </select>
+              <IconBtn
+                icon="settings"
+                label={`${openOptions.includes(field.key) ? 'Hide' : 'Show'} options for ${fieldLabel(field, index)}`}
+                tone={hasCustomOptions(field) || openOptions.includes(field.key) ? 'accent' : 'neutral'}
+                onclick={() => toggleOptions(field.key)}
+              />
+              <IconBtn icon="delete" label={`Remove ${fieldLabel(field, index)}`} tone="delete" onclick={() => removeField(field.key)} />
+            </div>
+            {#if openOptions.includes(field.key)}
+              <div class="field-options">
+                <FieldEditor bind:field={fields[index]} {schemas} optionsOnly />
+              </div>
+            {/if}
           </div>
-          <FieldEditor bind:field={fields[index]} {schemas} nameRequired={false} />
-        </div>
-      {/each}
+        {/each}
+      </div>
     {/if}
     {#if error}
       <p class="error-text">{error}</p>
@@ -129,3 +162,41 @@
     </div>
   </form>
 </Drawer>
+
+<style>
+  .field-rows {
+    display: grid;
+    gap: 0.5rem;
+  }
+
+  .field-row-wrap {
+    display: grid;
+    gap: 0.6rem;
+    border: 1px solid transparent;
+    border-radius: 10px;
+  }
+
+  .field-row-wrap.open {
+    border-color: var(--mb-border);
+    background: var(--mb-bg);
+    padding: 0.6rem;
+  }
+
+  .field-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(6.5rem, 9rem) auto auto;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .field-row input,
+  .field-row select {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .field-options {
+    border-top: 1px solid var(--mb-border);
+    padding-top: 0.7rem;
+  }
+</style>

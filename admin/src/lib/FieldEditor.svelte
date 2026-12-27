@@ -7,26 +7,30 @@
     schemas = [],
     showSqliteHint = false,
     nameRequired = true,
+    optionsOnly = false,
   }: {
     field: FieldDraft
     schemas?: SchemaRecord[]
     showSqliteHint?: boolean
     nameRequired?: boolean
+    optionsOnly?: boolean
   } = $props()
 
   const constraintChange = $derived(field.required || field.unique || Boolean(field.fkEntity))
 </script>
 
 <div class="form-grid">
-  <label class="stack-label">Name <input bind:value={field.name} required={nameRequired} /></label>
-  <label class="stack-label">
-    Type
-    <select bind:value={field.type}>
-      {#each FIELD_TYPES as item (item)}
-        <option value={item}>{item}</option>
-      {/each}
-    </select>
-  </label>
+  {#if !optionsOnly}
+    <label class="stack-label">Name <input type="text" bind:value={field.name} required={nameRequired} /></label>
+    <label class="stack-label">
+      Type
+      <select bind:value={field.type}>
+        {#each FIELD_TYPES as item (item)}
+          <option value={item}>{item}</option>
+        {/each}
+      </select>
+    </label>
+  {/if}
   {#if field.type === 'int'}
     <label class="stack-label">
       Precision

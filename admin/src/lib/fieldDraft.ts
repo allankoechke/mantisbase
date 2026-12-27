@@ -74,6 +74,19 @@ export function fieldPayload(draft: FieldDraft, id?: string): Record<string, unk
   return field
 }
 
+export function hasCustomOptions(draft: FieldDraft): boolean {
+  return (
+    draft.required ||
+    draft.unique ||
+    draft.hidden ||
+    !draft.writable ||
+    Boolean(draft.validator) ||
+    Boolean(draft.fkEntity) ||
+    (draft.type === 'int' && draft.precision !== 'i32') ||
+    (draft.type === 'file' && draft.multiple)
+  )
+}
+
 export function schemaNames(schemas: SchemaRecord[]): string[] {
   return schemas.map((item) => item.schema.name)
 }
