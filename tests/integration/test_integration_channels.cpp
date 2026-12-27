@@ -324,3 +324,79 @@ TEST_F(IntegrationChannelTest, SlowSubscriberDoesNotBlockOthers) {
                   "application/json");
     client->Delete("/api/v1/realtime/channels/burst", headers);
 }
+
+TEST_F(IntegrationChannelTest, AdminListsAndControlsUserChannels) {
+    const TestHttp::Headers adminHeaders = {{"Authorization", "Bearer " + adminToken}};
+    const std::string entity = "channel_users";
+    ASSERT_TRUE(TestHelpers::createTestEntity(*client, entity, "auth", adminToken));
+
+    const auto makeUser = [&](const char *prefix) {
+        const auto user = TestHelpers::generateTestUser(prefix);
+        auto res = client->Post("/api/v1/entities/" + entity, adminHeaders, user.dump(), "application/json");
+        EXPECT_TRUE(res && res->status == 201);
+        return TestHelpers::loginUser(*client, entity, user["email"].get<std::string>(),
+                                      user["password"].get<std::string>());
+    };
+    const auto ownerToken = makeUser("owner");
+    const auto otherToken = makeUser("other");
+    ASSERT_FALSE(ownerToken.empty());
+    ASSERT_FALSE(otherToken.empty());
+    const TestHttp::Headers ownerHeaders = {{"Authorization", "Bearer " + ownerToken}};
+    const TestHttp::Headers otherHeaders = {{"Authorization", "Bearer " + otherToken}};
+
+    auto created = client->Post("/api/v1/realtime/channels", ownerHeaders,
+                                nlohmann::json{{"name", "userroom"}, {"publish", "owner"}, {"subscribe", "owner"}}.dump(),
+                                "application/json");
+    ASSERT_TRUE(created);
+    ASSERT_EQ(created->status, 201) << created->body;
+
+    auto guestList = client->Get("/api/v1/realtime/channels");
+    ASSERT_TRUE(guestList);
+    EXPECT_EQ(guestList->status, 401);
+    auto userList = client->Get("/api/v1/realtime/channels", ownerHeaders);
+    ASSERT_TRUE(userList);
+    EXPECT_EQ(userList->status, 403);
+
+    const auto payload = nlohmann::json{{"data", {{"text", "admin-hello"}}}}.dump();
+    auto otherPub = client->Post("/api/v1/realtime/channels/userroom", otherHeaders, payload, "application/json");
+    ASSERT_TRUE(otherPub);
+    EXPECT_EQ(otherPub->status, 403);
+    auto otherDelete = client->Delete("/api/v1/realtime/channels/userroom", otherHeaders);
+    ASSERT_TRUE(otherDelete);
+    EXPECT_EQ(otherDelete->status, 403);
+
+    ScopedSse adminSse(port, std::format("/api/v1/realtime?topics=ch:userroom&token={}", adminToken));
+    ASSERT_TRUE(adminSse.waitForConnected());
+    EXPECT_EQ(adminSse.snapshot().find("denied"), std::string::npos) << adminSse.snapshot();
+
+    auto adminPub = client->Post("/api/v1/realtime/channels/userroom", adminHeaders, payload, "application/json");
+    ASSERT_TRUE(adminPub);
+    ASSERT_EQ(adminPub->status, 200) << adminPub->body;
+    ASSERT_TRUE(adminSse.waitUntilContains("admin-hello")) << adminSse.snapshot();
+
+    auto list = client->Get("/api/v1/realtime/channels", adminHeaders);
+    ASSERT_TRUE(list);
+    ASSERT_EQ(list->status, 200) << list->body;
+    const auto channels = parseData(list->body);
+    ASSERT_TRUE(channels.is_array());
+    bool found = false;
+    for (const auto &channel: channels) {
+        if (channel["name"] != "userroom") continue;
+        found = true;
+        EXPECT_EQ(channel["topic"], "ch:userroom");
+        EXPECT_EQ(channel["owner_entity"], entity);
+        EXPECT_FALSE(channel["owner_id"].get<std::string>().empty());
+        EXPECT_EQ(channel["publish"], "owner");
+        EXPECT_EQ(channel["subscribe"], "owner");
+        EXPECT_EQ(channel["subscribers"], 1);
+    }
+    EXPECT_TRUE(found);
+
+    auto adminDelete = client->Delete("/api/v1/realtime/channels/userroom", adminHeaders);
+    ASSERT_TRUE(adminDelete);
+    EXPECT_EQ(adminDelete->status, 200) << adminDelete->body;
+    ASSERT_TRUE(adminSse.waitUntilContains("closed")) << adminSse.snapshot();
+
+    adminSse.close();
+    TestHelpers::cleanupTestEntity(*client, entity, adminToken);
+}

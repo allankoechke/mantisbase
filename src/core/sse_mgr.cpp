@@ -174,6 +174,11 @@ namespace mb {
                     handleSSESessionUpdate(),
                     {validateSubTopics(true)});
 
+        router.Get("/api/v1/realtime/channels", [](MbRequest &req, MbResponse &res) {
+            const auto result = req.mbApp().router().sseMgr().hub().listChannels(requestAuth(req));
+            sendJson(res, result.status, result.ok ? "" : result.error, result.ok ? result.data : json::object());
+        });
+
         router.Post("/api/v1/realtime/channels", [](MbRequest &req, MbResponse &res) {
             const auto &[body, err] = req.bodyAsJson();
             if (!err.empty()) {

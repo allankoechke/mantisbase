@@ -178,6 +178,8 @@ namespace mb {
                                        const std::string &name,
                                        const json &payload);
         ChannelOpResult deleteChannel(const RealtimeAuthSnapshot &auth, const std::string &name);
+        /** List every channel with its owner, modes, and subscriber count. Admin only. */
+        ChannelOpResult listChannels(const RealtimeAuthSnapshot &auth) const;
 
         /**
          * Bind the current JS route request so in-process channel helpers can

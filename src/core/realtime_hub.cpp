@@ -85,6 +85,10 @@ namespace mb {
             return {{"topic", topic}, {"reason", reason}, {"status", status}};
         }
 
+        bool isAdminSnapshot(const RealtimeAuthSnapshot &snap) {
+            return isAuthenticatedSnapshot(snap) && isAdminAuth(snap.auth);
+        }
+
         std::string ownerKey(const std::string &entity, const std::string &id) {
             return entity + ":" + id;
         }
@@ -143,6 +147,9 @@ namespace mb {
             return isAuthenticatedSnapshot(snap);
         }
         if (mode == "owner") {
+            if (isAdminSnapshot(snap)) {
+                return true;
+            }
             const auto [entity, id] = realtimeAuthIdentity(snap);
             return !entity.empty() && entity == owner_entity && id == owner_id;
         }
@@ -881,7 +888,7 @@ namespace mb {
             }
 
             const auto [entity, id] = realtimeAuthIdentity(auth);
-            if (it->second.owner_entity != entity || it->second.owner_id != id) {
+            if (!isAdminSnapshot(auth) && (it->second.owner_entity != entity || it->second.owner_id != id)) {
                 result.status = 403;
                 result.error = "Only the channel owner can delete this channel.";
                 return result;
@@ -896,6 +903,46 @@ namespace mb {
         result.ok = true;
         result.status = 200;
         result.data = {{"name", name}, {"topic", channelTopicForName(name)}};
+        return result;
+    }
+
+    ChannelOpResult RealtimeHub::listChannels(const RealtimeAuthSnapshot &auth) const {
+        ChannelOpResult result;
+        if (!isAuthenticatedSnapshot(auth)) {
+            result.status = 401;
+            result.error = "Authentication required to list channels.";
+            return result;
+        }
+        if (!isAdminSnapshot(auth)) {
+            result.status = 403;
+            result.error = "Admin authentication required to list channels.";
+            return result;
+        }
+
+        std::vector<json> items;
+        {
+            std::lock_guard lock(m_mutex);
+            items.reserve(m_channels.size());
+            for (const auto &[name, channel] : m_channels) {
+                const auto topic = channelTopicForName(name);
+                items.push_back({
+                    {"name", name},
+                    {"topic", topic},
+                    {"owner_entity", channel.owner_entity},
+                    {"owner_id", channel.owner_id},
+                    {"publish", channel.publish},
+                    {"subscribe", channel.subscribe},
+                    {"subscribers", m_index.subscriberCount(topic)}
+                });
+            }
+        }
+        std::ranges::sort(items, [](const json &left, const json &right) {
+            return left["name"].get_ref<const std::string &>() < right["name"].get_ref<const std::string &>();
+        });
+
+        result.ok = true;
+        result.status = 200;
+        result.data = json(std::move(items));
         return result;
     }
 

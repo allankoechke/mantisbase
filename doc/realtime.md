@@ -16,9 +16,10 @@ On SQLite, entity triggers write a compact `mb_change_log` row: the record id an
 |--------|----------|-------------|
 | GET | `/api/v1/realtime` | Open an SSE connection (optional initial `topics`). Returns `client_id` in the `connected` event. Returns **503** when SSE is disabled or the session cap is reached. |
 | POST | `/api/v1/realtime` | Set topics for an existing session. Returns granted topics and a `denied` list. |
+| GET | `/api/v1/realtime/channels` | List all channels. Admin only. |
 | POST | `/api/v1/realtime/channels` | Create an in-memory channel. Requires authentication. |
 | POST | `/api/v1/realtime/channels/{name}` | Publish a JSON payload to current subscribers of `ch:{name}`. |
-| DELETE | `/api/v1/realtime/channels/{name}` | Delete a channel. Owner only. Listeners receive a terminal `closed` event. |
+| DELETE | `/api/v1/realtime/channels/{name}` | Delete a channel. Owner or admin. Listeners receive a terminal `closed` event. |
 
 ### Authentication
 
@@ -273,7 +274,34 @@ A channel is a named stream, not a table. Create, publish, and delete do not ins
 
 Channel names use `[A-Za-z0-9_-]` and the configured max length. Subscribe with topic `ch:<name>`. `publish` and `subscribe` accept `public`, `auth`, or `owner` (defaults: `auth`). Create requires authentication (**401** for guests). Exceeding a name, payload, channel, or subscriber cap returns **4xx** and does not allocate a new channel.
 
+Admins can list every channel, delete any channel, and publish or subscribe to channels in `owner` mode.
+
 Deleting a channel, or disconnecting the owner's last remaining SSE/WebSocket session, closes the channel and notifies current listeners.
+
+**List (admin)**
+
+```bash
+curl http://localhost:7070/api/v1/realtime/channels \
+  -H "Authorization: Bearer $ADMIN_TOKEN"
+```
+
+```json
+{
+  "status": 200,
+  "error": "",
+  "data": [
+    {
+      "name": "room",
+      "topic": "ch:room",
+      "owner_entity": "users",
+      "owner_id": "019c1b81-364b-7000-8120-b5416b2c42c2",
+      "publish": "auth",
+      "subscribe": "public",
+      "subscribers": 3
+    }
+  ]
+}
+```
 
 **Create**
 

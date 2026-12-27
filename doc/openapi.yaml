@@ -1617,6 +1617,31 @@ paths:
           $ref: "#/components/responses/NotFound"
 
   /realtime/channels:
+    get:
+      operationId: getRealtimeChannels
+      tags: [Realtime]
+      summary: List realtime channels
+      description: Admin only. Lists every in-memory channel with its owner, modes, and subscriber count.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Channel list
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/RealtimeChannel"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
     post:
       operationId: postRealtimeChannels
       tags: [Realtime]
@@ -1650,6 +1675,7 @@ paths:
       operationId: postRealtimeChannelsName
       tags: [Realtime]
       summary: Publish to a realtime channel
+      description: Admins can publish to channels in `owner` mode.
       parameters:
         - name: name
           in: path
@@ -1678,7 +1704,7 @@ paths:
       operationId: deleteRealtimeChannelsName
       tags: [Realtime]
       summary: Delete a realtime channel
-      description: Owner only. Current subscribers receive a terminal closed event.
+      description: Owner or admin. Current subscribers receive a terminal closed event.
       parameters:
         - name: name
           in: path
@@ -3352,6 +3378,28 @@ components:
           type: string
           enum: [public, auth, owner]
           default: auth
+
+    RealtimeChannel:
+      type: object
+      properties:
+        name:
+          type: string
+        topic:
+          type: string
+          example: ch:room
+        owner_entity:
+          type: string
+        owner_id:
+          type: string
+        publish:
+          type: string
+          enum: [public, auth, owner]
+        subscribe:
+          type: string
+          enum: [public, auth, owner]
+        subscribers:
+          type: integer
+          description: Number of sessions currently subscribed to the channel topic.
 
     RealtimeChangeEvent:
       type: object
