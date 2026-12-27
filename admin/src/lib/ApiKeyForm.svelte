@@ -190,6 +190,7 @@
   }
 
   .small {
+    min-height: 0;
     padding: 0.15rem 0.5rem;
     font-size: 0.8rem;
   }

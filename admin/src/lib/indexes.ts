@@ -1,10 +1,11 @@
+import { localKey } from './localKey'
 import { isValidName, type IndexDefinition } from './types'
 
 export type IndexDraft = { key: string; name: string; columns: string[]; unique: boolean }
 
 export function indexDraft(index?: IndexDefinition): IndexDraft {
   return {
-    key: crypto.randomUUID(),
+    key: localKey(),
     name: index?.name ?? '',
     columns: [...(index?.columns ?? [])],
     unique: Boolean(index?.unique),

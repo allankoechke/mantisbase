@@ -100,6 +100,7 @@
   }
 
   button.action {
+    min-height: 0;
     padding: 0.15rem 0.5rem;
   }
 </style>

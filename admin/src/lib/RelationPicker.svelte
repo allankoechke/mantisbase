@@ -195,9 +195,11 @@
   }
 
   .picker-value {
+    display: block;
     text-align: left;
     background: var(--mb-bg);
-    padding: 0.5rem 0.7rem;
+    height: var(--mb-control-h);
+    padding: 0 0.7rem;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

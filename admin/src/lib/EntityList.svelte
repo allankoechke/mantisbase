@@ -123,11 +123,6 @@
 
   .search {
     width: 100%;
-    border: 1px solid var(--mb-border);
-    background: var(--mb-bg);
-    color: var(--mb-fg);
-    border-radius: 8px;
-    padding: 0.5rem 0.7rem;
   }
 
   .ghost {

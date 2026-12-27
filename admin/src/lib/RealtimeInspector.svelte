@@ -264,14 +264,6 @@
     gap: 0.75rem;
   }
 
-  .toolbar {
-    align-items: center;
-  }
-
-  form.toolbar {
-    align-items: flex-end;
-  }
-
   .spacer {
     flex: 1;
   }

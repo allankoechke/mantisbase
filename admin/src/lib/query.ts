@@ -1,3 +1,4 @@
+import { localKey } from './localKey'
 import { fromDateInput, type RecordRow } from './records'
 import { isMultiFile, type SchemaField } from './types'
 
@@ -44,7 +45,7 @@ export function canSort(field: SchemaField): boolean {
 
 export function newCondition(field: SchemaField): FilterCondition {
   const op = operatorsFor(field)[0] ?? 'eq'
-  return { key: crypto.randomUUID(), field: field.name, op, value: defaultValue(field, op) }
+  return { key: localKey(), field: field.name, op, value: defaultValue(field, op) }
 }
 
 export function defaultValue(field: SchemaField, op: FilterOp): string {

@@ -86,7 +86,9 @@
   .page-size select,
   .page-size input {
     width: auto;
-    padding: 0.3rem 0.5rem;
+    height: 2rem;
+    padding: 0.2rem 0.5rem;
+    font-size: 0.85rem;
   }
 
   .page-size input {

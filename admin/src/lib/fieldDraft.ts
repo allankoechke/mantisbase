@@ -1,3 +1,4 @@
+import { localKey } from './localKey'
 import { intRange, isNumberType, isTextType, isValidName, type SchemaField, type SchemaRecord } from './types'
 
 type NumberInput = number | string | null
@@ -31,7 +32,7 @@ export const SELF_REF = '@self'
 
 export function emptyFieldDraft(partial: Partial<FieldDraft> = {}): FieldDraft {
   return {
-    key: crypto.randomUUID(),
+    key: localKey(),
     name: '',
     type: 'string',
     required: false,

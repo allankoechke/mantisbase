@@ -89,14 +89,6 @@
     gap: 0.85rem;
   }
 
-  input {
-    border: 1px solid var(--mb-border);
-    background: var(--mb-bg);
-    color: var(--mb-fg);
-    border-radius: 8px;
-    padding: 0.55rem 0.7rem;
-  }
-
   .primary {
     border: 0;
     border-radius: 8px;

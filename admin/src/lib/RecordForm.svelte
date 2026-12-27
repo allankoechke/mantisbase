@@ -436,6 +436,7 @@
   }
 
   .small {
+    min-height: 0;
     padding: 0.2rem 0.55rem;
     font-size: 0.8rem;
   }

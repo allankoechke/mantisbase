@@ -24,8 +24,13 @@
 
 <style>
   .copy-btn {
-    padding: 0.3rem 0.6rem;
+    min-height: 32px;
+    padding: 0.2rem 0.6rem;
     font-size: 0.8rem;
     white-space: nowrap;
+  }
+
+  :global(.toolbar) > .copy-btn {
+    min-height: var(--mb-control-h);
   }
 </style>

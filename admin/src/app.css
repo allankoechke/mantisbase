@@ -17,6 +17,7 @@
   --mb-ok: #1f7a4d;
   --mb-shadow: 0 10px 30px rgba(7, 11, 20, 0.08);
   --mb-radius: 10px;
+  --mb-control-h: 2.25rem;
   --mb-font: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
   --mb-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
@@ -107,8 +108,15 @@ textarea {
 .ghost,
 .primary,
 .danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: var(--mb-control-h);
   border-radius: 8px;
-  padding: 0.4rem 0.75rem;
+  padding: 0.3rem 0.75rem;
+  font-size: 0.9rem;
+  line-height: 1.3;
   cursor: pointer;
 }
 
@@ -140,22 +148,48 @@ textarea {
   cursor: default;
 }
 
-.field,
-.search,
-input[type='text'],
-input[type='email'],
-input[type='password'],
-input[type='number'],
-input[type='search'],
-input[type='datetime-local'],
-input[type='url'],
-select,
-textarea {
+:is(.field, .search, input:where(:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='hidden'])), select, textarea) {
   border: 1px solid var(--mb-border);
-  background: var(--mb-bg);
+  background-color: var(--mb-bg);
   color: var(--mb-fg);
   border-radius: 8px;
-  padding: 0.5rem 0.7rem;
+  padding: 0.3rem 0.7rem;
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+:is(.field, .search, input:where(:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='hidden'], [type='file'])), select:where(:not([multiple]))) {
+  height: var(--mb-control-h);
+}
+
+textarea {
+  padding-block: 0.5rem;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--mb-muted);
+  opacity: 0.75;
+}
+
+:is(.field, .search, input:where(:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='hidden'])), select, textarea:where(:not(.expr-input))):focus-visible {
+  outline: 2px solid var(--mb-accent);
+  outline-offset: 1px;
+}
+
+input[type='file'] {
+  color: var(--mb-muted);
+}
+
+input[type='file']::file-selector-button {
+  margin-right: 0.6rem;
+  padding: 0.25rem 0.65rem;
+  border: 1px solid var(--mb-border);
+  border-radius: 6px;
+  background: var(--mb-bg-elevated);
+  color: var(--mb-fg);
+  font: inherit;
+  cursor: pointer;
 }
 
 .muted {
@@ -325,9 +359,32 @@ textarea {
 
 .toolbar {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   gap: 0.6rem;
   flex-wrap: wrap;
+}
+
+/* Line controls up with the inputs of labeled fields. */
+.toolbar:has(> .stack-label) {
+  align-items: flex-end;
+}
+
+.toolbar:has(> .stack-label) > .badge {
+  margin-block: calc((var(--mb-control-h) - 1.3rem) / 2);
+  height: 1.3rem;
+}
+
+.toolbar:has(> .stack-label) > .mono,
+.toolbar:has(> .stack-label) > .muted {
+  line-height: var(--mb-control-h);
+}
+
+.toolbar > .icon-btn,
+.field-row > .icon-btn,
+.index-head > .icon-btn,
+.condition > .icon-btn {
+  width: var(--mb-control-h);
+  height: var(--mb-control-h);
 }
 
 .table-card {
@@ -488,8 +545,19 @@ th.row-actions {
   white-space: nowrap;
 }
 
-td.row-actions .icon-btn + .icon-btn {
+td.row-actions > * {
+  vertical-align: middle;
+}
+
+td.row-actions > * + * {
   margin-left: 0.35rem;
+}
+
+td.row-actions > :is(.btn, .ghost, .primary, .danger) {
+  height: 32px;
+  min-height: 32px;
+  padding: 0 0.6rem;
+  font-size: 0.8rem;
 }
 
 .secret {
@@ -646,6 +714,10 @@ textarea:disabled {
 .mono {
   font-family: var(--mb-mono);
   font-size: 0.85rem;
+}
+
+input.mono {
+  font-size: 0.9rem;
 }
 
 .code-block {
