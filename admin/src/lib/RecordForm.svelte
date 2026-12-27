@@ -1,5 +1,18 @@
 <script lang="ts">
-  import { isWritableField, type EntitySchema, type SchemaField } from './types'
+  import { untrack } from 'svelte'
+  import { apiGet, errorMessage } from './api'
+  import { entityPath, fromDateInput, toDateInput, type RecordRow } from './records'
+  import RelationPicker from './RelationPicker.svelte'
+  import {
+    intRange,
+    isMultiFile,
+    isNumberType,
+    isTextType,
+    isWritableField,
+    validatorFor,
+    type EntitySchema,
+    type SchemaField,
+  } from './types'
 
   let {
     schema,
@@ -9,62 +22,178 @@
     onCancel,
   }: {
     schema: EntitySchema
-    record?: Record<string, unknown> | null
+    record?: RecordRow | null
     submitLabel: string
     onSubmit: (payload: { json: Record<string, unknown>; files: Record<string, File[]> }) => Promise<void>
     onCancel: () => void
   } = $props()
 
-  const fields = $derived((schema.fields ?? []).filter((field) => isWritableField(field) || field.type === 'password' || field.type === 'secret'))
+  const fields = $derived((schema.fields ?? []).filter(isWritableField))
   const editing = $derived(Boolean(record))
 
-  // Svelte stores a number (or null when empty) for inputs bound with type="number".
-  let values = $state<Record<string, string | number | null>>({})
-  let bools = $state<Record<string, boolean>>({})
+  let values = $state<Record<string, string>>({})
+  let initial: Record<string, string> = {}
   let files = $state<Record<string, File[]>>({})
+  let revealed = $state<Record<string, boolean>>({})
+  let cleared = $state<Record<string, boolean>>({})
   let error = $state('')
   let saving = $state(false)
 
-  $effect(() => {
+  function isSensitive(field: SchemaField): boolean {
+    return field.type === 'password' || field.type === 'secret' || field.name === 'password'
+  }
+
+  function isBigInt(field: SchemaField): boolean {
+    return field.type === 'int' && (field.precision === 'i64' || field.precision === 'u64')
+  }
+
+  function toInput(field: SchemaField, value: unknown): string {
+    if (value === null || value === undefined) return ''
+    if (field.type === 'bool') return value ? 'true' : 'false'
+    if (field.type === 'date') return toDateInput(value)
+    if (field.type === 'json') return JSON.stringify(value, null, 2)
+    return String(value)
+  }
+
+  function defaultOf(field: SchemaField): unknown {
+    return field.constraints?.default_value ?? null
+  }
+
+  $effect.pre(() => {
     schema.id
     record?.id
-    const nextValues: Record<string, string> = {}
-    const nextBools: Record<string, boolean> = {}
-    for (const field of schema.fields ?? []) {
-      if (!(isWritableField(field) || field.type === 'password' || field.type === 'secret')) continue
-      const current = record?.[field.name]
-      if (field.type === 'bool') {
-        nextBools[field.name] = Boolean(current)
-        continue
+    untrack(() => {
+      const next: Record<string, string> = {}
+      for (const field of fields) {
+        if (isSensitive(field) || field.type === 'file') {
+          next[field.name] = ''
+        } else if (record) {
+          next[field.name] = toInput(field, record[field.name])
+        } else {
+          const fallback = defaultOf(field)
+          next[field.name] = toInput(field, fallback ?? (field.type === 'bool' && field.required ? false : null))
+        }
       }
-      if (field.type === 'password' || field.type === 'secret') {
-        nextValues[field.name] = record ? '********' : ''
-        continue
-      }
-      if (current === null || current === undefined) {
-        nextValues[field.name] = ''
-        continue
-      }
-      nextValues[field.name] = typeof current === 'object' ? JSON.stringify(current, null, 2) : String(current)
-    }
-    values = nextValues
-    bools = nextBools
-    files = {}
-    error = ''
+      values = next
+      initial = { ...next }
+      files = {}
+      revealed = {}
+      cleared = {}
+      error = ''
+    })
   })
 
-  function parseField(field: SchemaField): unknown {
-    if (field.type === 'bool') return Boolean(bools[field.name])
-    const raw = String(values[field.name] ?? '')
-    if (field.type === 'password' || field.type === 'secret') {
-      if (editing && (raw === '' || raw === '********')) return '********'
-      return raw
+  function bound(value: unknown): number | null {
+    return typeof value === 'number' ? value : null
+  }
+
+  function numberLimits(field: SchemaField): { min?: number; max?: number } {
+    const min = bound(field.constraints?.min_value)
+    const max = bound(field.constraints?.max_value)
+    if (field.type === 'int') {
+      const range = intRange(field.precision)
+      return {
+        min: Math.max(Number(range.min), min ?? -Infinity),
+        max: Math.min(Number(range.max), max ?? Infinity),
+      }
     }
-    if (raw.trim() === '') return field.required ? (field.type === 'int' || field.type === 'double' ? Number.NaN : '') : null
-    if (field.type === 'int') return Number.parseInt(raw, 10)
-    if (field.type === 'double') return Number.parseFloat(raw)
-    if (field.type === 'json') return JSON.parse(raw)
-    return raw
+    return { min: min ?? undefined, max: max ?? undefined }
+  }
+
+  function hint(field: SchemaField): string {
+    const parts: string[] = []
+    const min = bound(field.constraints?.min_value)
+    const max = bound(field.constraints?.max_value)
+    if (isTextType(field.type) && (min !== null || max !== null)) {
+      parts.push(min !== null && max !== null ? `${min}–${max} characters.` : min !== null ? `At least ${min} characters.` : `At most ${max} characters.`)
+    }
+    if (isNumberType(field.type)) {
+      const limits = numberLimits(field)
+      if (isBigInt(field)) {
+        const range = intRange(field.precision)
+        parts.push(`Range ${min ?? range.min} to ${max ?? range.max}.`)
+      } else if (limits.min !== undefined || limits.max !== undefined) {
+        parts.push(`Range ${limits.min ?? '…'} to ${limits.max ?? '…'}.`)
+      }
+    }
+    const validator = validatorFor(field.constraints?.validator)
+    if (validator && (field.type === 'string' || field.type === 'password')) parts.push(validator.hint)
+    if (field.type === 'date') parts.push('UTC.')
+    if (editing && field.hidden && !isSensitive(field)) parts.push('Hidden field. Leave blank to keep the stored value.')
+    return parts.join(' ')
+  }
+
+  function unsafeInteger(field: SchemaField): boolean {
+    if (!isBigInt(field)) return false
+    const raw = (values[field.name] ?? '').trim()
+    return /^[+-]?\d+$/.test(raw) && !Number.isSafeInteger(Number(raw))
+  }
+
+  function parseField(field: SchemaField): unknown {
+    const raw = values[field.name] ?? ''
+    if (raw.trim() === '') return null
+    switch (field.type) {
+      case 'bool':
+        return raw === 'true'
+      case 'int': {
+        const text = raw.trim()
+        if (!/^[+-]?\d+$/.test(text)) throw new Error(`${field.name} must be a whole number.`)
+        const big = BigInt(text)
+        const range = intRange(field.precision)
+        if (big < range.min || big > range.max) {
+          throw new Error(`${field.name} must be between ${range.min} and ${range.max}.`)
+        }
+        return Number(big)
+      }
+      case 'double': {
+        const parsed = Number(raw)
+        if (!Number.isFinite(parsed)) throw new Error(`${field.name} must be a number.`)
+        return parsed
+      }
+      case 'json':
+        try {
+          return JSON.parse(raw)
+        } catch {
+          throw new Error(`${field.name} must be valid JSON.`)
+        }
+      case 'date':
+        return fromDateInput(raw)
+      default:
+        return raw
+    }
+  }
+
+  function checkConstraints(field: SchemaField, value: unknown) {
+    const min = bound(field.constraints?.min_value)
+    const max = bound(field.constraints?.max_value)
+    if (typeof value === 'string' && isTextType(field.type)) {
+      const length = new TextEncoder().encode(value).length
+      if (min !== null && length < min) throw new Error(`${field.name} needs at least ${min} characters.`)
+      if (max !== null && length > max) throw new Error(`${field.name} allows at most ${max} characters.`)
+      const validator = validatorFor(field.constraints?.validator)
+      if (validator && field.type !== 'secret' && !validator.pattern.test(value)) {
+        throw new Error(`${field.name}: ${validator.hint}`)
+      }
+    }
+    if (typeof value === 'number' && isNumberType(field.type)) {
+      if (min !== null && value < min) throw new Error(`${field.name} must be at least ${min}.`)
+      if (max !== null && value > max) throw new Error(`${field.name} must be at most ${max}.`)
+    }
+  }
+
+  async function reveal(field: SchemaField) {
+    if (!record) return
+    error = ''
+    try {
+      const params = new URLSearchParams({ decrypt_secrets: '1', fields: field.name })
+      const full = await apiGet<RecordRow>(`${entityPath(schema.name, record.id)}?${params}`)
+      const secret = typeof full[field.name] === 'string' ? (full[field.name] as string) : ''
+      initial[field.name] = secret
+      values[field.name] = secret
+      revealed[field.name] = true
+    } catch (err) {
+      error = errorMessage(err, 'Could not reveal the secret.')
+    }
   }
 
   async function submit(event: Event) {
@@ -75,24 +204,44 @@
       const json: Record<string, unknown> = {}
       const upload: Record<string, File[]> = {}
       for (const field of fields) {
+        const name = field.name
         if (field.type === 'file') {
-          const chosen = files[field.name] ?? []
-          if (chosen.length) upload[field.name] = chosen
-          else if (!editing && field.required) throw new Error(`${field.name} is required.`)
+          const chosen = files[name] ?? []
+          if (chosen.length) upload[name] = chosen
+          else if (!editing && field.required) throw new Error(`${name} is required.`)
           continue
         }
-        if (field.writable === false) continue
+        if (cleared[name]) {
+          if (bound(field.constraints?.min_value) !== null || bound(field.constraints?.max_value) !== null) {
+            throw new Error(`${name} cannot be cleared because it has a minimum or maximum limit.`)
+          }
+          json[name] = null
+          continue
+        }
+        const raw = values[name] ?? ''
+        if (editing && (raw === initial[name] || (field.type === 'date' && fromDateInput(raw) === fromDateInput(initial[name])))) {
+          continue
+        }
         const value = parseField(field)
-        if (typeof value === 'number' && Number.isNaN(value)) {
-          throw new Error(`${field.name} must be a number.`)
+        if (value === null) {
+          if (field.required && (editing || defaultOf(field) === null)) throw new Error(`${name} is required.`)
+          const constrained = bound(field.constraints?.min_value) !== null || bound(field.constraints?.max_value) !== null
+          if (constrained && (editing || !isSensitive(field))) {
+            throw new Error(`${name} needs a value because it has a minimum or maximum limit.`)
+          }
+          if (editing) json[name] = null
+          continue
         }
-        if (!editing || value !== null || field.required) {
-          if (value !== null || editing) json[field.name] = value
-        }
+        checkConstraints(field, value)
+        json[name] = value
+      }
+      if (editing && Object.keys(json).length === 0 && Object.keys(upload).length === 0) {
+        onCancel()
+        return
       }
       await onSubmit({ json, files: upload })
     } catch (err) {
-      error = err instanceof Error ? err.message : 'Could not save record.'
+      error = errorMessage(err, 'Could not save record.')
     } finally {
       saving = false
     }
@@ -102,54 +251,156 @@
     const input = event.currentTarget as HTMLInputElement
     files = { ...files, [field.name]: Array.from(input.files ?? []) }
   }
+
+  function setValue(field: SchemaField, event: Event) {
+    values[field.name] = (event.currentTarget as HTMLInputElement).value
+  }
 </script>
 
-<form class="form-grid" onsubmit={submit}>
+{#snippet caption(field: SchemaField)}
+  <span>{field.name}{field.required ? ' *' : ''}</span>
+{/snippet}
+
+{#snippet help(field: SchemaField)}
+  {#if hint(field)}
+    <span class="hint-text">{hint(field)}</span>
+  {/if}
+  {#if editing && field.hidden && !field.required && !isSensitive(field)}
+    <span>
+      <button class="ghost small" type="button" onclick={() => (cleared[field.name] = !cleared[field.name])}>
+        {cleared[field.name] ? 'Keep stored value' : 'Clear stored value'}
+      </button>
+    </span>
+  {/if}
+{/snippet}
+
+<form class="form-grid" onsubmit={submit} novalidate>
+  {#if fields.length === 0}
+    <p class="hint-text">This entity has no writable fields.</p>
+  {/if}
   {#each fields as field (field.id)}
-    {#if field.type === 'bool'}
-      <label class="toggle-row">
-        <span>{field.name}{field.required ? ' *' : ''}</span>
-        <input class="switch" type="checkbox" bind:checked={bools[field.name]} />
-      </label>
+    {#if field.foreign_key}
+      <RelationPicker
+        entity={field.foreign_key.entity}
+        column={field.foreign_key.field || 'id'}
+        label={field.name}
+        required={Boolean(field.required)}
+        bind:value={values[field.name]}
+      />
+    {:else if field.type === 'bool'}
+      {#if field.required || field.name === 'email_verified'}
+        <label class="toggle-row">
+          {@render caption(field)}
+          <input
+            class="switch"
+            type="checkbox"
+            checked={values[field.name] === 'true'}
+            onchange={(event) => (values[field.name] = event.currentTarget.checked ? 'true' : 'false')}
+          />
+        </label>
+      {:else}
+        <label class="stack-label">
+          {@render caption(field)}
+          <select bind:value={values[field.name]}>
+            <option value="">unset</option>
+            <option value="true">true</option>
+            <option value="false">false</option>
+          </select>
+          {@render help(field)}
+        </label>
+      {/if}
     {:else if field.type === 'file'}
       <label class="stack-label">
-        {field.name}{field.required ? ' *' : ''}
-        <input
-          type="file"
-          multiple={Boolean(field.multiple)}
-          onchange={(event) => onFiles(field, event)}
-        />
+        {@render caption(field)}
+        <input type="file" multiple={isMultiFile(field)} onchange={(event) => onFiles(field, event)} />
         {#if editing && record?.[field.name]}
-          <span class="muted">
+          <span class="hint-text">
             Current: {Array.isArray(record[field.name]) ? (record[field.name] as unknown[]).join(', ') : String(record[field.name])}
-            {#if field.multiple} — uploading again replaces the set with the files you choose.{/if}
+            {#if isMultiFile(field)} — uploading again replaces the set with the files you choose.{/if}
           </span>
         {/if}
       </label>
     {:else if field.type === 'json'}
       <label class="stack-label">
-        {field.name}{field.required ? ' *' : ''}
-        <textarea rows="4" bind:value={values[field.name]}></textarea>
+        {@render caption(field)}
+        <textarea class="mono" rows="4" bind:value={values[field.name]}></textarea>
+        {@render help(field)}
+      </label>
+    {:else if isSensitive(field)}
+      <div class="stack-label">
+        <label class="stack-label">
+          {@render caption(field)}
+          <input
+            type={revealed[field.name] ? 'text' : 'password'}
+            autocomplete="new-password"
+            bind:value={values[field.name]}
+            disabled={cleared[field.name]}
+            placeholder={editing ? (cleared[field.name] ? 'Will be cleared' : 'Unchanged') : ''}
+          />
+        </label>
+        {#if editing}
+          <div class="inline-actions">
+            {#if field.type === 'secret' && !field.hidden && record?.[field.name]}
+              <button
+                class="ghost small"
+                type="button"
+                onclick={() => (revealed[field.name] ? (revealed[field.name] = false) : reveal(field))}
+              >
+                {revealed[field.name] ? 'Hide' : 'Reveal'}
+              </button>
+            {/if}
+            {#if !field.required && (field.hidden || record?.[field.name])}
+              <button class="ghost small" type="button" onclick={() => (cleared[field.name] = !cleared[field.name])}>
+                {cleared[field.name] ? 'Keep' : 'Clear'}
+              </button>
+            {/if}
+          </div>
+        {/if}
+        {@render help(field)}
+      </div>
+    {:else if field.type === 'date'}
+      <label class="stack-label">
+        {@render caption(field)}
+        <input type="datetime-local" step="1" value={values[field.name]} oninput={(event) => setValue(field, event)} />
+        {@render help(field)}
+      </label>
+    {:else if isBigInt(field)}
+      <label class="stack-label">
+        {@render caption(field)}
+        <input type="text" inputmode="numeric" class="mono" bind:value={values[field.name]} />
+        {@render help(field)}
+        {#if unsafeInteger(field)}
+          <span class="notice">This value is beyond JavaScript's safe integer range and may lose precision.</span>
+        {/if}
+      </label>
+    {:else if isNumberType(field.type)}
+      <label class="stack-label">
+        {@render caption(field)}
+        <input
+          type="number"
+          step={field.type === 'double' ? 'any' : '1'}
+          min={numberLimits(field).min}
+          max={numberLimits(field).max}
+          value={values[field.name]}
+          oninput={(event) => setValue(field, event)}
+        />
+        {@render help(field)}
       </label>
     {:else}
       <label class="stack-label">
-        {field.name}{field.required ? ' *' : ''}
+        {@render caption(field)}
         <input
-          type={field.type === 'password' || field.type === 'secret'
-            ? 'password'
-            : field.type === 'int' || field.type === 'double'
-              ? 'number'
-              : 'text'}
-          step={field.type === 'double' ? 'any' : undefined}
+          type={field.constraints?.validator === '@email' ? 'email' : 'text'}
           bind:value={values[field.name]}
-          required={Boolean(field.required) && !editing}
+          maxlength={bound(field.constraints?.max_value) ?? undefined}
         />
+        {@render help(field)}
       </label>
     {/if}
   {/each}
 
   {#if error}
-    <p class="error-text">{error}</p>
+    <p class="notice bad">{error}</p>
   {/if}
 
   <div class="dialog-actions">
@@ -162,5 +413,15 @@
   textarea {
     resize: vertical;
     min-height: 6rem;
+  }
+
+  .inline-actions {
+    display: flex;
+    gap: 0.4rem;
+  }
+
+  .small {
+    padding: 0.2rem 0.55rem;
+    font-size: 0.8rem;
   }
 </style>

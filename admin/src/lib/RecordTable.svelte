@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { apiDelete, apiGet, apiPatch, apiPost, apiRequest, ApiError } from './api'
+  import { apiDelete, apiGet, ApiError } from './api'
   import { apiDocs } from './apiDocs'
   import { confirmAction } from './confirm.svelte'
   import CopyButton from './CopyButton.svelte'
@@ -8,6 +8,7 @@
   import IconBtn from './IconBtn.svelte'
   import Pager from './Pager.svelte'
   import RecordForm from './RecordForm.svelte'
+  import { entityPath, saveRecord } from './records'
   import { hrefFor } from './router'
   import { loadSchema as fetchSchema } from './schemas.svelte'
   import { canFilterField, type EntitySchema, type ListPage, type SchemaField } from './types'
@@ -223,21 +224,21 @@
     void loadPage('')
   }
 
-  let handledCreateTick = 0
+  let handledCreateTick = untrack(() => createTick)
   $effect(() => {
     if (createTick === handledCreateTick) return
     handledCreateTick = createTick
     if (createTick > 0 && schema?.type !== 'view') createOpen = true
   })
 
-  let handledDocsTick = 0
+  let handledDocsTick = untrack(() => docsTick)
   $effect(() => {
     if (docsTick === handledDocsTick) return
     handledDocsTick = docsTick
     if (docsTick > 0) docsOpen = true
   })
 
-  let handledReloadTick = 0
+  let handledReloadTick = untrack(() => reloadTick)
   $effect(() => {
     if (reloadTick === handledReloadTick) return
     handledReloadTick = reloadTick
@@ -261,34 +262,14 @@
 
   async function openEdit(row: Record<string, unknown>) {
     try {
-      editing = await apiGet<Record<string, unknown>>(
-        `/api/v1/entities/${encodeURIComponent(entity)}/${encodeURIComponent(String(row.id))}?decrypt_secrets=1`,
-      )
+      editing = await apiGet<Record<string, unknown>>(entityPath(entity, row.id))
     } catch (err) {
       error = err instanceof ApiError ? err.message : 'Could not load record.'
     }
   }
 
   async function savePayload(id: string | null, payload: { json: Record<string, unknown>; files: Record<string, File[]> }) {
-    const hasFiles = Object.keys(payload.files).length > 0
-    const path = id
-      ? `/api/v1/entities/${encodeURIComponent(entity)}/${encodeURIComponent(id)}`
-      : `/api/v1/entities/${encodeURIComponent(entity)}`
-    if (hasFiles) {
-      const form = new FormData()
-      for (const [key, value] of Object.entries(payload.json)) {
-        if (value === null || value === undefined) continue
-        form.append(key, typeof value === 'object' ? JSON.stringify(value) : String(value))
-      }
-      for (const [key, list] of Object.entries(payload.files)) {
-        for (const file of list) form.append(key, file)
-      }
-      await apiRequest(path, { method: id ? 'PATCH' : 'POST', body: form })
-    } else if (id) {
-      await apiPatch(path, payload.json)
-    } else {
-      await apiPost(path, payload.json)
-    }
+    if (schema) await saveRecord(schema, id, payload)
   }
 
   async function updateRecord(payload: { json: Record<string, unknown>; files: Record<string, File[]> }) {
