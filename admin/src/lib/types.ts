@@ -57,6 +57,12 @@ export type AuthFlags = {
   requireEmailVerification?: boolean
 }
 
+export type IndexDefinition = {
+  name: string
+  columns: string[]
+  unique?: boolean
+}
+
 export type EntitySchema = {
   id: string
   name: string
@@ -64,6 +70,7 @@ export type EntitySchema = {
   system?: boolean
   has_api?: boolean
   fields?: SchemaField[]
+  indexes?: IndexDefinition[]
   rules?: EntityRules
   auth?: AuthFlags
   view_query?: string

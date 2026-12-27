@@ -8,6 +8,8 @@
   import FieldEditor from './FieldEditor.svelte'
   import { constraintsPayload, draftFromField, emptyFieldDraft, fieldPayload, type FieldDraft } from './fieldDraft'
   import IconBtn from './IconBtn.svelte'
+  import IndexEditor from './IndexEditor.svelte'
+  import { dropIndexColumn, indexDraft, indexesPayload, renameIndexColumn, type IndexDraft } from './indexes'
   import { hrefFor, navigate } from './router'
   import RuleEditor from './RuleEditor.svelte'
   import { ruleDraft, ruleNamesFor, rulePayload, type RuleName } from './rules'
@@ -37,8 +39,15 @@
   let newName = $state('')
   let hasApi = $state(true)
   let viewQuery = $state('')
+  let indexes = $state<IndexDraft[]>([])
+  let indexError = $state('')
+
+  function indexesUsing(column: string) {
+    return (schema?.indexes ?? []).filter((index) => index.columns.includes(column))
+  }
 
   const fields = $derived(schema?.fields ?? [])
+  const columnNames = $derived(fields.map((field) => field.name))
   const ruleNames = $derived(ruleNamesFor(schema?.type ?? 'base'))
   const locked = $derived(Boolean(settingsState.value?.disableSchemaMutations))
   const disabled = $derived(saving || locked)
@@ -57,6 +66,7 @@
     for (const ruleName of ruleNamesFor(next.type)) nextRules[ruleName] = ruleDraft(next.rules?.[ruleName])
     rules = nextRules
     auth = { ...(next.auth ?? {}) }
+    indexes = (next.indexes ?? []).map((index) => indexDraft(index))
   }
 
   async function load() {
@@ -124,16 +134,26 @@
       if (!editingField && fields.some((item) => item.name === field.name)) {
         throw new Error(`Field ${field.name} already exists.`)
       }
+      const body: Record<string, unknown> = { fields: [field] }
+      const renamedFrom = editingField && !editingField.system && editingField.name !== field.name ? editingField.name : ''
+      const affected = renamedFrom ? indexesUsing(renamedFrom) : []
+      if (affected.length > 0) {
+        body.indexes = renameIndexColumn(schema.indexes ?? [], renamedFrom, String(field.name))
+      }
       if (editingField && !editingField.system && (editingField.name !== field.name || editingField.type !== field.type)) {
+        const indexNote = affected.length
+          ? ` Indexes ${affected.map((index) => index.name).join(', ')} will use the new name.`
+          : ''
         const ok = await confirmAction(
-          `Apply the rename or type change to ${editingField.name}? Existing clients may depend on the current column.`,
+          `Apply the rename or type change to ${editingField.name}? Existing clients may depend on the current column.${indexNote}`,
           { title: 'Change field?', confirmLabel: 'Apply', danger: false },
         )
         if (!ok) return
       }
       saving = true
-      const updated = await patchSchema(entity, { fields: [field] })
+      const updated = await patchSchema(entity, body)
       schema = updated.schema
+      if (affected.length > 0) indexes = renameIndexColumn(indexes, renamedFrom, String(field.name))
       notice = editingField ? `Updated field ${fieldDraft.name}.` : `Added field ${fieldDraft.name}.`
       closeFieldForm()
     } catch (err) {
@@ -164,12 +184,43 @@
 
   async function removeField(field: SchemaField) {
     if (!schema || field.system) return
-    const ok = await confirmAction(`Every record loses its ${field.name} value. This cannot be undone.`, {
+    const affected = indexesUsing(field.name)
+    const indexNote = affected.length
+      ? ` It is also removed from ${affected.map((index) => index.name).join(', ')}, and indexes left without columns are dropped.`
+      : ''
+    const ok = await confirmAction(`Every record loses its ${field.name} value.${indexNote} This cannot be undone.`, {
       title: `Delete field ${field.name}?`,
       confirmLabel: 'Delete',
     })
     if (!ok) return
-    await save({ fields: [{ id: field.id, op: 'delete' }] }, `Deleted field ${field.name}.`)
+    const body: Record<string, unknown> = { fields: [{ id: field.id, op: 'delete' }] }
+    if (affected.length > 0) body.indexes = dropIndexColumn(schema.indexes ?? [], field.name)
+    const updated = await save(body, `Deleted field ${field.name}.`)
+    if (updated) indexes = dropIndexColumn(indexes, field.name)
+  }
+
+  async function saveIndexes(event: Event) {
+    event.preventDefault()
+    indexError = ''
+    let payload
+    try {
+      payload = indexesPayload(indexes, columnNames)
+    } catch (err) {
+      indexError = errorMessage(err, 'Check the indexes.')
+      return
+    }
+    saving = true
+    notice = ''
+    try {
+      const updated = await patchSchema(entity, { indexes: payload })
+      schema = updated.schema
+      indexes = (updated.schema.indexes ?? []).map((index) => indexDraft(index))
+      notice = 'Saved indexes.'
+    } catch (err) {
+      indexError = errorMessage(err, 'Could not save indexes.')
+    } finally {
+      saving = false
+    }
   }
 
   async function saveGeneral(event: Event) {
@@ -332,6 +383,19 @@
           </div>
         </form>
       </Drawer>
+
+      <form class="card form-grid pad" onsubmit={saveIndexes}>
+        <h3>Indexes</h3>
+        <fieldset class="plain form-grid" disabled={locked}>
+          <IndexEditor bind:indexes columns={columnNames} entity={schema.name} />
+          {#if indexError}
+            <p class="notice bad">{indexError}</p>
+          {/if}
+          <div class="dialog-actions">
+            <button class="primary" type="submit" disabled={disabled}>Save indexes</button>
+          </div>
+        </fieldset>
+      </form>
     {:else}
       <form class="card form-grid pad" onsubmit={saveView}>
         <h3>View query</h3>

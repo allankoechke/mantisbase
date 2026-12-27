@@ -7,6 +7,8 @@
   import { navigate } from './router'
   import { bumpSchemas, loadSchemas } from './schemas.svelte'
   import AuthFlagsEditor from './AuthFlagsEditor.svelte'
+  import IndexEditor from './IndexEditor.svelte'
+  import { dropIndexColumn, indexesPayload, renameIndexColumn, type IndexDraft } from './indexes'
   import RuleEditor from './RuleEditor.svelte'
   import { ruleDraft, ruleNamesFor, rulePayload, type RuleName } from './rules'
   import {
@@ -40,12 +42,14 @@
     delete: ruleDraft(),
   })
   const ruleNames = $derived(ruleNamesFor(type))
+  let indexes = $state<IndexDraft[]>([])
 
   const nameOk = $derived(isValidName(name))
   const selfFields = $derived([
     ...systemFieldsFor(type),
     ...fields.filter((field) => isValidName(field.name.trim())).map((field) => ({ name: field.name.trim(), type: field.type })),
   ])
+  const indexColumns = $derived([...new Set(selfFields.map((field) => field.name))])
 
   $effect(() => {
     void loadSchemas()
@@ -62,8 +66,29 @@
   }
 
   function removeField(key: string) {
+    const removed = fields.find((field) => field.key === key)?.name.trim() || lastNames.get(key)
+    lastNames.delete(key)
+    if (removed && indexes.some((index) => index.columns.includes(removed))) {
+      indexes = dropIndexColumn(indexes, removed)
+    }
     fields = fields.filter((field) => field.key !== key)
     openOptions = openOptions.filter((item) => item !== key)
+  }
+
+  const lastNames = new Map<string, string>()
+
+  function renameField(field: FieldDraft, value: string) {
+    const before = field.name.trim() || lastNames.get(field.key) || ''
+    const after = value.trim()
+    field.name = value
+    if (!after) {
+      lastNames.set(field.key, before)
+      return
+    }
+    lastNames.delete(field.key)
+    if (before && before !== after && indexes.some((index) => index.columns.includes(before))) {
+      indexes = renameIndexColumn(indexes, before, after)
+    }
   }
 
   function fieldLabel(field: FieldDraft, index: number) {
@@ -104,6 +129,7 @@
         body.view_query = viewQuery
       } else {
         body.fields = namedFields.map((field) => fieldPayload(field, undefined, name))
+        if (indexes.length > 0) body.indexes = indexesPayload(indexes, indexColumns)
         if (type === 'auth') body.auth = auth
       }
       await apiPost('/api/v1/schemas', body)
@@ -151,7 +177,8 @@
             <div class="field-row">
               <input
                 type="text"
-                bind:value={fields[index].name}
+                value={field.name}
+                oninput={(event) => renameField(fields[index], event.currentTarget.value)}
                 placeholder="field_name"
                 maxlength="64"
                 aria-label={`Field ${index + 1} name`}
@@ -185,6 +212,10 @@
           </div>
         {/each}
       </div>
+      <details class="section-toggle">
+        <summary>Indexes{indexes.length ? ` · ${indexes.length}` : ''}</summary>
+        <IndexEditor bind:indexes columns={indexColumns} entity={name} />
+      </details>
     {/if}
     <details class="section-toggle">
       <summary>API access{hasApi ? '' : ' · off'}</summary>
