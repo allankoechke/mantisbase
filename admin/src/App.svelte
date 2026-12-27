@@ -44,7 +44,10 @@
   const onEntities = $derived(
     route.name === 'entities' || route.name === 'entity' || route.name === 'entity-settings' || route.name === 'entity-keys',
   )
-  const onEntity = $derived(route.name === 'entity' || route.name === 'entity-settings' || route.name === 'entity-keys')
+  const onRecords = $derived(route.name === 'entity' || route.name === 'entity-settings')
+  const onEntity = $derived(onRecords || route.name === 'entity-keys')
+  const entityName = $derived(route.params.name ?? '')
+  const recordId = $derived(route.params.record ?? '')
   const onAdmins = $derived(route.name === 'admins' || route.name === 'admins-keys')
   const onSettings = $derived(route.name === 'settings')
   const showSidebar = $derived(onEntities || onSettings)
@@ -104,7 +107,7 @@
   })
 
   $effect(() => {
-    if (route.name !== 'entity') {
+    if (!onRecords) {
       createTick = 0
       docsTick = 0
       reloadTick = 0
@@ -207,10 +210,7 @@
             <a href={hrefFor('/entities')}>Entities</a>
             <span>›</span>
             <a href={hrefFor(`/entities/${encodeURIComponent(route.params.name)}`)}>{route.params.name}</a>
-            {#if route.name === 'entity-settings'}
-              <span>›</span>
-              <span>Settings</span>
-            {:else if route.name === 'entity-keys'}
+            {#if route.name === 'entity-keys'}
               <span>›</span>
               <span>API keys</span>
             {/if}
@@ -235,10 +235,8 @@
           {/if}
         </nav>
         <h1>
-          {#if route.name === 'entity'}
+          {#if onRecords}
             {route.params.name}
-          {:else if route.name === 'entity-settings'}
-            {route.params.name} settings
           {:else if route.name === 'entity-keys'}
             {route.params.name} API keys
           {:else if onSettings}
@@ -261,14 +259,14 @@
         </h1>
         <p class={['health', !healthOk && 'health-bad']} role="status">{healthLabel}</p>
       </div>
-      {#if route.name === 'entity'}
+      {#if onRecords}
         <div class="entity-actions">
           <IconBtn icon="reload" label="Reload" onclick={() => (reloadTick += 1)} />
           <IconBtn
             icon="settings"
             label="Configure"
             tone="accent"
-            href={hrefFor(`/entities/${encodeURIComponent(route.params.name)}/settings`)}
+            onclick={() => navigate(`/entities/${encodeURIComponent(route.params.name)}/settings`)}
           />
           <IconBtn icon="docs" label="API docs" tone="view" onclick={() => (docsTick += 1)} />
           {#if entityType && entityType !== 'view' && currentSchema?.has_api !== false}
@@ -283,21 +281,25 @@
       {/if}
     {/snippet}
 
-    {#if (route.name === 'entity' || route.name === 'entity-keys') && currentSchema?.type === 'auth' && currentSchema.has_api !== false}
+    {#if onEntity && currentSchema?.type === 'auth' && currentSchema.has_api !== false}
       <div class="tabs-bar entity-tabs">
         <nav class="tabs" aria-label="Entity views">
-          <a class={['tab', route.name === 'entity' && 'active']} aria-current={route.name === 'entity' ? 'page' : undefined} href={hrefFor(`/entities/${encodeURIComponent(route.params.name)}`)}>Records</a>
+          <a class={['tab', onRecords && 'active']} aria-current={onRecords ? 'page' : undefined} href={hrefFor(`/entities/${encodeURIComponent(route.params.name)}`)}>Records</a>
           <a class={['tab', route.name === 'entity-keys' && 'active']} aria-current={route.name === 'entity-keys' ? 'page' : undefined} href={hrefFor(`/entities/${encodeURIComponent(route.params.name)}/keys`)}>API keys</a>
         </nav>
       </div>
     {/if}
 
-    {#if route.name === 'entity'}
-      <RecordTable entity={route.params.name} recordId={route.params.record ?? ''} {createTick} {docsTick} {reloadTick} />
+    {#if onRecords}
+      <RecordTable entity={entityName} {recordId} {createTick} {docsTick} {reloadTick} />
+      {#if route.name === 'entity-settings'}
+        <EntitySettings
+          entity={entityName}
+          onClose={() => navigate(`/entities/${encodeURIComponent(route.params.name)}`, true)}
+        />
+      {/if}
     {:else if route.name === 'entity-keys'}
       <ApiKeysPanel entity={route.params.name} />
-    {:else if route.name === 'entity-settings'}
-      <EntitySettings entity={route.params.name} />
     {:else if route.name === 'logs'}
       <LogsPage />
     {:else if route.name === 'files'}

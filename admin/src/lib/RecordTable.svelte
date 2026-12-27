@@ -15,8 +15,8 @@
   import RecordDetail from './RecordDetail.svelte'
   import RelationLink from './RelationLink.svelte'
   import { openSse, type RealtimeStatus, type SseConnection } from './realtime'
-  import { hrefFor, navigate } from './router'
-  import { loadSchema as fetchSchema } from './schemas.svelte'
+  import { followLink, hrefFor, navigate } from './router'
+  import { loadSchema as fetchSchema, schemaState } from './schemas.svelte'
   import FilePreview from './FilePreview.svelte'
   import FilterBuilder from './FilterBuilder.svelte'
   import {
@@ -173,13 +173,63 @@
     void loadPage('')
   }
 
+  function applySchema(next: EntitySchema) {
+    schema = next
+    const names = next.fields?.map((field) => field.name)
+    if (names?.length) sortKeys = sortKeys.filter((key) => names.includes(key.field))
+    expanded = expanded.filter((name) => next.fields?.some((field) => field.name === name && field.foreign_key && !field.hidden))
+  }
+
   async function loadSchema(force = false) {
     const record = await fetchSchema(entity, force)
-    schema = record.schema
-    const names = record.schema.fields?.map((field) => field.name)
-    if (names?.length) sortKeys = sortKeys.filter((key) => names.includes(key.field))
-    expanded = expanded.filter((name) => record.schema.fields?.some((field) => field.name === name && field.foreign_key && !field.hidden))
+    applySchema(record.schema)
   }
+
+  function schemaShape(value: EntitySchema): string {
+    return JSON.stringify([value.fields ?? [], value.view_query ?? '', value.has_api !== false])
+  }
+
+  // Keep the table in step with changes saved in the entity settings drawer.
+  $effect(() => {
+    const cached = schemaState.items.find((item) => item.schema.name === entity)?.schema
+    if (!cached) return
+    untrack(() => {
+      const previous = schema
+      if (!previous || previous.name !== entity || previous === cached) return
+      const changed = schemaShape(previous) !== schemaShape(cached)
+      if (!changed) {
+        schema = cached
+        return
+      }
+      if (previous.view_query !== cached.view_query) {
+        inferredFields = []
+        viewProjection = false
+        sortKeys = []
+        appliedFilter = null
+        conditions = []
+      }
+      applySchema(cached)
+      const retyped = new Set(
+        (previous.fields ?? [])
+          .filter((field) => cached.fields?.some((next) => next.name === field.name && next.type !== field.type))
+          .map((field) => field.name),
+      )
+      const allowed = new Set(filterable.map((field) => field.name).filter((name) => !retyped.has(name)))
+      conditions = conditions.filter((condition) => allowed.has(condition.field))
+      if (appliedFilter) {
+        const kept = Object.entries(appliedFilter).filter(([name]) => allowed.has(name))
+        appliedFilter = kept.length ? Object.fromEntries(kept) : null
+      }
+      if (cached.has_api === false) {
+        requestId += 1
+        page = null
+        error = ''
+        loading = false
+        return
+      }
+      resetPage()
+    })
+  })
 
   async function loadPage(nextAfter = after) {
     const id = ++requestId
@@ -446,7 +496,11 @@
         API in the entity settings to browse records here.
       </p>
       <div>
-        <a class="link" href={hrefFor(`/entities/${encodeURIComponent(entity)}/settings`)}>Open entity settings</a>
+        <a
+          class="link"
+          href={hrefFor(`/entities/${encodeURIComponent(entity)}/settings`)}
+          onclick={(event) => followLink(event, `/entities/${encodeURIComponent(entity)}/settings`)}
+        >Open entity settings</a>
       </div>
     </div>
   {:else}

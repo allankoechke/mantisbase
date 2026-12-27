@@ -24,7 +24,7 @@
     type SchemaField,
   } from './types'
 
-  let { entity }: { entity: string } = $props()
+  let { entity, onClose }: { entity: string; onClose: () => void } = $props()
 
   let schema = $state<EntitySchema | null>(null)
   let error = $state('')
@@ -88,6 +88,12 @@
     void load().catch((err) => {
       error = errorMessage(err, 'Could not load schema.')
     })
+  })
+
+  $effect(() => {
+    if (!notice) return
+    const timer = setTimeout(() => (notice = ''), 4000)
+    return () => clearTimeout(timer)
   })
 
   async function save(body: Record<string, unknown>, message: string): Promise<EntitySchema | null> {
@@ -182,7 +188,7 @@
     try {
       await apiDelete(`/api/v1/schemas/${encodeURIComponent(entity)}`)
       bumpSchemas()
-      navigate('/entities')
+      navigate('/entities', true)
     } catch (err) {
       error = errorMessage(err, 'Could not delete schema.')
     } finally {
@@ -286,190 +292,196 @@
   }
 </script>
 
-<section class="settings">
-  <div class="toolbar settings-toolbar">
-    <IconBtn icon="back" label="Back to records" href={hrefFor(`/entities/${encodeURIComponent(entity)}`)} />
-    {#if schema && schema.type !== 'view'}
-      <button class="primary" type="button" disabled={locked} onclick={openAddField}>+ Add field</button>
+<Drawer title={`${entity} settings`} open xl onClose={() => !fieldFormOpen && onClose()}>
+  <section class="settings">
+    {#if locked}
+      <p class="notice">
+        Schema changes are turned off by the Disable schema mutations setting.
+        <a class="link" href={hrefFor('/settings')}>Open settings</a>
+      </p>
     {/if}
-    <IconBtn icon="delete" label="Delete schema" tone="delete" disabled={disabled} onclick={deleteSchema} />
-  </div>
+    {#if error}
+      <p class="notice bad status" role="alert">{error}</p>
+    {:else if notice}
+      <p class="notice status" role="status">{notice}</p>
+    {/if}
 
-  {#if locked}
-    <p class="notice">
-      Schema changes are turned off by the Disable schema mutations setting.
-      <a class="link" href={hrefFor('/settings')}>Open settings</a>
-    </p>
-  {/if}
-  {#if error}
-    <p class="notice bad">{error}</p>
-  {/if}
-  {#if notice}
-    <p class="muted">{notice}</p>
-  {/if}
+    {#if !schema && !error}
+      <p class="muted">Loading entity settings…</p>
+    {/if}
 
-  {#if schema}
-    <form class="card form-grid pad" onsubmit={saveGeneral}>
-      <h3>Entity</h3>
-      <fieldset class="plain form-grid" disabled={locked}>
-        <label class="stack-label">
-          Name
-          <input type="text" bind:value={newName} maxlength="64" required disabled={schema.type === 'view'} />
-          {#if schema.type === 'view'}
-            <span class="hint-text">Views cannot be renamed. Create a new view to use another name.</span>
-          {/if}
-        </label>
-        <label class="toggle-row">
-          <span>
-            Expose REST API
-            <small class="hint-text">(when off, record routes return 404 for everyone)</small>
-          </span>
-          <input class="switch" type="checkbox" bind:checked={hasApi} />
-        </label>
-        <div class="dialog-actions">
-          <button class="primary" type="submit" disabled={disabled}>Save entity</button>
+    {#if schema}
+      <form class="card form-grid pad" onsubmit={saveGeneral}>
+        <div class="field-card-head">
+          <h3>Entity</h3>
+          <IconBtn icon="delete" label="Delete schema" tone="delete" disabled={disabled} onclick={deleteSchema} />
         </div>
-      </fieldset>
-    </form>
-
-    {#if schema.type !== 'view'}
-      <div class="table-card">
-        <table>
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Type</th>
-              <th>Flags</th>
-              <th class="row-actions"></th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each fields as field (field.id)}
-              <tr>
-                <td>{field.name}</td>
-                <td>{field.type}{field.precision ? ` · ${field.precision}` : ''}</td>
-                <td>
-                  {[
-                    field.required ? 'required' : '',
-                    field.unique ? 'unique' : '',
-                    field.hidden ? 'hidden' : '',
-                    field.writable === false ? 'read-only' : '',
-                    field.foreign_key ? `→ ${field.foreign_key.entity}.${field.foreign_key.field ?? 'id'}` : '',
-                    field.protected ? 'protected' : '',
-                    field.system ? 'system' : '',
-                  ]
-                    .filter(Boolean)
-                    .join(', ') || '—'}
-                </td>
-                <td class="row-actions">
-                  {#if !field.system}
-                    <IconBtn icon="edit" label="Edit" tone="edit" disabled={disabled} onclick={() => startEdit(field)} />
-                    <IconBtn icon="delete" label="Delete" tone="delete" disabled={disabled} onclick={() => removeField(field)} />
-                  {:else if canEditConstraints(field)}
-                    <IconBtn icon="edit" label="Edit constraints" tone="edit" disabled={disabled} onclick={() => startEdit(field)} />
-                  {/if}
-                </td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
-
-      <Drawer title={editingField ? `Edit field ${editingField.name}` : 'Add field'} open={fieldFormOpen} wide onClose={closeFieldForm}>
-        <form class="form-grid" onsubmit={addField}>
-          {#if constraintsOnly}
-            <p class="hint-text">System auth fields only allow constraint changes.</p>
-          {/if}
-          <FieldEditor bind:field={fieldDraft} schemas={schemaState.items} original={editingField} {constraintsOnly} showSqliteHint />
-          {#if fieldError}
-            <p class="notice bad">{fieldError}</p>
-          {/if}
-          <div class="dialog-actions">
-            <button class="ghost" type="button" onclick={closeFieldForm}>Cancel</button>
-            <button class="primary" type="submit" disabled={disabled}>
-              {saving ? 'Saving…' : editingField ? 'Save field' : 'Add field'}
-            </button>
-          </div>
-        </form>
-      </Drawer>
-
-      <form class="card form-grid pad" onsubmit={saveIndexes}>
-        <h3>Indexes</h3>
         <fieldset class="plain form-grid" disabled={locked}>
-          <IndexEditor bind:indexes columns={columnNames} entity={schema.name} />
-          {#if indexError}
-            <p class="notice bad">{indexError}</p>
-          {/if}
-          <div class="dialog-actions">
-            <button class="primary" type="submit" disabled={disabled}>Save indexes</button>
-          </div>
-        </fieldset>
-      </form>
-    {:else}
-      <form class="card form-grid pad" onsubmit={saveView}>
-        <h3>View query</h3>
-        <fieldset class="plain form-grid" disabled={locked}>
-          <textarea class="mono" rows="6" bind:value={viewQuery} aria-label="View query" required></textarea>
-          <p class="hint-text">A single SELECT statement that returns an id column. View records are read-only.</p>
-          <div class="dialog-actions">
-            <button class="primary" type="submit" disabled={disabled || !viewQuery.trim()}>Save query</button>
-          </div>
-        </fieldset>
-      </form>
-    {/if}
-
-    <form class="card form-grid pad" onsubmit={saveRules}>
-      <h3>Access rules</h3>
-      <p class="hint-text">Admins always have access. Custom expressions see the request, not the stored row.</p>
-      <fieldset class="plain form-grid" disabled={locked}>
-        <div>
-          {#each ruleNames as ruleName (ruleName)}
-            {#if rules[ruleName]}
-              <RuleEditor
-                name={ruleName}
-                bind:rule={rules[ruleName]!}
-                {fields}
-                onValidity={(invalid) => (invalidRules[ruleName] = invalid)}
-              />
+          <label class="stack-label">
+            Name
+            <input type="text" bind:value={newName} maxlength="64" required disabled={schema.type === 'view'} />
+            {#if schema.type === 'view'}
+              <span class="hint-text">Views cannot be renamed. Create a new view to use another name.</span>
             {/if}
-          {/each}
-        </div>
-        {#if rulesBlocked}
-          <p class="hint-text error-text">Fix the expression errors before saving.</p>
-        {/if}
-        <div class="dialog-actions">
-          <button class="primary" type="submit" disabled={disabled || rulesBlocked}>Save rules</button>
-        </div>
-      </fieldset>
-    </form>
-
-    {#if schema.type === 'auth'}
-      <form class="card form-grid pad" onsubmit={saveAuth}>
-        <h3>Auth methods</h3>
-        <fieldset class="plain form-grid" disabled={locked}>
-          <AuthFlagsEditor bind:auth />
-          <p class="hint-text">OTP needs SMTP in Settings. Admins can edit email_verified on user records.</p>
+          </label>
+          <label class="toggle-row">
+            <span>
+              Expose REST API
+              <small class="hint-text">(when off, record routes return 404 for everyone)</small>
+            </span>
+            <input class="switch" type="checkbox" bind:checked={hasApi} />
+          </label>
           <div class="dialog-actions">
-            <button class="primary" type="submit" disabled={disabled}>Save auth methods</button>
+            <button class="primary" type="submit" disabled={disabled}>Save entity</button>
           </div>
         </fieldset>
       </form>
-      <div class="card form-grid pad">
-        <h3>OAuth providers</h3>
-        <EntityOAuth {schema} />
-        <a class="link" href={hrefFor('/settings/oauth')}>Manage OAuth providers</a>
+
+      {#if schema.type !== 'view'}
+        <div class="fields">
+          <div class="field-card-head">
+            <h3>Fields</h3>
+            <button class="primary" type="button" disabled={locked} onclick={openAddField}>+ Add field</button>
+          </div>
+          <div class="table-card">
+            <table>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Type</th>
+                  <th>Flags</th>
+                  <th class="row-actions"></th>
+                </tr>
+              </thead>
+              <tbody>
+                {#each fields as field (field.id)}
+                  <tr>
+                    <td>{field.name}</td>
+                    <td>{field.type}{field.precision ? ` · ${field.precision}` : ''}</td>
+                    <td>
+                      {[
+                        field.required ? 'required' : '',
+                        field.unique ? 'unique' : '',
+                        field.hidden ? 'hidden' : '',
+                        field.writable === false ? 'read-only' : '',
+                        field.foreign_key ? `→ ${field.foreign_key.entity}.${field.foreign_key.field ?? 'id'}` : '',
+                        field.protected ? 'protected' : '',
+                        field.system ? 'system' : '',
+                      ]
+                        .filter(Boolean)
+                        .join(', ') || '—'}
+                    </td>
+                    <td class="row-actions">
+                      {#if !field.system}
+                        <IconBtn icon="edit" label="Edit" tone="edit" disabled={disabled} onclick={() => startEdit(field)} />
+                        <IconBtn icon="delete" label="Delete" tone="delete" disabled={disabled} onclick={() => removeField(field)} />
+                      {:else if canEditConstraints(field)}
+                        <IconBtn icon="edit" label="Edit constraints" tone="edit" disabled={disabled} onclick={() => startEdit(field)} />
+                      {/if}
+                    </td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <form class="card form-grid pad" onsubmit={saveIndexes}>
+          <h3>Indexes</h3>
+          <fieldset class="plain form-grid" disabled={locked}>
+            <IndexEditor bind:indexes columns={columnNames} entity={schema.name} />
+            {#if indexError}
+              <p class="notice bad">{indexError}</p>
+            {/if}
+            <div class="dialog-actions">
+              <button class="primary" type="submit" disabled={disabled}>Save indexes</button>
+            </div>
+          </fieldset>
+        </form>
+      {:else}
+        <form class="card form-grid pad" onsubmit={saveView}>
+          <h3>View query</h3>
+          <fieldset class="plain form-grid" disabled={locked}>
+            <textarea class="mono" rows="6" bind:value={viewQuery} aria-label="View query" required></textarea>
+            <p class="hint-text">A single SELECT statement that returns an id column. View records are read-only.</p>
+            <div class="dialog-actions">
+              <button class="primary" type="submit" disabled={disabled || !viewQuery.trim()}>Save query</button>
+            </div>
+          </fieldset>
+        </form>
+      {/if}
+
+      <form class="card form-grid pad" onsubmit={saveRules}>
+        <h3>Access rules</h3>
+        <p class="hint-text">Admins always have access. Custom expressions see the request, not the stored row.</p>
+        <fieldset class="plain form-grid" disabled={locked}>
+          <div>
+            {#each ruleNames as ruleName (ruleName)}
+              {#if rules[ruleName]}
+                <RuleEditor
+                  name={ruleName}
+                  bind:rule={rules[ruleName]!}
+                  {fields}
+                  onValidity={(invalid) => (invalidRules[ruleName] = invalid)}
+                />
+              {/if}
+            {/each}
+          </div>
+          {#if rulesBlocked}
+            <p class="hint-text error-text">Fix the expression errors before saving.</p>
+          {/if}
+          <div class="dialog-actions">
+            <button class="primary" type="submit" disabled={disabled || rulesBlocked}>Save rules</button>
+          </div>
+        </fieldset>
+      </form>
+
+      {#if schema.type === 'auth'}
+        <form class="card form-grid pad" onsubmit={saveAuth}>
+          <h3>Auth methods</h3>
+          <fieldset class="plain form-grid" disabled={locked}>
+            <AuthFlagsEditor bind:auth />
+            <p class="hint-text">OTP needs SMTP in Settings. Admins can edit email_verified on user records.</p>
+            <div class="dialog-actions">
+              <button class="primary" type="submit" disabled={disabled}>Save auth methods</button>
+            </div>
+          </fieldset>
+        </form>
+        <div class="card form-grid pad">
+          <h3>OAuth providers</h3>
+          <EntityOAuth {schema} />
+          <a class="link" href={hrefFor('/settings/oauth')}>Manage OAuth providers</a>
+        </div>
+      {/if}
+
+      <div class="card pad form-grid">
+        <div class="field-card-head">
+          <h3>API</h3>
+          <CopyButton value={apiDocs(schema)} label="Copy docs" />
+        </div>
+        <pre>{apiDocs(schema)}</pre>
       </div>
     {/if}
+  </section>
+</Drawer>
 
-    <div class="card pad form-grid">
-      <div class="field-card-head">
-        <h3>API</h3>
-        <CopyButton value={apiDocs(schema)} label="Copy docs" />
-      </div>
-      <pre>{apiDocs(schema)}</pre>
+<Drawer title={editingField ? `Edit field ${editingField.name}` : 'Add field'} open={fieldFormOpen} wide onClose={closeFieldForm}>
+  <form class="form-grid" onsubmit={addField}>
+    {#if constraintsOnly}
+      <p class="hint-text">System auth fields only allow constraint changes.</p>
+    {/if}
+    <FieldEditor bind:field={fieldDraft} schemas={schemaState.items} original={editingField} {constraintsOnly} showSqliteHint />
+    {#if fieldError}
+      <p class="notice bad">{fieldError}</p>
+    {/if}
+    <div class="dialog-actions">
+      <button class="ghost" type="button" onclick={closeFieldForm}>Cancel</button>
+      <button class="primary" type="submit" disabled={disabled}>
+        {saving ? 'Saving…' : editingField ? 'Save field' : 'Add field'}
+      </button>
     </div>
-  {/if}
-</section>
+  </form>
+</Drawer>
 
 <style>
   .settings {
@@ -479,8 +491,21 @@
     min-width: 0;
   }
 
-  .settings-toolbar {
-    align-items: center;
+  .fields {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.6rem;
+  }
+
+  .fields h3 {
+    margin: 0;
+  }
+
+  .status {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    box-shadow: var(--mb-shadow);
   }
 
   pre {
