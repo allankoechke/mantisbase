@@ -7,6 +7,7 @@
     onNext,
     limit = $bindable(),
     sizes = [10, 25, 50, 100, 250, 500],
+    max = 500,
     onLimit,
   }: {
     page: number
@@ -16,24 +17,51 @@
     onNext: () => void
     limit?: number
     sizes?: number[]
+    max?: number
     onLimit?: (limit: number) => void
   } = $props()
+
+  let custom = $state(false)
+
+  function apply(next: number) {
+    const value = Math.min(max, Math.max(1, Math.round(next)))
+    limit = value
+    onLimit?.(value)
+  }
 </script>
 
 <div class="pager">
   {#if limit !== undefined}
     <label class="page-size">
       Per page
-      <select
-        bind:value={limit}
-        onchange={() => {
-          if (limit !== undefined) onLimit?.(limit)
-        }}
-      >
-        {#each sizes as size (size)}
-          <option value={size}>{size}</option>
-        {/each}
-      </select>
+      {#if custom}
+        <input
+          type="number"
+          min="1"
+          {max}
+          step="1"
+          value={limit}
+          onchange={(event) => {
+            const next = Number(event.currentTarget.value)
+            if (next > 0) apply(next)
+            custom = false
+          }}
+        />
+      {:else}
+        <select
+          value={String(limit)}
+          onchange={(event) => {
+            const next = event.currentTarget.value
+            if (next === 'custom') custom = true
+            else apply(Number(next))
+          }}
+        >
+          {#each [...new Set([...sizes, limit])].sort((a, b) => a - b) as size (size)}
+            <option value={String(size)}>{size}</option>
+          {/each}
+          <option value="custom">Custom…</option>
+        </select>
+      {/if}
     </label>
   {/if}
   <button class="ghost" type="button" disabled={page <= 1} onclick={onPrev}>Previous</button>
@@ -55,8 +83,13 @@
     font-size: 0.85rem;
   }
 
-  .page-size select {
+  .page-size select,
+  .page-size input {
     width: auto;
     padding: 0.3rem 0.5rem;
+  }
+
+  .page-size input {
+    width: 5.5rem;
   }
 </style>

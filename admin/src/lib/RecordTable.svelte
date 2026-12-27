@@ -11,7 +11,21 @@
   import { entityPath, saveRecord } from './records'
   import { hrefFor } from './router'
   import { loadSchema as fetchSchema } from './schemas.svelte'
-  import { canFilterField, type EntitySchema, type ListPage, type SchemaField } from './types'
+  import FilterBuilder from './FilterBuilder.svelte'
+  import {
+    buildFilter,
+    canSort,
+    describeFilter,
+    MAX_SORT_KEYS,
+    mergeInferred,
+    newCondition,
+    operatorsFor,
+    sortParam,
+    type FilterCondition,
+    type FilterObject,
+    type SortKey,
+  } from './query'
+  import { type EntitySchema, type ListPage, type SchemaField } from './types'
 
   let {
     entity,
@@ -32,10 +46,14 @@
   let cursorStack = $state<string[]>([])
   let after = $state('')
   let filtersOpen = $state(false)
-  let filterField = $state('')
-  let filterValue = $state<string | number | null>('')
-  let filterBool = $state('true')
-  let appliedFilter = $state<Record<string, unknown> | null>(null)
+  let conditions = $state<FilterCondition[]>([])
+  let filterError = $state('')
+  let appliedFilter = $state<FilterObject | null>(null)
+  let sortKeys = $state<SortKey[]>([])
+  let limit = $state(50)
+  let inferredFields = $state<SchemaField[]>([])
+  let viewProjection = $state(false)
+  let requestId = 0
   let columnsOpen = $state(false)
   let hiddenColumns = $state<string[]>([])
   let createOpen = $state(false)
@@ -47,24 +65,12 @@
   const apiOff = $derived(schema?.has_api === false)
   const mutationsReady = $derived(Boolean(schema) && schema?.type !== 'view')
 
-  const inferredFields = $derived.by((): SchemaField[] => {
-    const names = new Set<string>()
-    for (const row of page?.items ?? []) {
-      for (const key of Object.keys(row)) names.add(key)
-    }
-    return [...names].map((name) => ({ id: name, name, type: 'string' }))
-  })
   const allColumns = $derived.by(() => {
     const fromSchema = schema?.fields?.filter((field) => !field.hidden) ?? []
     return fromSchema.length > 0 ? fromSchema : inferredFields
   })
   const columns = $derived(allColumns.filter((field) => !hiddenColumns.includes(field.name)))
-  const filterable = $derived(
-    (schema?.fields?.filter(canFilterField) ?? []).length > 0
-      ? (schema?.fields?.filter(canFilterField) ?? [])
-      : inferredFields,
-  )
-  const selectedFilterField = $derived(filterable.find((field) => field.name === filterField) ?? null)
+  const filterable = $derived(allColumns.filter((field) => operatorsFor(field).length > 0))
 
   function columnStorageKey(name: string): string {
     return `mb-admin-columns:${name}`
@@ -97,44 +103,76 @@
     const visibleCount = allColumns.filter((field) => !next.includes(field.name)).length
     if (visibleCount === 0) return
     writeHiddenColumns(entity, next)
+    viewProjection = true
+    void loadPage(after)
   }
 
-  function parseFilterValue(field: SchemaField, raw: string): unknown {
-    if (field.type === 'bool') return filterBool === 'true'
-    if (field.type === 'int') return Number.parseInt(raw, 10)
-    if (field.type === 'double') return Number.parseFloat(raw)
-    if (field.type === 'json') return JSON.parse(raw)
-    return raw
+  function toggleSort(field: SchemaField, additive: boolean) {
+    const index = sortKeys.findIndex((key) => key.field === field.name)
+    const current = sortKeys[index]
+    if (additive) {
+      if (!current) {
+        if (sortKeys.length >= MAX_SORT_KEYS) {
+          error = `Sort by at most ${MAX_SORT_KEYS} columns.`
+          return
+        }
+        sortKeys = [...sortKeys, { field: field.name, desc: false }]
+      } else if (!current.desc) {
+        sortKeys[index].desc = true
+      } else {
+        sortKeys = sortKeys.filter((key) => key.field !== field.name)
+      }
+    } else if (!current || sortKeys.length > 1) {
+      sortKeys = [{ field: field.name, desc: false }]
+    } else if (!current.desc) {
+      sortKeys = [{ field: field.name, desc: true }]
+    } else {
+      sortKeys = []
+    }
+    resetPage()
+  }
+
+  function sortState(name: string): 'ascending' | 'descending' | undefined {
+    const key = sortKeys.find((item) => item.field === name)
+    return key ? (key.desc ? 'descending' : 'ascending') : undefined
+  }
+
+  function resetPage() {
+    cursorStack = []
+    selected = []
+    void loadPage('')
   }
 
   async function loadSchema(force = false) {
     const record = await fetchSchema(entity, force)
     schema = record.schema
-    if (!filterField) {
-      const first = record.schema.fields?.find(canFilterField)
-      filterField = first?.name ?? ''
-    }
+    const names = record.schema.fields?.map((field) => field.name)
+    if (names?.length) sortKeys = sortKeys.filter((key) => names.includes(key.field))
   }
 
   async function loadPage(nextAfter = after) {
+    const id = ++requestId
     loading = true
     error = ''
     try {
-      const params = new URLSearchParams({ limit: '50' })
+      const params = new URLSearchParams({ limit: String(limit) })
       if (nextAfter) params.set('after', nextAfter)
       if (appliedFilter) params.set('filter', JSON.stringify(appliedFilter))
-      page = await apiGet<ListPage<Record<string, unknown>>>(
-        `/api/v1/entities/${encodeURIComponent(entity)}?${params}`,
-      )
-      if (!filterField && page.items[0]) {
-        filterField = Object.keys(page.items[0])[0] ?? ''
+      if (sortKeys.length > 0) params.set('sort', sortParam(sortKeys))
+      if (columns.length > 0 && columns.length < allColumns.length && (!readOnly || viewProjection)) {
+        params.set('fields', columns.map((column) => column.name).join(','))
       }
+      const next = await apiGet<ListPage<Record<string, unknown>>>(`${entityPath(entity)}?${params}`)
+      if (id !== requestId) return
+      page = next
+      if (!schema?.fields?.length) inferredFields = mergeInferred(inferredFields, next.items)
       after = nextAfter
     } catch (err) {
+      if (id !== requestId) return
       error = err instanceof ApiError ? err.message : 'Could not load records.'
       page = null
     } finally {
-      loading = false
+      if (id === requestId) loading = false
     }
   }
 
@@ -159,6 +197,13 @@
     cursorStack = []
     after = ''
     appliedFilter = null
+    conditions = []
+    filterError = ''
+    sortKeys = []
+    inferredFields = []
+    viewProjection = false
+    schema = null
+    page = null
     filtersOpen = false
     columnsOpen = false
     hiddenColumns = readHiddenColumns(entity)
@@ -167,11 +212,10 @@
     editing = null
     viewing = null
     selected = []
-    filterValue = ''
     void (async () => {
       try {
         await loadSchema()
-        if (schema?.has_api === false) {
+        if (apiOff) {
           page = null
           error = ''
           loading = false
@@ -198,30 +242,27 @@
     void loadPage(previous)
   }
 
-  function applyFilter(event: Event) {
-    event.preventDefault()
-    const field = selectedFilterField
-    if (!field) return
+  function openFilters() {
+    filtersOpen = !filtersOpen
+    filterError = ''
+    if (filtersOpen && conditions.length === 0 && filterable[0]) conditions = [newCondition(filterable[0])]
+  }
+
+  function applyFilter() {
+    filterError = ''
     try {
-      const raw = String(filterValue ?? '').trim()
-      if (field.type !== 'bool' && raw === '') {
-        error = 'Enter a filter value.'
-        return
-      }
-      appliedFilter = { [field.name]: parseFilterValue(field, raw) }
-      cursorStack = []
+      appliedFilter = buildFilter(conditions, filterable)
       filtersOpen = false
-      void loadPage('')
-    } catch {
-      error = 'Filter value is not valid for that field type.'
+      resetPage()
+    } catch (err) {
+      filterError = err instanceof Error ? err.message : 'Filter value is not valid.'
     }
   }
 
   function clearFilter() {
     appliedFilter = null
-    filterValue = ''
-    cursorStack = []
-    void loadPage('')
+    conditions = []
+    resetPage()
   }
 
   let handledCreateTick = untrack(() => createTick)
@@ -333,7 +374,7 @@
     <p class="muted">View entities are read-only. Records come from the saved SQL query.</p>
   {/if}
   <div class="toolbar">
-    <button class="ghost" type="button" onclick={() => (filtersOpen = !filtersOpen)}>
+    <button class="ghost" type="button" onclick={openFilters}>
       Filters{appliedFilter ? ' · on' : ''}
     </button>
     <button class="ghost" type="button" onclick={() => (columnsOpen = !columnsOpen)}>
@@ -345,12 +386,21 @@
       </button>
     {/if}
     {#if appliedFilter}
-      <span class="muted">
-        {Object.entries(appliedFilter)
-          .map(([key, value]) => `${key} = ${JSON.stringify(value)}`)
-          .join(', ')}
-      </span>
+      <span class="muted">{describeFilter(appliedFilter)}</span>
       <button class="ghost" type="button" onclick={clearFilter}>Clear</button>
+    {/if}
+    {#if sortKeys.length > 0}
+      <span class="muted">Sorted by {sortKeys.map((key) => `${key.field} ${key.desc ? '↓' : '↑'}`).join(', ')}</span>
+      <button
+        class="ghost"
+        type="button"
+        onclick={() => {
+          sortKeys = []
+          resetPage()
+        }}
+      >
+        Clear sort
+      </button>
     {/if}
   </div>
 
@@ -370,45 +420,22 @@
   {/if}
 
   {#if filtersOpen}
-    <form class="card filter-drawer" onsubmit={applyFilter}>
-      <label class="stack-label">
-        Field
-        <select bind:value={filterField}>
-          {#each filterable as field (field.id)}
-            <option value={field.name}>{field.name} ({field.type})</option>
-          {/each}
-        </select>
-      </label>
-      {#if selectedFilterField?.type === 'bool'}
-        <label class="stack-label">
-          Value
-          <select bind:value={filterBool}>
-            <option value="true">true</option>
-            <option value="false">false</option>
-          </select>
-        </label>
-      {:else}
-        <label class="stack-label">
-          Exact value
-          <input
-            type={selectedFilterField?.type === 'int' || selectedFilterField?.type === 'double' ? 'number' : 'text'}
-            bind:value={filterValue}
-            placeholder={selectedFilterField?.type === 'date' ? 'YYYY-MM-DDTHH:MM:SS' : 'Equality match'}
-          />
-        </label>
-      {/if}
-      <div class="dialog-actions">
-        <button class="ghost" type="button" onclick={() => (filtersOpen = false)}>Close</button>
-        <button class="primary" type="submit">Apply filter</button>
-      </div>
-    </form>
+    <FilterBuilder
+      fields={filterable}
+      bind:conditions
+      error={filterError}
+      onApply={applyFilter}
+      onClose={() => (filtersOpen = false)}
+    />
   {/if}
 
   {#if loading && !page}
     <p class="muted">Loading records…</p>
-  {:else if error}
-    <p class="error-text">{error}</p>
   {:else}
+  {#if error}
+    <p class="notice bad">{error}</p>
+  {/if}
+  {#if page || !error}
     <div class="table-card">
       <table>
         <thead>
@@ -417,7 +444,27 @@
               <th></th>
             {/if}
             {#each columns as column (column.id)}
-              <th>{column.name}</th>
+              <th aria-sort={sortState(column.name)}>
+                {#if canSort(column)}
+                  <button
+                    class="sort-btn"
+                    type="button"
+                    title="Sort. Shift-click to add another sort column."
+                    onclick={(event) => toggleSort(column, event.shiftKey)}
+                  >
+                    {column.name}
+                    {#if sortKeys.some((key) => key.field === column.name)}
+                      <span class="sort-mark">
+                        {sortKeys.find((key) => key.field === column.name)?.desc ? '↓' : '↑'}{sortKeys.length > 1
+                          ? sortKeys.findIndex((key) => key.field === column.name) + 1
+                          : ''}
+                      </span>
+                    {/if}
+                  </button>
+                {:else}
+                  {column.name}
+                {/if}
+              </th>
             {/each}
             <th class="row-actions">Actions</th>
           </tr>
@@ -477,7 +524,10 @@
       hasNext={Boolean(page?.has_more)}
       onPrev={prevPage}
       onNext={nextPage}
+      bind:limit
+      onLimit={resetPage}
     />
+  {/if}
   {/if}
   {/if}
 
@@ -538,6 +588,20 @@
     display: grid;
     gap: 0.7rem;
     max-width: 420px;
+  }
+
+  .sort-btn {
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font-weight: inherit;
+    padding: 0;
+    cursor: pointer;
+  }
+
+  .sort-btn:hover,
+  .sort-mark {
+    color: var(--mb-accent);
   }
 
   .column-toggle {
