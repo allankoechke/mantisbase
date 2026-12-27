@@ -31,11 +31,11 @@ curl -X POST http://localhost:7070/api/v1/schemas \
       {"name": "author_id", "type": "string", "required": true}
     ],
     "rules": {
-      "list": {"mode": "public", "expr": "auth.id != \"\""},
+      "list": {"mode": "public", "expr": ""},
       "get": {"mode": "auth", "entity": "users"},
-      "add": {"mode": "auth"},
+      "add": {"mode": "custom", "expr": "@auth.id == @req.body.author_id"},
       "update": {"mode": "auth", "entity": "users,students"},
-      "delete": {"mode": "custom", "expr": "auth.entity == \"mb_admins\""}
+      "delete": {"mode": "custom", "expr": "@auth.entity == \"editors\""}
     }
   }'
 ```
@@ -74,7 +74,7 @@ curl -X POST http://localhost:7070/api/v1/schemas \
       "list": {"mode": "auth", "expr": ""},
       "get": {"mode": "auth", "expr": ""},
       "add": {"mode": "public", "expr": ""},
-      "update": {"mode": "custom", "expr": "auth.id == req.body.id"},
+      "update": {"mode": "custom", "expr": "@auth.entity == 'users' && @auth.user.email_verified == true"},
       "delete": {"mode": "", "expr": ""}
     },
     "auth": {"password": true, "otp": false, "oauth": false, "requireEmailVerification": false}

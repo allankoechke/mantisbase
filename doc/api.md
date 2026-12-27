@@ -161,7 +161,7 @@ You can use these middlewares when creating custom endpoints:
 | `hydrateContextData()` | Validate token and load user data | Applied globally to all routes |
 | `hasAccess(entity_name)` | Check entity access rules | Applied automatically to entity endpoints |
 | `requireAdminAuth()` | Require admin authentication | Blocks non-admin users |
-| `requireExprEval(expr)` | Custom expression gate on a route | Evaluates `auth` / `req` context; **403** `"Access denied!"` when the expression is false (no upfront auth requirement) |
+| `requireExprEval(expr)` | Custom expression gate on a route | Evaluates an mbs expression with the `@auth` / `@req` context; **403** `"Access denied!"` when the expression is false (no upfront auth requirement) |
 | `requireEntityAuth(entity_name)` | Require auth from a specific entity | **401** without valid credentials; **403** when authenticated as another entity |
 | `requireAdminOrEntityAuth(entity_name)` | Require admin or entity auth | **401** without valid credentials; **403** when authenticated as neither admin nor the given entity |
 | `requireGuestOnly()` | Require no authentication | Blocks authenticated users, only allows guests |
@@ -218,7 +218,7 @@ router.Get("/api/v1/public/info", [](MbRequest& req, MbResponse& res) {
 // Custom expression evaluation
 router.Get("/api/v1/restricted", [](MbRequest& req, MbResponse& res) {
     // ... handler
-}, {requireExprEval("auth.id != \"\" && auth.user.verified == true")});
+}, {requireExprEval("@auth.id != null && @auth.user.email_verified == true")});
 
 // Rate limiting by IP address (100 requests per minute)
 router.Get("/api/v1/data", [](MbRequest& req, MbResponse& res) {
@@ -235,7 +235,7 @@ router.Post("/api/v1/sensitive", [](MbRequest& req, MbResponse& res) {
     // ... handler
 }, {
     requireAdminAuth(),
-    requireExprEval("req.body.priority <= 5")
+    requireExprEval("(@req.body.priority ?? 10) <= 5")
 });
 ```
 

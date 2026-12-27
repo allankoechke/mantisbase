@@ -1,6 +1,6 @@
 @page docs_rest_api_rules API Access Rules
 
-MantisBase uses a mode-based access control system with optional JavaScript expression evaluation for fine-grained permissions. Each entity schema defines five access rules that control who can perform CRUD operations.
+MantisBase uses a mode-based access control system with optional custom expressions for fine-grained permissions. Each entity schema defines five access rules that control who can perform CRUD operations.
 
 ---
 
@@ -27,7 +27,7 @@ Every entity supports five access rule types, one for each CRUD operation:
 
 Each rule has these properties:
 - **`mode`** - Determines the access control strategy
-- **`expr`** - JavaScript expression (only evaluated when `mode` is `"custom"`)
+- **`expr`** - mbs expression (only evaluated when `mode` is `"custom"`)
 - **`entity`** - Optional comma-separated auth entity filter (only when `mode` is `"auth"`)
 
 ---
@@ -36,13 +36,13 @@ Each rule has these properties:
 
 Access checks run in this order on every protected route (HTTP, SSE, WebSocket, file serving):
 
-1. **Admin short-circuit** — if `auth.type` is `"admin"`, access is granted immediately
+1. **Admin short-circuit** — if `@auth.type` is `"admin"`, access is granted immediately
 2. **`public` mode** — no authentication required
 3. **Admin-only mode** (`mode: ""`) — requires admin authentication
 4. **`auth` mode** — requires authenticated user; optional `entity` filter restricts which auth entity table the user belongs to
-5. **`custom` mode** — evaluates the `expr` JavaScript expression
+5. **`custom` mode** — evaluates the `expr` mbs expression
 
-The request `auth` object includes `type` (`guest`, `admin`, or `user`) set during token hydration.
+The request `@auth` object includes `type` (`guest`, `admin`, or `user`) set during token hydration.
 
 ## Access Modes
 
@@ -101,7 +101,7 @@ When `mode` is `"auth"`, any valid authenticated user is accepted. Optionally re
 - Omit `entity` (or leave it empty) to allow any authenticated user
 - Comma-separated values are OR'd: the user's auth entity must match one of the listed names
 - A leading `!` negates a token: `!guests` allows any authenticated user except those from the `guests` auth entity
-- Admin users (`auth.type == "admin"`) bypass all rules, including entity filters
+- Admin users (`@auth.type == "admin"`) bypass all rules, including entity filters
 
 **Examples:**
 
@@ -116,68 +116,74 @@ Prefer `auth` + `entity` over `custom` expressions when you only need to restric
 
 ### Custom Mode
 
-When `mode` is `"custom"`, the `expr` JavaScript expression is evaluated:
+When `mode` is `"custom"`, the `expr` expression is evaluated:
 
 ```json
 {
   "mode": "custom",
-  "expr": "auth.id != \"\" && auth.user.verified == true"
+  "expr": "@auth.id != null && @auth.user.email_verified == true"
 }
 ```
 
-**Behavior:** Expression is evaluated using the custom expression evaluator engine. If expression returns `true`, access is granted. Admin users bypass custom rules via the admin short-circuit.
+**Behavior:** Access is granted only when the expression returns `true`. Admin users bypass custom rules via the admin short-circuit. Custom rules have no upfront authentication requirement, so guests reach the expression too.
 
 ---
 
 ## Expression Evaluation
 
-When using `mode: "custom"`, expressions are evaluated using **Duktape**, a lightweight JavaScript engine. Expressions have access to two main context objects:
+Custom rules use **mbs**, a small expression language. An expression is a single value computation with no assignments, loops or side effects. Context variables start with `@`.
 
-### Authentication Context (`auth`)
+### Authentication Context (`@auth`)
 
-Contains information about the authenticated user:
+Contains information about the caller:
 
-```javascript
-auth.type      // "guest", "user", or "admin"
-auth.mode      // "none", "api", or "jwt"
-auth.id        // User's unique identifier (null for guests)
-auth.entity    // MbEntity table user authenticated against (e.g., "users", "mb_admins")
-auth.token     // JWT token string (null for guests)
-auth.user      // Full user record from database (null if not found or guest)
+```
+@auth.type         // "guest", "user", or "admin"
+@auth.mode         // "none", "api", or "jwt"
+@auth.auth_method  // "api_key", "jwt", or null for guests
+@auth.id           // User's unique identifier (null for guests)
+@auth.entity       // Entity table the user authenticated against (e.g., "users", "mb_admins")
+@auth.token        // JWT token string (null for guests)
+@auth.user         // Full user record from database (null if not found or guest)
 ```
 
 **Example:**
-```javascript
-// Check if user is authenticated
-auth.id != ""
-
-// Check if user is admin
-auth.type == "admin"
+```
+// Check if the user is authenticated
+@auth.id != null
 
 // Access user fields
-auth.user.email
-auth.user.verified
-auth.user.role
+@auth.user.email_verified == true
+@auth.user.role == "editor"
 ```
 
-### Request Context (`req`)
+### Request Context (`@req`)
 
 Contains data from the current HTTP request:
 
-```javascript
-req.remoteAddr    // Client IP address
-req.remotePort    // Client port
-req.localAddr     // Server IP address
-req.localPort     // Server port
-req.body          // Request body as JSON object
+```
+@req.remoteAddr    // Client IP address
+@req.remotePort    // Client port
+@req.localAddr     // Server IP address
+@req.localPort     // Server port
+@req.body          // Request body as a JSON object
 ```
 
+`@req.body` holds the JSON body of `POST` requests. On batch routes it holds the item being checked. For other requests it is an empty object. Entity rules do not see the stored record.
+
 **Example:**
-```javascript
-// Access request body fields
-req.body.title
-req.body.user_id
-req.body.status
+```
+// Access request body fields on create
+@req.body.author_id == @auth.id
+@req.body.status in ["draft", "review"]
+```
+
+### Record Context (`@record`)
+
+When a rule guards file access, `@record` is the record that owns the file. For `@scripts` files it is the file's catalog entry. File rules and the entity `get`, `update` and `delete` rules may reference `@record`. During ordinary entity requests `@record` is `null`.
+
+```
+@auth.id == @record.owner_id
 ```
 
 ---
@@ -224,13 +230,12 @@ Allow any authenticated user:
 
 ### Ownership-Based Rules
 
-Allow users to access only their own records:
+Only let users create records owned by themselves:
 
 ```json
 {
   "rules": {
-    "get": {"mode": "custom", "expr": "auth.id == req.body.user_id"},
-    "update": {"mode": "custom", "expr": "auth.id == req.body.author_id"}
+    "add": {"mode": "custom", "expr": "@auth.id == @req.body.author_id"}
   }
 }
 ```
@@ -244,7 +249,7 @@ Check user properties from the database:
   "rules": {
     "list": {
       "mode": "custom",
-      "expr": "auth.user.verified == true && auth.user.role == 'premium'"
+      "expr": "@auth.user.email_verified == true && @auth.user.role == 'premium'"
     }
   }
 }
@@ -257,16 +262,23 @@ Combine multiple conditions:
 ```json
 {
   "rules": {
-    "update": {
+    "add": {
       "mode": "custom",
-      "expr": "auth.entity == 'mb_admins' || (auth.id == req.body.author_id && req.body.status != 'published')"
+      "expr": "@auth.user.role == 'editor' || (@auth.id == @req.body.author_id && @req.body.status == 'draft')"
     },
     "delete": {
       "mode": "custom",
-      "expr": "auth.entity == 'mb_admins'"
+      "expr": "@auth.user.role in ['editor', 'moderator']"
     }
   }
 }
+```
+
+### Network and Time Rules
+
+```
+@req.remoteAddr.inCidr("10.0.0.0/8")
+@auth.user != null && @auth.user.created.parseDate() < now() - days(7)
 ```
 
 ---
@@ -287,8 +299,8 @@ Combine multiple conditions:
   "rules": {
     "list": {"mode": "public", "expr": ""},
     "get": {"mode": "public", "expr": ""},
-    "add": {"mode": "auth", "expr": ""},
-    "update": {"mode": "custom", "expr": "auth.id == req.body.author_id || auth.entity == 'mb_admins'"},
+    "add": {"mode": "custom", "expr": "@auth.id == @req.body.author_id"},
+    "update": {"mode": "custom", "expr": "@auth.user.role == 'editor'"},
     "delete": {"mode": "", "expr": ""}
   }
 }
@@ -303,47 +315,90 @@ PATCH /api/v1/schemas/posts
   "rules": {
     "list": {"mode": "auth", "expr": ""},
     "get": {"mode": "auth", "expr": ""},
-    "update": {"mode": "custom", "expr": "auth.user.verified == true"}
+    "update": {"mode": "custom", "expr": "@auth.user.email_verified == true"}
   }
 }
 ```
 
 ---
 
-## Expression Limitations
+### Checking an Expression
 
-Since expressions are evaluated using Duktape (a lightweight JavaScript engine), there are some limitations:
+Admins can check an expression without saving it:
 
-- **No async operations** - Expressions must be synchronous
-- **Limited standard library** - Not all JavaScript features are available
-- **Isolated context** - Each evaluation runs in a fresh context
-- **Boolean result** - Expression must evaluate to a boolean value
+```bash
+curl -X POST http://localhost:7070/api/v1/rules/check \
+  -H "Authorization: Bearer <admin_token>" \
+  -H "Content-Type: application/json" \
+  -d '{"expr": "auth.id != null"}'
+```
+
+The response contains `valid`, a list of `diagnostics` with optional fixes, the `catalog` of available methods and functions, and the context `schema`. Set `"record": true` to allow `@record`, and pass `fields` and `userFields` to supply known entity and user fields.
+
+---
+
+## Expression Language
+
+### Validation
+
+Saving a new or changed custom rule checks its expression. Syntax errors, unknown methods or functions, wrong argument counts, unknown context variables and unknown fields on `@auth` or `@req` are rejected with **400**. `@auth.user`, `@req.body` and `@record` accept any field name. Rules that are already stored keep loading, and an update only checks the rules it changes.
+
+### Evaluation Semantics
+
+- The result must be `true` or `false`. Any other result denies access.
+- Type errors and invalid operations abort evaluation and deny access.
+- Missing fields and fields read from `null` are `null`.
+- `==` between two missing values is `false`. Comparing with the literal `null` still works.
+- `!=` is `true` when only one side is missing, and `!` is `true` for a missing value.
 
 ### Supported Operations
 
-- **Comparison**: `==`, `!=`, `===`, `!==`, `<`, `<=`, `>`, `>=`
-- **Logical**: `&&` (AND), `||` (OR), `!` (NOT)
-- **Arithmetic**: `+`, `-`, `*`, `/`, `%`
-- **Grouping**: `()` for precedence
-- **Property access**: `auth.user.email`, `req.body.title`
+- **Comparison**: `==`, `!=`, `<`, `<=`, `>`, `>=`, `in`, `not in`
+- **Logical**: `&&`, `||`, `!`
+- **Arithmetic**: `+`, `-`, `*`, `/`, `%`, `^`
+- **Conditional**: `cond ? a : b`, `value ?? fallback`
+- **Property access**: `@auth.user.email`, `@req.body["title"]`
+- **Literals**: numbers, `'single'` and `"double"` quoted strings, `` `templates ${@auth.id}` ``, arrays and objects
+- **Local bindings**: `let owner = @req.body.owner_id; owner == @auth.id`
+- **Lambdas**: `@req.body.tags.all(tag => tag.size() < 20)`, only as arguments to collection methods
+- **Comments**: `// line` and `/* block */`
+
+### Built-in Methods
+
+| Kind | Methods |
+|------|---------|
+| General | `type()`, `size()`, `len()`, `isEmpty()`, `has(x)`, `toString()`, `toNumber()`, `parseInt()` |
+| Strings | `contains()`, `startsWith()`, `endsWith()`, `indexOf()`, `toLowerCase()`, `toUpperCase()`, `trim()`, `trimStart()`, `trimEnd()`, `replace()`, `replaceAll()`, `substring()`, `substr()`, `slice()`, `split()`, `padStart()`, `padEnd()`, `concat()`, `matches()`, `inCidr()` |
+| Arrays | `any()`, `all()`, `filter()`, `map()`, `find()`, `count()`, `sum()`, `min()`, `max()`, `join()`, `concat()`, `slice()`, `indexOf()`, `first()`, `last()` |
+| Objects | `keys()`, `values()` |
+| Numbers | `abs()`, `floor()`, `ceil()`, `round()` |
+| Dates | `parseDate()`, `formatDate()` |
+
+`matches()` takes a glob pattern with `*` and `?`. Dates are epoch milliseconds.
+
+Free functions include `now()`, `min()`, `max()`, `seconds(n)`, `minutes(n)`, `hours(n)`, `days(n)` and `weeks(n)`.
+
+### Limits
+
+Expressions may be up to 64 KiB and nest up to 256 levels. Each evaluation has memory and work budgets, and exceeding one denies access. String repetition with `*` is disabled.
 
 ### Common Patterns
 
-```javascript
+```
 // Check authentication
-auth.id != "" && auth.id != null
+@auth.id != null
 
-// Check admin
-auth.type == "admin"
+// Check a user property
+@auth.user.email_verified == true
 
-// Check user property
-auth.user && auth.user.verified == true
+// Check the request body on create
+@req.body.user_id == @auth.id
 
-// Check request body
-req.body && req.body.user_id == auth.id
+// Provide a fallback for missing values
+(@req.body.priority ?? 0) <= 5
 
 // Complex conditions
-(auth.entity == "mb_admins") || (auth.id == req.body.owner_id && auth.user.active == true)
+@auth.user.role == "editor" || (@auth.id == @req.body.owner_id && @auth.user.active == true)
 ```
 
 ---
@@ -374,33 +429,27 @@ Begin with strict rules and gradually relax them:
 {"mode": "auth", "expr": ""}
 
 // Finally, add custom conditions
-{"mode": "custom", "expr": "auth.user.verified == true"}
+{"mode": "custom", "expr": "@auth.user.email_verified == true"}
 ```
 
 ### 2. Use Consistent Field Names
 
 Establish consistent naming for ownership fields across your entities:
 
-```javascript
-// Good: consistent naming
-auth.id == req.body.user_id
-auth.id == req.body.owner_id
-auth.id == req.body.created_by
-
-// Avoid: inconsistent naming
+```
+@auth.id == @req.body.owner_id
 ```
 
-### 3. Validate User Data Exists
+### 3. Handle Missing Values
 
-Always check if user data exists before accessing properties:
+Guard methods and ordering comparisons that may receive a missing value:
 
-```javascript
-// Good: check existence first
-auth.user && auth.user.verified == true
-
-// Bad: may throw error if user is null
-auth.user.verified == true
 ```
+@auth.user != null && @auth.user.email.endsWith("@example.com")
+(@req.body.priority ?? 10) <= 5
+```
+
+Prefer positive checks over `!=` when a missing value should deny access.
 
 ### 4. Test Edge Cases
 
@@ -419,31 +468,41 @@ Test your rules with:
 1. **Check authentication**: Verify the user is properly authenticated
 2. **Check mode**: Ensure the mode matches your intended behavior
 3. **Check expression**: For custom mode, verify the expression syntax
-4. **Check user data**: Ensure `auth.user` exists and has expected properties
-5. **Check logs**: Look for expression evaluation errors in server logs
+4. **Check user data**: Ensure `@auth.user` exists and has expected properties
+5. **Check logs**: Look for `Rule expression failed` warnings in server logs
 
-### Expression Evaluation Errors
+### Expression Errors
+
+If saving a rule fails with **400**:
+- Prefix context variables with `@`
+- Use `==` and `!=` instead of `===` and `!==`
+- Check method names and argument counts
 
 If an expression fails to evaluate:
-- Check for syntax errors (missing quotes, parentheses, etc.)
-- Verify all referenced properties exist
-- Ensure boolean result (expressions must return true/false)
-- Check server logs for detailed error messages
+- Make sure the result is a boolean
+- Guard values that may be missing
+- Remember that `@req.body` is empty for `GET`, `PATCH` and `DELETE` entity requests
 
 ### Common Mistakes
 
-```javascript
-// Wrong: comparing with == instead of !=
-auth.id == ""  // This checks if ID is empty (usually wrong)
+```
+// Wrong: missing @ prefix
+auth.id != null
 
-// Right: check if ID exists
-auth.id != "" && auth.id != null
+// Right
+@auth.id != null
 
-// Wrong: accessing nested property without checking parent
-auth.user.email  // May fail if auth.user is null
+// Wrong: the result is a string
+@auth.user.email
 
-// Right: check parent first
-auth.user && auth.user.email
+// Right: the result is a boolean
+@auth.user.email != null
+
+// Wrong: also allows guests
+@auth.entity != "guests"
+
+// Right
+@auth.entity == "users"
 ```
 
 ---
@@ -454,8 +513,8 @@ auth.user && auth.user.email
 
 Custom `@scripts` files require authentication. The owner and admins can read them; other callers need the file get rule to allow access.
 
-`PATCH /api/v1/files/<entity>/<file>` lets an admin or the file owner replace that file's rules.
+`PATCH /api/v1/files/<entity>/<file>` lets an admin or the file owner replace that file's rules. Invalid custom expressions are rejected with **400**.
 
 ## Summary
 
-MantisBase access rules provide flexible, mode-based access control with optional JavaScript expression evaluation. Use modes for simple cases (`public`, `auth`, empty for admin) and custom expressions for complex, fine-grained permissions.
+MantisBase access rules provide flexible, mode-based access control with optional custom expressions. Use modes for simple cases (`public`, `auth`, empty for admin) and custom expressions for complex, fine-grained permissions.

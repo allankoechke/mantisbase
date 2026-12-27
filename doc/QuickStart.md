@@ -84,7 +84,7 @@ curl -X POST http://localhost:7070/api/v1/schemas \
       "list": {"mode": "public", "expr": ""},
       "get": {"mode": "public", "expr": ""},
       "add": {"mode": "auth", "expr": ""},
-      "update": {"mode": "custom", "expr": "auth.id == req.body.author_id"},
+      "update": {"mode": "custom", "expr": "@auth.user.email_verified == true"},
       "delete": {"mode": "", "expr": ""}
     }
   }'
@@ -148,7 +148,7 @@ Each entity defines per-operation access rules:
 | `"public"` | Open to everyone |
 | `"auth"` | Any authenticated user; optional `entity` filter restricts auth entity |
 | `""` (empty) | Admin only |
-| `"custom"` | JavaScript expression — e.g. `auth.id == req.body.author_id` |
+| `"custom"` | mbs expression — e.g. `@auth.id == @req.body.author_id` |
 
 See [Access Rules](rules.md) for details.
 

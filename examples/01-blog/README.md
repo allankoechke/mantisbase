@@ -41,7 +41,7 @@ export USER_TOKEN=<token_from_auth_example_or_login>
 | Batch create | User JWT | 201 |
 | Create post | User JWT | 201 |
 | Create post | None | 401 |
-| Update own post (matching `author_id`) | User JWT | 200 |
+| Update post | User JWT from `users` | 200 |
 | Delete post | User JWT | 200 |
 | Delete post | None | 401 |
 

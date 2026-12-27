@@ -59,7 +59,7 @@ When `has_more` is `false`, you have reached the last page.
 
 ### Batch create, update, and delete
 
-Batch routes use the same `add`, `update`, and `delete` access rules as the single-record endpoints. Custom rules are evaluated once per item, with that item as `req.body`. If any item fails a custom rule, the request returns **403** and writes nothing.
+Batch routes use the same `add`, `update`, and `delete` access rules as the single-record endpoints. Custom rules are evaluated once per item, with that item as `@req.body`. If any item fails a custom rule, the request returns **403** and writes nothing.
 
 The body is a JSON array of at most 100 items. Create items are record objects. Update items are objects that include `id`. Delete items are id strings or `{ "id": "..." }` objects. `{ "records": [...] }` and `{ "ids": [...] }` wrappers are also accepted.
 
