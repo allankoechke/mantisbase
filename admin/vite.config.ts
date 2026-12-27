@@ -13,6 +13,7 @@ export default defineConfig({
       '/api': {
         target: mantisTarget,
         changeOrigin: true,
+        ws: true,
       },
     },
   },
@@ -22,6 +23,7 @@ export default defineConfig({
       '/api': {
         target: mantisTarget,
         changeOrigin: true,
+        ws: true,
       },
     },
   },

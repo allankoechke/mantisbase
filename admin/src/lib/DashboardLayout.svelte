@@ -34,6 +34,7 @@
   const links = [
     { name: 'entities', href: '/entities', title: 'Entities', icon: 'entities' },
     { name: 'files', href: '/files', title: 'Files', icon: 'files' },
+    { name: 'realtime', href: '/realtime', title: 'Realtime', icon: 'realtime' },
     { name: 'logs', href: '/logs', title: 'Logs', icon: 'logs' },
     { name: 'admins', href: '/admins', title: 'Admins', icon: 'admins' },
     { name: 'settings', href: '/settings', title: 'Settings', icon: 'settings' },
@@ -65,6 +66,8 @@
               <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10" /></svg>
             {:else if link.icon === 'files'}
               <svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4" /></svg>
+            {:else if link.icon === 'realtime'}
+              <svg viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4" /></svg>
             {:else if link.icon === 'logs'}
               <svg viewBox="0 0 24 24"><path d="M6 5h12v14H6zM9 9h6M9 13h6" /></svg>
             {:else if link.icon === 'admins'}
