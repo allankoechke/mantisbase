@@ -17,19 +17,24 @@
   let {
     schema,
     record = null,
+    bulk = false,
     submitLabel,
     onSubmit,
     onCancel,
   }: {
     schema: EntitySchema
     record?: RecordRow | null
+    bulk?: boolean
     submitLabel: string
     onSubmit: (payload: { json: Record<string, unknown>; files: Record<string, File[]> }) => Promise<void>
     onCancel: () => void
   } = $props()
 
-  const fields = $derived((schema.fields ?? []).filter(isWritableField))
-  const editing = $derived(Boolean(record))
+  const fields = $derived(
+    (schema.fields ?? []).filter((field) => isWritableField(field) && !(bulk && (field.type === 'file' || field.type === 'files'))),
+  )
+  const editing = $derived(Boolean(record) || bulk)
+  let picked = $state<Record<string, boolean>>({})
 
   let values = $state<Record<string, string>>({})
   let initial: Record<string, string> = {}
@@ -69,6 +74,8 @@
           next[field.name] = ''
         } else if (record) {
           next[field.name] = toInput(field, record[field.name])
+        } else if (bulk) {
+          next[field.name] = field.type === 'bool' && (field.required || field.name === 'email_verified') ? 'false' : ''
         } else {
           const fallback = defaultOf(field)
           next[field.name] = toInput(field, fallback ?? (field.type === 'bool' && field.required ? false : null))
@@ -79,6 +86,7 @@
       files = {}
       revealed = {}
       cleared = {}
+      picked = {}
       error = ''
     })
   })
@@ -119,7 +127,7 @@
     const validator = validatorFor(field.constraints?.validator)
     if (validator && (field.type === 'string' || field.type === 'password')) parts.push(validator.hint)
     if (field.type === 'date') parts.push('UTC.')
-    if (editing && field.hidden && !isSensitive(field)) parts.push('Hidden field. Leave blank to keep the stored value.')
+    if (editing && !bulk && field.hidden && !isSensitive(field)) parts.push('Hidden field. Leave blank to keep the stored value.')
     return parts.join(' ')
   }
 
@@ -205,6 +213,7 @@
       const upload: Record<string, File[]> = {}
       for (const field of fields) {
         const name = field.name
+        if (bulk && !picked[name]) continue
         if (field.type === 'file') {
           const chosen = files[name] ?? []
           if (chosen.length) upload[name] = chosen
@@ -219,7 +228,7 @@
           continue
         }
         const raw = values[name] ?? ''
-        if (editing && (raw === initial[name] || (field.type === 'date' && fromDateInput(raw) === fromDateInput(initial[name])))) {
+        if (editing && !bulk && (raw === initial[name] || (field.type === 'date' && fromDateInput(raw) === fromDateInput(initial[name])))) {
           continue
         }
         const value = parseField(field)
@@ -235,6 +244,7 @@
         checkConstraints(field, value)
         json[name] = value
       }
+      if (bulk && Object.keys(json).length === 0) throw new Error('Choose at least one field to change.')
       if (editing && Object.keys(json).length === 0 && Object.keys(upload).length === 0) {
         onCancel()
         return
@@ -265,7 +275,7 @@
   {#if hint(field)}
     <span class="hint-text">{hint(field)}</span>
   {/if}
-  {#if editing && field.hidden && !field.required && !isSensitive(field)}
+  {#if editing && !bulk && field.hidden && !field.required && !isSensitive(field)}
     <span>
       <button class="ghost small" type="button" onclick={() => (cleared[field.name] = !cleared[field.name])}>
         {cleared[field.name] ? 'Keep stored value' : 'Clear stored value'}
@@ -279,6 +289,13 @@
     <p class="hint-text">This entity has no writable fields.</p>
   {/if}
   {#each fields as field (field.id)}
+    {#if bulk}
+      <label class="check">
+        <input type="checkbox" bind:checked={picked[field.name]} />
+        Change {field.name}
+      </label>
+    {/if}
+    {#if !bulk || picked[field.name]}
     {#if field.foreign_key}
       <RelationPicker
         entity={field.foreign_key.entity}
@@ -335,10 +352,10 @@
             autocomplete="new-password"
             bind:value={values[field.name]}
             disabled={cleared[field.name]}
-            placeholder={editing ? (cleared[field.name] ? 'Will be cleared' : 'Unchanged') : ''}
+            placeholder={editing && !bulk ? (cleared[field.name] ? 'Will be cleared' : 'Unchanged') : ''}
           />
         </label>
-        {#if editing}
+        {#if editing && !bulk}
           <div class="inline-actions">
             {#if field.type === 'secret' && !field.hidden && record?.[field.name]}
               <button
@@ -396,6 +413,7 @@
         />
         {@render help(field)}
       </label>
+    {/if}
     {/if}
   {/each}
 

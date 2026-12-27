@@ -2,6 +2,8 @@
   import { untrack } from 'svelte'
   import { apiDelete, apiGet, ApiError } from './api'
   import { apiDocs } from './apiDocs'
+  import { runBatch, type BatchResult } from './batch'
+  import BatchDrawer from './BatchDrawer.svelte'
   import { confirmAction } from './confirm.svelte'
   import CopyButton from './CopyButton.svelte'
   import Drawer from './Drawer.svelte'
@@ -71,6 +73,7 @@
   let liveDetail = $state('')
   let live: SseConnection | null = null
   let selected = $state<string[]>([])
+  let batch = $state<{ mode: 'edit' | 'import' | 'result'; ids?: string[]; result?: BatchResult } | null>(null)
   const readOnly = $derived(schema?.type === 'view')
   const apiOff = $derived(schema?.has_api === false)
   const mutationsReady = $derived(Boolean(schema) && schema?.type !== 'view')
@@ -263,6 +266,7 @@
     viewing = null
     expanded = []
     selected = []
+    batch = null
     void (async () => {
       try {
         await loadSchema()
@@ -393,8 +397,11 @@
     })
     if (!ok) return
     try {
-      for (const id of ids) {
-        await apiDelete(`/api/v1/entities/${encodeURIComponent(entity)}/${encodeURIComponent(id)}`)
+      if (ids.length === 1) {
+        await apiDelete(entityPath(entity, ids[0]))
+      } else {
+        const result = await runBatch(entity, 'DELETE', ids)
+        if (result.failed > 0) batch = { mode: 'result', result }
       }
       selected = []
       cursorStack = []
@@ -402,6 +409,16 @@
     } catch (err) {
       error = err instanceof ApiError ? err.message : 'Could not delete records.'
     }
+  }
+
+  function batchDone() {
+    selected = []
+    resetPage()
+  }
+
+  function toggleAll() {
+    const ids = (page?.items ?? []).map((row) => String(row.id))
+    selected = ids.every((id) => selected.includes(id)) ? [] : ids
   }
 
   function toggleSelected(id: string) {
@@ -451,9 +468,15 @@
       </button>
     {/if}
     {#if mutationsReady}
-      <button class="danger" type="button" disabled={selected.length === 0} onclick={() => confirmDelete(selected)}>
-        Delete selected
-      </button>
+      <button class="ghost" type="button" onclick={() => (batch = { mode: 'import' })}>Import</button>
+      {#if selected.length > 0}
+        <button class="ghost" type="button" onclick={() => (batch = { mode: 'edit', ids: [...selected] })}>
+          Edit selected ({selected.length})
+        </button>
+        <button class="danger" type="button" onclick={() => confirmDelete(selected)}>
+          Delete selected ({selected.length})
+        </button>
+      {/if}
     {/if}
     {#if appliedFilter}
       <span class="muted">{describeFilter(appliedFilter)}</span>
@@ -528,7 +551,14 @@
         <thead>
           <tr>
             {#if mutationsReady}
-              <th></th>
+              <th>
+                <input
+                  type="checkbox"
+                  aria-label="Select all records on this page"
+                  checked={Boolean(page?.items.length) && (page?.items ?? []).every((row) => selected.includes(String(row.id)))}
+                  onchange={toggleAll}
+                />
+              </th>
             {/if}
             {#each columns as column (column.id)}
               <th aria-sort={sortState(column.name)}>
@@ -631,6 +661,17 @@
         closeDetail()
         void openEdit({ id })
       }}
+    />
+  {/if}
+
+  {#if batch && schema}
+    <BatchDrawer
+      {schema}
+      mode={batch.mode}
+      ids={batch.ids ?? []}
+      initialResult={batch.result ?? null}
+      onClose={() => (batch = null)}
+      onDone={batchDone}
     />
   {/if}
 
