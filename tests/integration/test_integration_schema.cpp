@@ -714,6 +714,145 @@ TEST_F(IntegrationSchemaTest, ValidIndexIsCreatedAndListed) {
     }
 }
 
+namespace {
+
+std::string sqliteIndexSql(mb::MantisBase &app, const std::string &name) {
+    const auto sql = app.db().session();
+    std::string ddl;
+    *sql << "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = :name",
+            soci::use(name), soci::into(ddl);
+    if (!sql->got_data())
+        return {};
+    std::ranges::transform(ddl, ddl.begin(), [](const unsigned char c) { return std::tolower(c); });
+    return ddl;
+}
+
+nlohmann::json indexSchema(const std::string &name) {
+    return {
+        {"name", name},
+        {"type", "base"},
+        {"rules", TestHelpers::publicAccessRules()},
+        {"fields", nlohmann::json::array({
+            {{"name", "code"}, {"type", "string"}},
+            {{"name", "rank"}, {"type", "int"}}
+        })}
+    };
+}
+
+} // namespace
+
+TEST_F(IntegrationSchemaTest, PatchAppliesIndexChanges) {
+    if (mantis().dbType() != "sqlite3")
+        GTEST_SKIP() << "Inspects sqlite_master.";
+
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+    auto created = client->Post("/api/v1/schemas", headers, indexSchema("idx_patch").dump(), "application/json");
+    ASSERT_TRUE(created != nullptr);
+    ASSERT_EQ(created->status, 201) << created->body;
+
+    const auto patch = [&](const nlohmann::json &body, const std::string &entity = "idx_patch") {
+        return client->Patch("/api/v1/schemas/" + entity, headers, body.dump(), "application/json");
+    };
+
+    auto added = patch({{"indexes", nlohmann::json::array({
+        {{"name", "idx_patch_code"}, {"columns", nlohmann::json::array({"code"})}}
+    })}});
+    ASSERT_EQ(added->status, 200) << added->body;
+    EXPECT_NE(sqliteIndexSql(mantis(), "idx_patch_code").find("(code)"), std::string::npos);
+
+    auto changed = patch({{"indexes", nlohmann::json::array({
+        {{"name", "idx_patch_code"}, {"unique", true}, {"columns", nlohmann::json::array({"rank", "code"})}}
+    })}});
+    ASSERT_EQ(changed->status, 200) << changed->body;
+    const auto ddl = sqliteIndexSql(mantis(), "idx_patch_code");
+    EXPECT_NE(ddl.find("unique"), std::string::npos) << ddl;
+    EXPECT_NE(ddl.find("(rank, code)"), std::string::npos) << ddl;
+
+    const auto code_id = schemaFieldId(nlohmann::json::parse(changed->body), "code");
+    auto renamed = patch({{"name", "idx_patch2"}, {"fields", nlohmann::json::array({
+        {{"id", code_id}, {"name", "slug"}}
+    })}});
+    ASSERT_EQ(renamed->status, 200) << renamed->body;
+    const auto body = nlohmann::json::parse(renamed->body);
+    EXPECT_EQ(body["data"]["schema"]["indexes"][0]["columns"][1], "slug");
+    EXPECT_NE(sqliteIndexSql(mantis(), "idx_patch_code").find("slug"), std::string::npos);
+
+    const auto slug_id = schemaFieldId(body, "slug");
+    auto blocked = patch({{"fields", nlohmann::json::array({{{"id", slug_id}, {"op", "delete"}}})}}, "idx_patch2");
+    EXPECT_EQ(blocked->status, 400) << blocked->body;
+
+    auto removed = patch({{"fields", nlohmann::json::array({{{"id", slug_id}, {"op", "delete"}}})},
+                          {"indexes", nlohmann::json::array()}}, "idx_patch2");
+    ASSERT_EQ(removed->status, 200) << removed->body;
+    EXPECT_TRUE(sqliteIndexSql(mantis(), "idx_patch_code").empty());
+}
+
+TEST_F(IntegrationSchemaTest, PatchRejectsInvalidIndexes) {
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+    auto created = client->Post("/api/v1/schemas", headers, indexSchema("idx_reject").dump(), "application/json");
+    ASSERT_TRUE(created != nullptr);
+    ASSERT_EQ(created->status, 201) << created->body;
+
+    const auto patch = [&](const nlohmann::json &indexes) {
+        return client->Patch("/api/v1/schemas/idx_reject", headers,
+                             nlohmann::json{{"indexes", indexes}}.dump(), "application/json");
+    };
+    const nlohmann::json index = {{"name", "idx_reject_code"}, {"columns", nlohmann::json::array({"code"})}};
+
+    auto duplicate = patch(nlohmann::json::array({index, index}));
+    EXPECT_EQ(duplicate->status, 400) << duplicate->body;
+    EXPECT_NE(duplicate->body.find("more than once"), std::string::npos) << duplicate->body;
+
+    auto unknown = patch(nlohmann::json::array({
+        {{"name", "idx_reject_missing"}, {"columns", nlohmann::json::array({"missing"})}}
+    }));
+    EXPECT_EQ(unknown->status, 400) << unknown->body;
+    EXPECT_NE(unknown->body.find("missing"), std::string::npos) << unknown->body;
+
+    auto malformed = patch(nlohmann::json::array({{{"name", "idx_reject_bad"}}}));
+    EXPECT_EQ(malformed->status, 400) << malformed->body;
+
+    for (int i = 0; i < 2; ++i) {
+        ASSERT_EQ(client->Post("/api/v1/entities/idx_reject", headers,
+                               nlohmann::json{{"code", "same"}}.dump(), "application/json")->status, 201);
+    }
+    auto unique = index;
+    unique["unique"] = true;
+    auto conflict = patch(nlohmann::json::array({unique}));
+    EXPECT_EQ(conflict->status, 400) << conflict->body;
+    EXPECT_NE(conflict->body.find("idx_reject_code"), std::string::npos) << conflict->body;
+
+    auto current = client->Get("/api/v1/schemas/idx_reject", headers);
+    ASSERT_EQ(current->status, 200) << current->body;
+    EXPECT_FALSE(nlohmann::json::parse(current->body)["data"]["schema"].contains("indexes"));
+}
+
+TEST_F(IntegrationSchemaTest, SqliteRebuildAppliesIndexChanges) {
+    if (mantis().dbType() != "sqlite3")
+        GTEST_SKIP() << "SQLite rebuilds tables for constraint changes.";
+
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+    auto schema = indexSchema("idx_rebuild");
+    schema["indexes"] = nlohmann::json::array({
+        {{"name", "idx_rebuild_old"}, {"columns", nlohmann::json::array({"code"})}}
+    });
+    auto created = client->Post("/api/v1/schemas", headers, schema.dump(), "application/json");
+    ASSERT_TRUE(created != nullptr);
+    ASSERT_EQ(created->status, 201) << created->body;
+
+    const auto rank_id = schemaFieldId(nlohmann::json::parse(created->body), "rank");
+    const nlohmann::json patch = {
+        {"fields", nlohmann::json::array({{{"id", rank_id}, {"required", true}}})},
+        {"indexes", nlohmann::json::array({
+            {{"name", "idx_rebuild_new"}, {"columns", nlohmann::json::array({"rank"})}}
+        })}
+    };
+    auto updated = client->Patch("/api/v1/schemas/idx_rebuild", headers, patch.dump(), "application/json");
+    ASSERT_EQ(updated->status, 200) << updated->body;
+    EXPECT_TRUE(sqliteIndexSql(mantis(), "idx_rebuild_old").empty());
+    EXPECT_FALSE(sqliteIndexSql(mantis(), "idx_rebuild_new").empty());
+}
+
 class IntegrationMigrateTest : public MbServerFixture {
 protected:
     void SetUp() override {

@@ -2979,6 +2979,10 @@ components:
         view_query:
           type: string
           description: Required for `view` entities. Must be a single SELECT or WITH ... SELECT with no semicolons, SQL comments, or DDL/DML keywords, and the result must include an `id` column.
+        indexes:
+          type: array
+          items:
+            $ref: "#/components/schemas/IndexDefinition"
       additionalProperties: true
 
     EntitySchemaCreate:
@@ -3013,6 +3017,10 @@ components:
         view_query:
           type: string
           description: Required for `view` entities. Must be a single SELECT or WITH ... SELECT with no semicolons, SQL comments, or DDL/DML keywords, and the result must include an `id` column.
+        indexes:
+          type: array
+          items:
+            $ref: "#/components/schemas/IndexDefinition"
 
     EntitySchemaPatch:
       type: object
@@ -3032,6 +3040,29 @@ components:
         view_query:
           type: string
           description: Must be a single SELECT with no semicolons or DDL/DML keywords.
+        indexes:
+          type: array
+          description: >
+            Replaces the entity's indexes and applies the changes to the database.
+            Duplicate names, unknown columns, and unique indexes over duplicate rows return 400.
+          items:
+            $ref: "#/components/schemas/IndexDefinition"
+
+    IndexDefinition:
+      type: object
+      required: [name, columns]
+      properties:
+        name:
+          type: string
+          pattern: "^[A-Za-z0-9_]{1,64}$"
+        columns:
+          type: array
+          minItems: 1
+          items:
+            type: string
+        unique:
+          type: boolean
+          default: false
 
     AuthMethods:
       type: object

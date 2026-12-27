@@ -8,6 +8,7 @@
 
 #include <soci/soci.h>
 
+#include <algorithm>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -323,6 +324,94 @@ namespace mb {
             }
         }
 
+        bool sameIndex(const IndexDefinition &left, const IndexDefinition &right) {
+            return left.name == right.name && left.unique == right.unique && left.columns == right.columns;
+        }
+
+        /// Indexes in `from` that have no identical counterpart in `other`.
+        std::vector<IndexDefinition> missingIndexes(const std::vector<IndexDefinition> &from,
+                                                    const std::vector<IndexDefinition> &other) {
+            std::vector<IndexDefinition> out;
+            for (const auto &idx: from) {
+                if (std::ranges::none_of(other, [&](const IndexDefinition &o) { return sameIndex(idx, o); }))
+                    out.push_back(idx);
+            }
+            return out;
+        }
+
+        /// Table that owns an existing index, or empty when no such index exists.
+        std::string indexOwner(soci::session &sql, const std::string &db_type, const std::string &index_name) {
+            std::string lowered = index_name;
+            toLowerCase(lowered);
+            std::string owner;
+            if (db_type == "sqlite3") {
+                sql << "SELECT tbl_name FROM sqlite_master WHERE type = 'index' AND LOWER(name) = :name",
+                        soci::use(lowered), soci::into(owner);
+            } else {
+                sql << "SELECT tablename::text FROM pg_indexes WHERE schemaname = current_schema() "
+                       "AND LOWER(indexname) = :name",
+                        soci::use(lowered), soci::into(owner);
+            }
+            return sql.got_data() ? owner : std::string{};
+        }
+
+        bool ownsIndex(const std::string &owner, const std::string &table) {
+            std::string left = owner;
+            std::string right = table;
+            toLowerCase(left);
+            toLowerCase(right);
+            return left == right;
+        }
+
+        void dropIndexes(soci::session &sql, const MbEntitySchema &schema,
+                         const std::vector<IndexDefinition> &indexes) {
+            const auto db_type = schema.mbApp().dbType();
+            for (const auto &idx: indexes) {
+                const auto owner = indexOwner(sql, db_type, idx.name);
+                if (!owner.empty() && ownsIndex(owner, schema.name()))
+                    sql << "DROP INDEX IF EXISTS " + sqlIdentifier(idx.name);
+            }
+        }
+
+        void createIndexes(soci::session &sql, const MbEntitySchema &schema,
+                           const std::vector<IndexDefinition> &indexes) {
+            const auto db_type = schema.mbApp().dbType();
+            const auto table = sqlIdentifier(schema.name());
+            for (const auto &idx: indexes) {
+                const auto owner = indexOwner(sql, db_type, idx.name);
+                if (!owner.empty() && !ownsIndex(owner, schema.name())) {
+                    throw MbException(400, std::format("Index name `{}` is already used by `{}`.", idx.name, owner));
+                }
+
+                std::string columns;
+                std::string not_null;
+                for (const auto &column: idx.columns) {
+                    const auto ident = sqlIdentifier(column);
+                    if (!columns.empty()) {
+                        columns += ", ";
+                        not_null += " AND ";
+                    }
+                    columns += ident;
+                    not_null += ident + " IS NOT NULL";
+                }
+
+                if (idx.unique) {
+                    int found = 0;
+                    sql << std::format("SELECT COUNT(*) FROM (SELECT 1 FROM {} WHERE {} GROUP BY {} "
+                                       "HAVING COUNT(*) > 1 LIMIT 1) AS dupes", table, not_null, columns),
+                            soci::into(found);
+                    if (found > 0) {
+                        throw MbException(400, std::format(
+                                              "Index `{}` cannot be unique: existing rows contain duplicate values.",
+                                              idx.name));
+                    }
+                }
+
+                sql << std::format("CREATE {}INDEX IF NOT EXISTS {} ON {}({})", idx.unique ? "UNIQUE " : "",
+                                   sqlIdentifier(idx.name), table, columns);
+            }
+        }
+
         std::string sqliteRebuildTempName(const std::string &final_name) {
             const std::string prefix = "mb_rb_";
             if (prefix.size() + final_name.size() <= 64)
@@ -369,8 +458,7 @@ namespace mb {
             *sql << "DROP TABLE " + source_name;
             *sql << "ALTER TABLE " + temp_name + " RENAME TO " + final_name;
 
-            for (const auto &index_sql: target.indexDDL())
-                *sql << index_sql;
+            createIndexes(*sql, target, target.indexes());
         }
     }
 
@@ -550,6 +638,10 @@ namespace mb {
                 }
             }
 
+            // --------- Drop Removed or Changed Indexes ---------- //
+            if (!sqlite_rebuilt && old_entity.type() != "view")
+                dropIndexes(*sql, old_entity, missingIndexes(old_entity.indexes(), new_entity.indexes()));
+
             if (!sqlite_rebuilt && new_schema.contains("fields")) {
                 for (const auto &field: new_schema["fields"]) {
                     if (field.contains("op") && field["op"].is_string() && !field["op"].empty()) {
@@ -606,8 +698,8 @@ namespace mb {
                         auto new_name = new_field.name();
 
                         // Rename the column
-                        *sql << "ALTER TABLE :table_name RENAME COLUMN :old_field_name TO :new_field_name",
-                                soci::use(entity_name), soci::use(old_name), soci::use(new_name);
+                        *sql << std::format("ALTER TABLE {} RENAME COLUMN {} TO {}", sqlIdentifier(entity_name),
+                                            sqlIdentifier(old_name), sqlIdentifier(new_name));
 
                         // Rename constraints to match the new field name
                         // ------------- SQLite ----------------- //
@@ -936,6 +1028,10 @@ namespace mb {
                 // The REFERENCES clause is updated, but constraint names in those other tables
                 // (which follow pattern fk_<referencing_table>_<column>) don't need to change.
             }
+
+            // --------- Create Added or Changed Indexes ---------- //
+            if (!sqlite_rebuilt && new_entity.type() != "view")
+                createIndexes(*sql, new_entity, missingIndexes(new_entity.indexes(), old_entity.indexes()));
 
             // Get updated timestamp
             std::time_t t = time(nullptr);

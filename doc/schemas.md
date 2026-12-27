@@ -199,6 +199,14 @@ Pass an `indexes` array of `{name, columns, unique}` objects. Index `name` and `
 {"name": "posts", "type": "base", "indexes": [{"name": "posts_title", "columns": ["title"]}]}
 ```
 
+`PATCH /api/v1/schemas/:name` replaces the whole `indexes` array and applies the difference to the database in the same transaction. Removed and changed indexes are dropped before field changes, and new or changed indexes are created after field and table renames. Send `{"indexes": []}` to remove every index.
+
+- Index names must be unique, and every column must be a field of the entity.
+- Renaming a field also renames it in the entity's indexes unless the same request sends `indexes`.
+- Deleting an indexed field fails unless the same request sends an `indexes` array without that column.
+- A unique index over rows with duplicate values returns 400 and leaves the schema unchanged.
+- View entities cannot have indexes.
+
 ### Foreign Key Relationships
 
 Foreign keys allow you to establish relationships between entities. When creating or updating schemas with foreign key fields, MantisBase automatically validates the relationships.
