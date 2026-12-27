@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { apiDelete, ApiError } from './api'
+  import { apiDelete, ApiError, errorMessage } from './api'
+  import { confirmAction } from './confirm.svelte'
   import { apiDocs } from './apiDocs'
   import Drawer from './Drawer.svelte'
   import FieldEditor from './FieldEditor.svelte'
@@ -30,6 +31,7 @@
   let editingField = $state<SchemaField | null>(null)
   let fieldFormOpen = $state(false)
   let pendingDelete = $state(false)
+  let fieldError = $state('')
 
   const fields = $derived(schema?.fields ?? [])
   const ruleNames = ['list', 'get', 'add', 'update', 'delete'] as const
@@ -63,6 +65,7 @@
   })
 
   function startEdit(field: SchemaField) {
+    fieldError = ''
     fieldFormOpen = true
     editingField = field
     fieldDraft = draftFromField(field)
@@ -80,25 +83,37 @@
 
   function resetFieldForm() {
     editingField = null
+    fieldError = ''
     fieldDraft = emptyFieldDraft()
   }
 
   async function addField(event: Event) {
     event.preventDefault()
     if (!schema) return
-    saving = true
-    error = ''
+    fieldError = ''
     notice = ''
     try {
-      const field = fieldPayload(fieldDraft, editingField?.id)
+      const field = fieldPayload(fieldDraft, editingField ?? undefined)
+      if (!editingField && fields.some((item) => item.name === field.name)) {
+        throw new Error(`Field ${field.name} already exists.`)
+      }
+      if (editingField && (editingField.name !== field.name || editingField.type !== field.type)) {
+        const ok = await confirmAction(
+          `Apply the rename or type change to ${editingField.name}? Existing clients may depend on the current column.`,
+          { title: 'Change field?', confirmLabel: 'Apply', danger: false },
+        )
+        if (!ok) return
+      }
+      saving = true
       const updated = await patchSchema(entity, {
         fields: [field],
       })
       schema = updated.schema
+      schemas = await loadSchemas()
       notice = editingField ? `Updated field ${fieldDraft.name}.` : `Added field ${fieldDraft.name}.`
       closeFieldForm()
     } catch (err) {
-      error = err instanceof ApiError ? err.message : editingField ? 'Could not update field.' : 'Could not add field.'
+      fieldError = errorMessage(err, editingField ? 'Could not update field.' : 'Could not add field.')
     } finally {
       saving = false
     }
@@ -221,6 +236,8 @@
                   field.unique ? 'unique' : '',
                   field.hidden ? 'hidden' : '',
                   field.writable === false ? 'read-only' : '',
+                  field.foreign_key ? `→ ${field.foreign_key.entity}.${field.foreign_key.field ?? 'id'}` : '',
+                  field.protected ? 'protected' : '',
                   field.system ? 'system' : '',
                 ]
                   .filter(Boolean)
@@ -242,10 +259,14 @@
       <Drawer
         title={editingField ? `Edit field ${editingField.name}` : 'Add field'}
         open={fieldFormOpen}
+        wide
         onClose={closeFieldForm}
       >
       <form class="form-grid" onsubmit={addField}>
-        <FieldEditor bind:field={fieldDraft} {schemas} showSqliteHint />
+        <FieldEditor bind:field={fieldDraft} {schemas} original={editingField} showSqliteHint />
+        {#if fieldError}
+          <p class="notice bad">{fieldError}</p>
+        {/if}
         <div class="dialog-actions">
           <button class="ghost" type="button" onclick={closeFieldForm}>Cancel</button>
           <button class="primary" type="submit" disabled={saving}>

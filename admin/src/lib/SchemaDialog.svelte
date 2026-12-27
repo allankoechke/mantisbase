@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { apiPost, ApiError } from './api'
+  import { apiPost, errorMessage } from './api'
   import Drawer from './Drawer.svelte'
   import FieldEditor from './FieldEditor.svelte'
-  import { emptyFieldDraft, fieldPayload, hasCustomOptions, type FieldDraft } from './fieldDraft'
+  import { changeFieldType, emptyFieldDraft, fieldPayload, hasCustomOptions, type FieldDraft } from './fieldDraft'
   import IconBtn from './IconBtn.svelte'
   import { navigate } from './router'
   import { bumpSchemas, loadSchemas } from './schemas.svelte'
-  import { FIELD_TYPES, type EntityType, type SchemaRecord } from './types'
+  import { FIELD_TYPES, isValidName, systemFieldsFor, type EntityType, type SchemaRecord } from './types'
 
   let { onClose }: { onClose: () => void } = $props()
 
@@ -19,7 +19,11 @@
   let error = $state('')
   let saving = $state(false)
 
-  const nameOk = $derived(/^[A-Za-z0-9_]{1,64}$/.test(name))
+  const nameOk = $derived(isValidName(name))
+  const selfFields = $derived([
+    ...systemFieldsFor(type),
+    ...fields.filter((field) => isValidName(field.name.trim())).map((field) => ({ name: field.name.trim(), type: field.type })),
+  ])
 
   $effect(() => {
     void loadSchemas()
@@ -60,6 +64,15 @@
       error = 'Add at least one field.'
       return
     }
+    const seen = new Set<string>()
+    for (const field of namedFields) {
+      const fieldName = field.name.trim()
+      if (seen.has(fieldName)) {
+        error = `Field ${fieldName} is listed more than once.`
+        return
+      }
+      seen.add(fieldName)
+    }
     saving = true
     try {
       const body: Record<string, unknown> = { name, type }
@@ -70,7 +83,7 @@
           get: { mode: 'public', expr: '' },
         }
       } else {
-        body.fields = namedFields.map((field) => fieldPayload(field))
+        body.fields = namedFields.map((field) => fieldPayload(field, undefined, name))
         body.rules = {
           list: { mode: '', expr: '' },
           get: { mode: '', expr: '' },
@@ -87,7 +100,7 @@
       onClose()
       navigate(`/entities/${encodeURIComponent(name)}`)
     } catch (err) {
-      error = err instanceof ApiError ? err.message : 'Could not create schema.'
+      error = errorMessage(err, 'Could not create schema.')
     } finally {
       saving = false
     }
@@ -98,7 +111,7 @@
   <form class="form-grid" onsubmit={submit}>
     <label class="stack-label">
       Name
-      <input bind:value={name} required maxlength="64" placeholder="posts" />
+      <input type="text" bind:value={name} required maxlength="64" placeholder="posts" />
     </label>
     <label class="stack-label">
       Type
@@ -129,9 +142,15 @@
                 type="text"
                 bind:value={fields[index].name}
                 placeholder="field_name"
+                maxlength="64"
                 aria-label={`Field ${index + 1} name`}
+                aria-invalid={field.name.trim() !== '' && !isValidName(field.name.trim())}
               />
-              <select bind:value={fields[index].type} aria-label={`Field ${index + 1} type`}>
+              <select
+                value={field.type}
+                onchange={(event) => changeFieldType(fields[index], event.currentTarget.value)}
+                aria-label={`Field ${index + 1} type`}
+              >
                 {#each FIELD_TYPES as item (item)}
                   <option value={item}>{item}</option>
                 {/each}
@@ -144,9 +163,12 @@
               />
               <IconBtn icon="delete" label={`Remove ${fieldLabel(field, index)}`} tone="delete" onclick={() => removeField(field.key)} />
             </div>
+            {#if field.name.trim() !== '' && !isValidName(field.name.trim())}
+              <p class="error-text hint-text">Field names use letters, numbers, and underscores.</p>
+            {/if}
             {#if openOptions.includes(field.key)}
               <div class="field-options">
-                <FieldEditor bind:field={fields[index]} {schemas} optionsOnly />
+                <FieldEditor bind:field={fields[index]} {schemas} {selfFields} selfName={name} optionsOnly />
               </div>
             {/if}
           </div>
@@ -193,6 +215,10 @@
   .field-row select {
     width: 100%;
     min-width: 0;
+  }
+
+  .field-row input[aria-invalid='true'] {
+    border-color: var(--mb-danger);
   }
 
   .field-options {
