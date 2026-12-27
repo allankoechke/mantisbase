@@ -21,6 +21,7 @@
 #include <spdlog/sinks/ansicolor_sink.h>
 
 #include "../include/mantisbase/core/exceptions.h"
+#include "../include/mantisbase/core/expr_evaluator.h"
 #include "../include/mantisbase/core/metrics.h"
 #include "../include/mantisbase/core/middlewares.h"
 #include "../include/mantisbase/core/models/access_rules.h"
@@ -39,6 +40,30 @@
 CMRC_DECLARE(mantis);
 
 namespace mb {
+    namespace {
+        // Reads a file rule from the request, falling back to the stored one.
+        json fileRuleUpdate(const json &rules, const json &catalog, const char *key, const char *stored_key) {
+            const bool has_stored = catalog.contains(stored_key) && catalog[stored_key].is_string();
+            if (!rules.contains(key))
+                return has_stored ? json::parse(catalog[stored_key].get<std::string>()) : json::object();
+
+            const auto rule = MbAccessRule::fromJSON(rules[key]);
+            if (rule.mode() == "custom") {
+                bool unchanged = false;
+                if (has_stored) {
+                    const auto stored = json::parse(catalog[stored_key].get<std::string>(), nullptr, false);
+                    unchanged = stored.is_object() && stored.contains("mode") && stored["mode"] == "custom" &&
+                                stored.contains("expr") && stored["expr"] == rule.expr();
+                }
+                if (!unchanged) {
+                    if (const auto err = Expr::validate(rule.expr(), true))
+                        throw MbException(400, fmt::format("Invalid {} rule expression: {}", key, *err));
+                }
+            }
+            return rule.toJSON();
+        }
+    }
+
     MbRouter::MbRouter(const MantisBase &app)
         : MbAppMixin(app),
           m_sseMgr(std::make_unique<MbSSEMgr>(app)),
@@ -369,6 +394,7 @@ namespace mb {
         Get("/api/v1/schemas/:schema_name_or_id", schemaGetOneHandler(), schemaItemReadMiddleware);
         Patch("/api/v1/schemas/:schema_name_or_id", schemaPatchHandler(), schemaItemMutateMiddleware);
         Delete("/api/v1/schemas/:schema_name_or_id", schemaDeleteHandler(), schemaItemMutateMiddleware);
+        Post("/api/v1/rules/check", ruleCheckHandler(), adminAuth);
     }
 
     void MbRouter::registerEntityRoutes() {
@@ -707,11 +733,7 @@ namespace mb {
                 const auto &body = req.jsonBody();
                 const json &rules = body.contains("rules") && body["rules"].is_object() ? body["rules"] : body;
                 auto parse_rule = [&](const char *key, const char *stored_key) {
-                    if (rules.contains(key))
-                        return MbAccessRule::fromJSON(rules[key]).toJSON();
-                    if (catalog->contains(stored_key) && (*catalog)[stored_key].is_string())
-                        return json::parse((*catalog)[stored_key].get<std::string>());
-                    return json::object();
+                    return fileRuleUpdate(rules, *catalog, key, stored_key);
                 };
                 const auto get_rule = parse_rule("get", "get_rule");
                 const auto update_rule = parse_rule("update", "update_rule");
@@ -917,11 +939,7 @@ namespace mb {
                 const auto &body = req.jsonBody();
                 const json &rules = body.contains("rules") && body["rules"].is_object() ? body["rules"] : body;
                 auto parse_rule = [&](const char *key, const char *stored_key) {
-                    if (rules.contains(key))
-                        return MbAccessRule::fromJSON(rules[key]).toJSON();
-                    if (catalog->contains(stored_key) && (*catalog)[stored_key].is_string())
-                        return json::parse((*catalog)[stored_key].get<std::string>());
-                    return json::object();
+                    return fileRuleUpdate(rules, *catalog, key, stored_key);
                 };
                 const auto get_rule = parse_rule("get", "get_rule");
                 const auto update_rule = parse_rule("update", "update_rule");

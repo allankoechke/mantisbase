@@ -388,7 +388,7 @@ TEST_F(IntegrationAuthExtendedTest, CustomRuleDeniesAccess) {
         {"type", "base"},
         {
             "rules", {
-                {"list", {{"mode", "custom"}, {"expr", "auth.entity == \"mb_admins\""}}},
+                {"list", {{"mode", "custom"}, {"expr", "@auth.entity == \"mb_admins\""}}},
                 {"get", {{"mode", "public"}}},
                 {"add", {{"mode", "public"}}},
                 {"update", {{"mode", "public"}}},

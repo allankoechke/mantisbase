@@ -307,6 +307,12 @@ TEST_F(IntegrationFilesTest, ProtectedFieldsAndPerFileRuleOverrides) {
     const auto public_name = nlohmann::json::parse(first->body)["data"]["document"].get<std::string>();
     const auto private_name = nlohmann::json::parse(second->body)["data"]["document"].get<std::string>();
 
+    auto invalid = client->Patch("/api/v1/files/file_docs/" + private_name, adminHeaders(),
+                                 nlohmann::json{{"get", {{"mode", "custom"}, {"expr", "auth.id == @record.owner"}}}}.dump(),
+                                 "application/json");
+    ASSERT_TRUE(invalid != nullptr);
+    EXPECT_EQ(invalid->status, 400) << invalid->body;
+
     auto patched = client->Patch("/api/v1/files/file_docs/" + private_name, adminHeaders(),
                                  nlohmann::json{{"get", {{"mode", "auth"}}}}.dump(), "application/json");
     ASSERT_TRUE(patched != nullptr);
@@ -385,6 +391,12 @@ TEST_F(IntegrationFilesTest, CustomScriptFilesRequireAuthAndOwner) {
     auto other_get = client->Get("/api/v1/files/@scripts/" + stored, {{"Authorization", "Bearer " + user_token}});
     ASSERT_TRUE(other_get != nullptr);
     EXPECT_EQ(other_get->status, 403) << other_get->body;
+
+    auto invalid = client->Patch("/api/v1/files/@scripts/" + stored, adminHeaders(),
+                                 nlohmann::json{{"get", {{"mode", "custom"}, {"expr", "@auth.nope == 1"}}}}.dump(),
+                                 "application/json");
+    ASSERT_TRUE(invalid != nullptr);
+    EXPECT_EQ(invalid->status, 400) << invalid->body;
 
     auto opened = client->Patch("/api/v1/files/@scripts/" + stored, adminHeaders(),
                                 nlohmann::json{{"get", {{"mode", "auth"}}}}.dump(), "application/json");

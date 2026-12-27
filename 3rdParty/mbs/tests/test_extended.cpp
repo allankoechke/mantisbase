@@ -234,9 +234,9 @@ TEST_CASE("comments throughout expression", "[comments]") {
   REQUIRE(ev("3 + // c\n4", json::object()) == 7.0);
 }
 
-TEST_CASE("block comments are not supported (use // only)", "[comments]") {
-  // `/` is division; `/*` is not a block comment opener.
+TEST_CASE("comments", "[comments]") {
   require_test_fail("1 / * 2");
+  require_test_ok("1 /* block */ + 1");
   require_test_ok("// line comment only\n1+1");
 }
 

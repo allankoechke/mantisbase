@@ -390,9 +390,9 @@ TEST_F(IntegrationSchemaTest, SchemaWithAccessRules) {
             "rules", {
                 {"list", {{"mode", "public"}}},
                 {"get", {{"mode", "auth"}}},
-                {"add", {{"mode", "custom"}, {"expr", "auth.id != null"}}},
+                {"add", {{"mode", "custom"}, {"expr", "@auth.id != null"}}},
                 {"update", {{"mode", ""}}},
-                {"delete", {{"mode", "custom"}, {"expr", "auth.entity == 'mb_admins'"}}},
+                {"delete", {{"mode", "custom"}, {"expr", "@auth.entity == 'mb_admins'"}}},
             },
         },
         {
@@ -411,9 +411,92 @@ TEST_F(IntegrationSchemaTest, SchemaWithAccessRules) {
     auto response = nlohmann::json::parse(res->body);
     EXPECT_EQ(response["data"]["schema"]["rules"]["list"]["mode"], "public");
     EXPECT_EQ(response["data"]["schema"]["rules"]["add"]["mode"], "custom");
-    EXPECT_EQ(response["data"]["schema"]["rules"]["add"]["expr"], "auth.id != null");
+    EXPECT_EQ(response["data"]["schema"]["rules"]["add"]["expr"], "@auth.id != null");
 
     client->Delete("/api/v1/schemas/test_schema_rules", headers);
+}
+
+TEST_F(IntegrationSchemaTest, InvalidRuleExpressionsAreRejected) {
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+    const auto custom = [](const std::string &expr) {
+        return nlohmann::json{{"mode", "custom"}, {"expr", expr}};
+    };
+    nlohmann::json schema = {
+        {"name", "test_schema_rules"},
+        {"type", "base"},
+        {"rules", {{"add", custom("auth.id != null")}}},
+        {"fields", nlohmann::json::array({{{"name", "title"}, {"type", "string"}}})}
+    };
+
+    auto res = client->Post("/api/v1/schemas", headers, schema.dump(), "application/json");
+    ASSERT_TRUE(res != nullptr);
+    EXPECT_EQ(res->status, 400) << res->body;
+
+    schema["rules"]["add"] = custom("@auth.id != null");
+    res = client->Post("/api/v1/schemas", headers, schema.dump(), "application/json");
+    ASSERT_TRUE(res != nullptr);
+    ASSERT_EQ(res->status, 201) << res->body;
+    const auto created = nlohmann::json::parse(res->body)["data"];
+
+    const nlohmann::json bad = {{"rules", {{"update", custom("@auth.idd == 'x'")}}}};
+    res = client->Patch("/api/v1/schemas/test_schema_rules", headers, bad.dump(), "application/json");
+    ASSERT_TRUE(res != nullptr);
+    EXPECT_EQ(res->status, 400) << res->body;
+
+    // A legacy expression already in storage still loads and survives unrelated updates.
+    nlohmann::json stored = created["schema"];
+    stored["rules"]["list"] = custom("auth.id != null");
+    const auto id = created["id"].get<std::string>();
+    {
+        const auto sql = mantis().db().session();
+        *sql << "UPDATE mb_tables SET schema = :schema WHERE id = :id", soci::use(stored), soci::use(id);
+    }
+
+    res = client->Get("/api/v1/schemas/test_schema_rules", headers);
+    ASSERT_TRUE(res != nullptr);
+    EXPECT_EQ(res->status, 200) << res->body;
+
+    const nlohmann::json unrelated = {
+        {"rules", {{"list", custom("auth.id != null")}, {"get", custom("@record.title == 'x'")}}}
+    };
+    res = client->Patch("/api/v1/schemas/test_schema_rules", headers, unrelated.dump(), "application/json");
+    ASSERT_TRUE(res != nullptr);
+    EXPECT_EQ(res->status, 200) << res->body;
+
+    const nlohmann::json changed = {{"rules", {{"list", custom("auth.id == null")}}}};
+    res = client->Patch("/api/v1/schemas/test_schema_rules", headers, changed.dump(), "application/json");
+    ASSERT_TRUE(res != nullptr);
+    EXPECT_EQ(res->status, 400) << res->body;
+
+    client->Delete("/api/v1/schemas/test_schema_rules", headers);
+}
+
+TEST_F(IntegrationSchemaTest, RuleCheckEndpoint) {
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+    const nlohmann::json body = {
+        {"expr", "auth.id != null"},
+        {"record", true},
+        {"fields", nlohmann::json::array({{{"name", "title"}, {"type", "string"}}})}
+    };
+
+    auto guest = client->Post("/api/v1/rules/check", body.dump(), "application/json");
+    ASSERT_TRUE(guest != nullptr);
+    EXPECT_EQ(guest->status, 401) << guest->body;
+
+    auto res = client->Post("/api/v1/rules/check", headers, body.dump(), "application/json");
+    ASSERT_TRUE(res != nullptr);
+    ASSERT_EQ(res->status, 200) << res->body;
+    const auto data = nlohmann::json::parse(res->body)["data"];
+    EXPECT_FALSE(data["valid"].get<bool>());
+    ASSERT_FALSE(data["diagnostics"].empty());
+    EXPECT_EQ(data["diagnostics"][0]["code"], "bare-identifier");
+    EXPECT_EQ(data["diagnostics"][0]["fix"]["replacement"], "@auth");
+    EXPECT_FALSE(data["catalog"].empty());
+    EXPECT_EQ(data["schema"]["record"]["fields"]["title"], "string");
+
+    res = client->Post("/api/v1/rules/check", headers, nlohmann::json{{"expr", 1}}.dump(), "application/json");
+    ASSERT_TRUE(res != nullptr);
+    EXPECT_EQ(res->status, 400) << res->body;
 }
 
 namespace {

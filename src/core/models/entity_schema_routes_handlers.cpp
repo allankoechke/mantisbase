@@ -1,5 +1,6 @@
 #include "../../include/mantisbase/core/models/entity_schema_routes.h"
 #include "../../include/mantisbase/core/models/entity_schema.h"
+#include "../../include/mantisbase/core/expr_evaluator.h"
 #include "../../include/mantisbase/mantisbase.h"
 
 namespace mb {
@@ -182,6 +183,41 @@ namespace mb {
                                  {"status", 500},
                                  {"error", "An internal error occurred."},
                                  {"data", json::object()}
+                             });
+            }
+        };
+    }
+
+    MbHandlerFn ruleCheckHandler() {
+        return [](const MbRequest &req, const MbResponse &res) {
+            try {
+                const auto &[body, err] = req.bodyAsJson();
+                if (!err.empty())
+                    throw MbException(400, err);
+                if (!body.is_object() || !body.contains("expr") || !body["expr"].is_string())
+                    throw MbException(400, "`expr` must be a string.");
+
+                const bool record = body.contains("record") && body["record"].is_boolean() &&
+                                    body["record"].get<bool>();
+                const json fields = body.contains("fields") ? body["fields"] : json::array();
+                const json user_fields = body.contains("userFields") ? body["userFields"] : json::array();
+                res.sendJSON(200, {
+                                 {"data", Expr::check(body["expr"].get<std::string>(), record, fields, user_fields)},
+                                 {"error", ""},
+                                 {"status", 200}
+                             });
+            } catch (const MbException &e) {
+                res.sendJSON(e.code(), {
+                                 {"data", json::object()},
+                                 {"error", e.what()},
+                                 {"status", e.code()}
+                             });
+            } catch (const std::exception &e) {
+                req.mbApp().logger().critical("Access", "Rule Check Error", fmt::format("Rule check error: {}", e.what()));
+                res.sendJSON(500, {
+                                 {"data", json::object()},
+                                 {"error", "An internal error occurred."},
+                                 {"status", 500}
                              });
             }
         };

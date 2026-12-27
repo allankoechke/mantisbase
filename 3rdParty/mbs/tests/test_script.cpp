@@ -99,10 +99,10 @@ TEST_CASE("context variable missing is null", "[eval]") {
   REQUIRE(std::get<EvalOk>(r).value.is_null());
 }
 
-TEST_CASE("len on number returns number", "[builtin]") {
+TEST_CASE("len on number returns null", "[builtin]") {
   auto r = eval_val(R"( (5).len() )", json::object());
   REQUIRE(std::holds_alternative<EvalOk>(r));
-  REQUIRE(std::get<EvalOk>(r).value == 5.0);
+  REQUIRE(std::get<EvalOk>(r).value.is_null());
 }
 
 TEST_CASE("array literal has membership", "[eval]") {
@@ -119,16 +119,16 @@ TEST_CASE("short-circuit and skips rhs", "[eval]") {
   REQUIRE(std::get<EvalOk>(r).value == false);
 }
 
-TEST_CASE("string repeat with huge count returns null", "[security]") {
+TEST_CASE("string repeat with huge count is an error", "[security]") {
   auto r = eval_val(R"("x" * 999999999)", json::object());
-  REQUIRE(std::holds_alternative<EvalOk>(r));
-  REQUIRE(std::get<EvalOk>(r).value.is_null());
+  REQUIRE(std::holds_alternative<EvalErr>(r));
+  REQUIRE(std::get<EvalErr>(r).error.find("limit") != std::string::npos);
 }
 
-TEST_CASE("number * string with huge count returns null", "[security]") {
+TEST_CASE("number * string with huge count is an error", "[security]") {
   auto r = eval_val(R"(999999999 * "y")", json::object());
-  REQUIRE(std::holds_alternative<EvalOk>(r));
-  REQUIRE(std::get<EvalOk>(r).value.is_null());
+  REQUIRE(std::holds_alternative<EvalErr>(r));
+  REQUIRE(std::get<EvalErr>(r).error.find("limit") != std::string::npos);
 }
 
 TEST_CASE("deeply nested parentheses throw parse depth error", "[security]") {
@@ -197,12 +197,12 @@ TEST_CASE("NaN/Infinity from arithmetic returns null (S4)", "[security]") {
   }
 }
 
-TEST_CASE("string concatenation exceeding MAX_STRING_SIZE returns null (S6)", "[security]") {
+TEST_CASE("string concatenation exceeding the string limit is an error (S6)", "[security]") {
   std::string big(600000, 'a');
   json ctx = {{"s1", big}, {"s2", big}};
   auto r = eval_val(R"(@s1 + @s2)", ctx);
-  REQUIRE(std::holds_alternative<EvalOk>(r));
-  REQUIRE(std::get<EvalOk>(r).value.is_null());
+  REQUIRE(std::holds_alternative<EvalErr>(r));
+  REQUIRE(std::get<EvalErr>(r).error.find("limit") != std::string::npos);
 }
 
 TEST_CASE("max_source_length rejects oversized input (S7)", "[security]") {
@@ -226,7 +226,7 @@ TEST_CASE("max_source_length rejects oversized input (S7)", "[security]") {
     REQUIRE_FALSE(t.ok);
     REQUIRE(t.error.find("exceeds maximum length") != std::string::npos);
   }
-  SECTION("zero max_source_length means unlimited") {
+  SECTION("zero max_source_length uses the default") {
     auto r = eval_val("1 + 2", json::object(), 0);
     REQUIRE(std::holds_alternative<EvalOk>(r));
     REQUIRE(std::get<EvalOk>(r).value == 3.0);

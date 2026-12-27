@@ -1335,6 +1335,43 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /rules/check:
+    post:
+      operationId: postRulesCheck
+      tags: [Schemas]
+      summary: Check a custom access rule expression
+      description: >
+        Returns diagnostics for an expression together with the context schema
+        and the catalog of available methods and functions. Admin only.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RuleCheckRequest"
+      responses:
+        "200":
+          description: Check result
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/RuleCheckResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /files/{entity}/{file}:
     get:
       operationId: getFilesEntityFile
@@ -2982,12 +3019,109 @@ components:
           enum: ["", public, auth, custom]
         expr:
           type: string
-          description: Expression evaluated when mode is `custom`.
+          description: >
+            Expression evaluated when mode is `custom`, for example
+            `@auth.id == @req.body.owner`. Invalid expressions are rejected with 400.
         entity:
           type: string
           description: >
             Comma-separated auth entity filter for `auth` mode only
             (e.g. `users`, `users,editors`, `!guests`). Omit for any authenticated user.
+
+    RuleCheckField:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+          description: MantisBase field type.
+
+    RuleCheckRequest:
+      type: object
+      required: [expr]
+      properties:
+        expr:
+          type: string
+        record:
+          type: boolean
+          default: false
+          description: Allow `@record`, as file rules and the get, update and delete entity rules do.
+        fields:
+          type: array
+          description: Entity fields suggested on `@req.body` and `@record`.
+          items:
+            $ref: "#/components/schemas/RuleCheckField"
+        userFields:
+          type: array
+          description: Auth entity fields suggested on `@auth.user`.
+          items:
+            $ref: "#/components/schemas/RuleCheckField"
+
+    RuleDiagnostic:
+      type: object
+      properties:
+        severity:
+          type: string
+          enum: [error, warning, hint]
+        code:
+          type: string
+        message:
+          type: string
+        start:
+          type: integer
+          description: Start offset in UTF-16 code units.
+        end:
+          type: integer
+          description: End offset in UTF-16 code units.
+        line:
+          type: integer
+        column:
+          type: integer
+        fix:
+          type: object
+          nullable: true
+          properties:
+            title:
+              type: string
+            start:
+              type: integer
+            end:
+              type: integer
+            replacement:
+              type: string
+
+    RuleCheckResult:
+      type: object
+      properties:
+        valid:
+          type: boolean
+        diagnostics:
+          type: array
+          items:
+            $ref: "#/components/schemas/RuleDiagnostic"
+        catalog:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              method:
+                type: boolean
+              signature:
+                type: string
+              receiver:
+                type: string
+              returns:
+                type: string
+              doc:
+                type: string
+        schema:
+          type: object
+          additionalProperties: true
+          description: Context variables available to the expression.
 
     EntitySchema:
       type: object

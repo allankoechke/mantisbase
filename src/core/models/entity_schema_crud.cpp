@@ -13,6 +13,7 @@
 #include <unordered_set>
 
 #include "mantisbase/core/exceptions.h"
+#include "mantisbase/core/expr_evaluator.h"
 #include "mantisbase/core/migrations.h"
 #include "mantisbase/core/realtime.h"
 #include "mantisbase/core/database.h"
@@ -23,6 +24,32 @@
 
 namespace mb {
     namespace {
+        // Rejects invalid custom rules that are new or changed.
+        void validateRuleExpressions(const MbEntitySchema &next, const MbEntitySchema *previous = nullptr) {
+            struct Rule {
+                const char *name;
+                MbAccessRule (MbEntitySchema::*get)() const;
+                bool record; // Inherited by file access, which provides @record.
+            };
+            static constexpr Rule rules[] = {
+                {"list", &MbEntitySchema::listRule, false},
+                {"get", &MbEntitySchema::getRule, true},
+                {"add", &MbEntitySchema::addRule, false},
+                {"update", &MbEntitySchema::updateRule, true},
+                {"delete", &MbEntitySchema::deleteRule, true},
+            };
+            for (const auto &rule: rules) {
+                const auto current = (next.*rule.get)();
+                if (current.mode() != "custom") continue;
+                if (previous) {
+                    const auto stored = (previous->*rule.get)();
+                    if (stored.mode() == "custom" && stored.expr() == current.expr()) continue;
+                }
+                if (const auto err = Expr::validate(current.expr(), rule.record))
+                    throw MbException(400, fmt::format("Invalid {} rule expression: {}", rule.name, *err));
+            }
+        }
+
         struct SchemaTx {
             std::shared_ptr<soci::session> sql;
             std::optional<soci::transaction> tr;
@@ -518,6 +545,7 @@ namespace mb {
         try {
             if (const auto err = new_table.validate(); err.has_value())
                 throw MbException(400, err.value());
+            validateRuleExpressions(new_table);
 
             const auto id = new_table.id();
             const auto schema = new_table.toJSON();
@@ -620,6 +648,7 @@ namespace mb {
             // Validate new object
             if (auto err = new_entity.validate(); err.has_value())
                 throw MbException(400, err.value());
+            validateRuleExpressions(new_entity, &old_entity);
 
             // SQLite triggers still name the old columns, so drop them before
             // ALTER/rebuild and recreate them after the schema is saved.

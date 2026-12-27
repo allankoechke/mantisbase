@@ -1,0 +1,80 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "mbs",
+  "scopeName": "source.mbs",
+  "fileTypes": ["mbs"],
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#template" },
+    { "include": "#numbers" },
+    { "include": "#variables" },
+    { "include": "#members" },
+    { "include": "#keywords" },
+    { "include": "#functions" },
+    { "include": "#operators" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        { "name": "comment.line.double-slash.mbs", "match": "//.*$" },
+        { "name": "comment.block.mbs", "begin": "/\\*", "end": "\\*/" }
+      ]
+    },
+    "escape": { "name": "constant.character.escape.mbs", "match": "\\\\(u[0-9a-fA-F]{4}|.)" },
+    "strings": {
+      "patterns": [
+        { "name": "string.quoted.double.mbs", "begin": "\"", "end": "\"", "patterns": [{ "include": "#escape" }] },
+        { "name": "string.quoted.single.mbs", "begin": "'", "end": "'", "patterns": [{ "include": "#escape" }] }
+      ]
+    },
+    "template": {
+      "name": "string.template.mbs",
+      "begin": "`",
+      "end": "`",
+      "patterns": [
+        { "include": "#escape" },
+        {
+          "name": "meta.template.expression.mbs",
+          "begin": "\\$\\{",
+          "end": "\\}",
+          "beginCaptures": { "0": { "name": "punctuation.definition.template-expression.begin.mbs" } },
+          "endCaptures": { "0": { "name": "punctuation.definition.template-expression.end.mbs" } },
+          "contentName": "source.mbs",
+          "patterns": [{ "include": "$self" }]
+        }
+      ]
+    },
+    "numbers": {
+      "name": "constant.numeric.mbs",
+      "match": "(\\b[0-9]+(\\.[0-9]+)?|\\.[0-9]+)([eE][+-]?[0-9]+)?"
+    },
+    "variables": { "name": "variable.other.mbs", "match": "@[A-Za-z_][A-Za-z0-9_]*" },
+    "members": {
+      "patterns": [
+        {
+          "match": "(\\.)\\s*([A-Za-z_][A-Za-z0-9_]*)(?=\\s*\\()",
+          "captures": { "1": { "name": "punctuation.accessor.mbs" }, "2": { "name": "entity.name.function.method.mbs" } }
+        },
+        {
+          "match": "(\\.)\\s*([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": { "1": { "name": "punctuation.accessor.mbs" }, "2": { "name": "variable.other.property.mbs" } }
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        { "name": "constant.language.mbs", "match": "\\b(true|false|null)\\b" },
+        { "name": "keyword.operator.word.mbs", "match": "\\b(not\\s+)?in\\b" },
+        { "name": "storage.type.mbs", "match": "\\blet\\b" }
+      ]
+    },
+    "functions": { "name": "entity.name.function.mbs", "match": "\\b[A-Za-z_][A-Za-z0-9_]*(?=\\s*\\()" },
+    "operators": {
+      "patterns": [
+        { "name": "storage.type.function.arrow.mbs", "match": "=>" },
+        { "name": "keyword.operator.mbs", "match": "==|!=|<=|>=|&&|\\|\\||\\?\\?|[-+*/%^<>!?=]" }
+      ]
+    }
+  }
+}
