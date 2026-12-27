@@ -9,6 +9,7 @@
   import LoginPage from './pages/LoginPage.svelte'
   import SetupPage from './pages/SetupPage.svelte'
   import LogsPage from './pages/LogsPage.svelte'
+  import FilesPage from './pages/FilesPage.svelte'
   import SettingsPage from './pages/SettingsPage.svelte'
   import AdminsPage from './pages/AdminsPage.svelte'
   import ApiKeysPage from './pages/ApiKeysPage.svelte'
@@ -209,6 +210,8 @@
             <span>{route.name === 'admins-keys' ? 'API keys' : 'Accounts'}</span>
           {:else if route.name === 'logs'}
             <span>Logs</span>
+          {:else if route.name === 'files'}
+            <span>Files</span>
           {:else}
             <span>Entities</span>
           {/if}
@@ -226,6 +229,8 @@
             Admins
           {:else if route.name === 'logs'}
             Logs
+          {:else if route.name === 'files'}
+            Files
           {:else}
             Select an entity
           {/if}
@@ -265,6 +270,8 @@
       <EntitySettings entity={route.params.name} />
     {:else if route.name === 'logs'}
       <LogsPage />
+    {:else if route.name === 'files'}
+      <FilesPage />
     {:else if route.name === 'settings' && route.params.section === 'oauth'}
       <OAuthPage />
     {:else if route.name === 'settings' && (route.params.section === 'backups' || route.params.section === 'updates')}
