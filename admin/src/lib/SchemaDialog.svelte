@@ -6,7 +6,19 @@
   import IconBtn from './IconBtn.svelte'
   import { navigate } from './router'
   import { bumpSchemas, loadSchemas } from './schemas.svelte'
-  import { FIELD_TYPES, isValidName, systemFieldsFor, type EntityType, type SchemaRecord } from './types'
+  import AuthFlagsEditor from './AuthFlagsEditor.svelte'
+  import RuleEditor from './RuleEditor.svelte'
+  import { ruleDraft, ruleNamesFor, rulePayload, type RuleName } from './rules'
+  import {
+    FIELD_TYPES,
+    isValidName,
+    systemFieldsFor,
+    type AccessRule,
+    type AuthFlags,
+    type EntityRules,
+    type EntityType,
+    type SchemaRecord,
+  } from './types'
 
   let { onClose }: { onClose: () => void } = $props()
 
@@ -18,6 +30,16 @@
   let schemas = $state<SchemaRecord[]>([])
   let error = $state('')
   let saving = $state(false)
+  let hasApi = $state(true)
+  let auth = $state<AuthFlags>({ password: true, otp: false, oauth: false, requireEmailVerification: false })
+  let rules = $state<Record<RuleName, AccessRule>>({
+    list: ruleDraft(),
+    get: ruleDraft(),
+    add: ruleDraft(),
+    update: ruleDraft(),
+    delete: ruleDraft(),
+  })
+  const ruleNames = $derived(ruleNamesFor(type))
 
   const nameOk = $derived(isValidName(name))
   const selfFields = $derived([
@@ -75,25 +97,14 @@
     }
     saving = true
     try {
-      const body: Record<string, unknown> = { name, type }
+      const ruleBody: EntityRules = {}
+      for (const ruleName of ruleNames) ruleBody[ruleName] = rulePayload(rules[ruleName])
+      const body: Record<string, unknown> = { name, type, has_api: hasApi, rules: ruleBody }
       if (type === 'view') {
         body.view_query = viewQuery
-        body.rules = {
-          list: { mode: 'public', expr: '' },
-          get: { mode: 'public', expr: '' },
-        }
       } else {
         body.fields = namedFields.map((field) => fieldPayload(field, undefined, name))
-        body.rules = {
-          list: { mode: '', expr: '' },
-          get: { mode: '', expr: '' },
-          add: { mode: '', expr: '' },
-          update: { mode: '', expr: '' },
-          delete: { mode: '', expr: '' },
-        }
-        if (type === 'auth') {
-          body.auth = { password: true, otp: false, oauth: false, requireEmailVerification: false }
-        }
+        if (type === 'auth') body.auth = auth
       }
       await apiPost('/api/v1/schemas', body)
       bumpSchemas()
@@ -175,8 +186,30 @@
         {/each}
       </div>
     {/if}
+    <details class="section-toggle">
+      <summary>API access{hasApi ? '' : ' · off'}</summary>
+      <label class="toggle-row">
+        <span>Expose REST API</span>
+        <input class="switch" type="checkbox" bind:checked={hasApi} />
+      </label>
+      <p class="hint-text">Turn this off for internal tables. Record routes then return 404 for everyone.</p>
+    </details>
+    {#if type === 'auth'}
+      <details class="section-toggle">
+        <summary>Auth methods</summary>
+        <AuthFlagsEditor bind:auth />
+      </details>
+    {/if}
+    <details class="section-toggle">
+      <summary>Access rules</summary>
+      <div>
+        {#each ruleNames as ruleName (ruleName)}
+          <RuleEditor name={ruleName} bind:rule={rules[ruleName]} extraEntities={type === 'auth' && nameOk ? [name] : []} />
+        {/each}
+      </div>
+    </details>
     {#if error}
-      <p class="error-text">{error}</p>
+      <p class="notice bad">{error}</p>
     {/if}
     <div class="dialog-actions">
       <button class="ghost" type="button" onclick={onClose}>Cancel</button>

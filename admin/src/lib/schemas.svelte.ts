@@ -89,15 +89,15 @@ export async function loadSchema(name: string, force = false): Promise<SchemaRec
   return record
 }
 
-export function storeSchema(record: SchemaRecord): void {
-  const index = schemaState.items.findIndex((item) => item.id === record.id)
+export function storeSchema(record: SchemaRecord, previousName = record.schema.name): void {
+  const index = schemaState.items.findIndex((item) => item.id === record.id || item.schema.name === previousName)
   if (index >= 0) schemaState.items[index] = record
   else if (schemaState.loaded) schemaState.items.push(record)
 }
 
 export async function patchSchema(name: string, body: Record<string, unknown>): Promise<SchemaRecord> {
   const record = await apiPatch<SchemaRecord>(`/api/v1/schemas/${encodeURIComponent(name)}`, body)
-  storeSchema(record)
+  storeSchema(record, name)
   return record
 }
 

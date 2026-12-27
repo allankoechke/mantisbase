@@ -2,7 +2,7 @@
   import { ApiError } from './api'
   import { navigate } from './router'
   import SchemaDialog from './SchemaDialog.svelte'
-  import { loadSchemas, schemaState } from './schemas.svelte'
+  import { loadSchemas, schemaState, settingsState } from './schemas.svelte'
 
   let {
     selected = '',
@@ -41,7 +41,15 @@
 <div class="pane">
   <div class="pane-head">
     <h2>Entities</h2>
-    <button class="ghost" type="button" onclick={() => (creating = true)}>+ New</button>
+    <button
+      class="ghost"
+      type="button"
+      disabled={settingsState.value?.disableSchemaMutations}
+      title={settingsState.value?.disableSchemaMutations ? 'Schema changes are disabled in Settings' : undefined}
+      onclick={() => (creating = true)}
+    >
+      + New
+    </button>
   </div>
   <input class="search" type="search" placeholder="Search entities..." bind:value={query} />
 
@@ -74,6 +82,9 @@
               <span class="meta">
                 <span class="badge">{item.schema.type}</span>
                 <span>{item.schema.fields?.length ?? 0} fields</span>
+                {#if item.schema.has_api === false}
+                  <span class="badge bad" title="REST API is turned off">no API</span>
+                {/if}
               </span>
             </span>
           </button>
@@ -182,8 +193,14 @@
     font-weight: 600;
   }
 
+  .badge.bad {
+    color: var(--mb-danger);
+  }
+
   .meta {
     display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     gap: 0.45rem;
     color: var(--mb-muted);
     font-size: 0.8rem;

@@ -17,7 +17,7 @@
   import { authState, logout, refreshSession } from './lib/auth.svelte'
   import { getHealth } from './lib/api'
   import ConfirmDialog from './lib/ConfirmDialog.svelte'
-  import { clearCaches, loadSchema, loadSettings } from './lib/schemas.svelte'
+  import { clearCaches, loadSchema, loadSettings, schemaState } from './lib/schemas.svelte'
   import { applyTheme, readStoredTheme, type ThemeName } from './lib/theme'
   import { hrefFor, matchRoute, navigate, startRouter, subscribeRoute, type RouteMatch } from './lib/router'
   import type { EntitySchema } from './lib/types'
@@ -33,6 +33,7 @@
   let keyCreateTick = $state(0)
   let entityType = $state<EntitySchema['type'] | ''>('')
 
+  const currentSchema = $derived(schemaState.items.find((item) => item.schema.name === route.params.name)?.schema)
   const onEntities = $derived(
     route.name === 'entities' || route.name === 'entity' || route.name === 'entity-settings',
   )
@@ -241,7 +242,7 @@
             href={hrefFor(`/entities/${encodeURIComponent(route.params.name)}/settings`)}
           />
           <IconBtn icon="docs" label="API docs" tone="view" onclick={() => (docsTick += 1)} />
-          {#if entityType && entityType !== 'view'}
+          {#if entityType && entityType !== 'view' && currentSchema?.has_api !== false}
             <button class="primary" type="button" onclick={() => (createTick += 1)}>+ New Record</button>
           {/if}
         </div>

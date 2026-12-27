@@ -8,6 +8,7 @@
   import IconBtn from './IconBtn.svelte'
   import Pager from './Pager.svelte'
   import RecordForm from './RecordForm.svelte'
+  import { hrefFor } from './router'
   import { loadSchema as fetchSchema } from './schemas.svelte'
   import { canFilterField, type EntitySchema, type ListPage, type SchemaField } from './types'
 
@@ -42,6 +43,7 @@
   let viewing = $state<Record<string, unknown> | null>(null)
   let selected = $state<string[]>([])
   const readOnly = $derived(schema?.type === 'view')
+  const apiOff = $derived(schema?.has_api === false)
   const mutationsReady = $derived(Boolean(schema) && schema?.type !== 'view')
 
   const inferredFields = $derived.by((): SchemaField[] => {
@@ -137,6 +139,7 @@
 
   $effect(() => {
     const topic = entity
+    if (apiOff) return
     const source = new EventSource(`/api/v1/realtime?topics=${encodeURIComponent(topic)}`, {
       withCredentials: true,
     })
@@ -167,6 +170,12 @@
     void (async () => {
       try {
         await loadSchema()
+        if (schema?.has_api === false) {
+          page = null
+          error = ''
+          loading = false
+          return
+        }
         await loadPage('')
       } catch (err) {
         error = err instanceof ApiError ? err.message : 'Could not load entity.'
@@ -236,7 +245,7 @@
     untrack(() => void (async () => {
       try {
         await loadSchema(true)
-        await loadPage(after)
+        if (schema?.has_api !== false) await loadPage(after)
       } catch (err) {
         error = err instanceof ApiError ? err.message : 'Could not reload records.'
       }
@@ -327,6 +336,18 @@
 </script>
 
 <div class="records">
+  {#if schema?.has_api === false}
+    <div class="card pad form-grid">
+      <h3>Records are unavailable</h3>
+      <p class="hint-text">
+        The REST API for {entity} is turned off, so its record routes return 404, even for admins. Turn on Expose REST
+        API in the entity settings to browse records here.
+      </p>
+      <div>
+        <a class="link" href={hrefFor(`/entities/${encodeURIComponent(entity)}/settings`)}>Open entity settings</a>
+      </div>
+    </div>
+  {:else}
   {#if readOnly}
     <p class="muted">View entities are read-only. Records come from the saved SQL query.</p>
   {/if}
@@ -476,6 +497,7 @@
       onPrev={prevPage}
       onNext={nextPage}
     />
+  {/if}
   {/if}
 
   <Drawer title={`View ${entity} record`} open={Boolean(viewing)} onClose={() => (viewing = null)}>
