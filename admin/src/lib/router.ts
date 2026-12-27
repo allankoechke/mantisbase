@@ -10,6 +10,7 @@ export type RouteMatch = {
     | 'logs'
     | 'files'
     | 'realtime'
+    | 'metrics'
     | 'admins'
     | 'admins-keys'
     | 'settings'
@@ -58,6 +59,7 @@ export function matchRoute(path = appPath()): RouteMatch {
   if (clean === '/entities') return { path: clean, name: 'entities', params: {} }
   if (clean === '/files') return { path: clean, name: 'files', params: {} }
   if (clean === '/realtime') return { path: clean, name: 'realtime', params: {} }
+  if (clean === '/metrics') return { path: clean, name: 'metrics', params: {} }
   if (clean === '/logs') return { path: clean, name: 'logs', params: {} }
   if (clean === '/admins') return { path: clean, name: 'admins', params: {} }
   if (clean === '/admins/keys' || clean === '/api-keys') {

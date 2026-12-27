@@ -11,6 +11,7 @@
   import LogsPage from './pages/LogsPage.svelte'
   import FilesPage from './pages/FilesPage.svelte'
   import RealtimePage from './pages/RealtimePage.svelte'
+  import MetricsPage from './pages/MetricsPage.svelte'
   import SettingsPage from './pages/SettingsPage.svelte'
   import AdminsPage from './pages/AdminsPage.svelte'
   import ApiKeysPage from './pages/ApiKeysPage.svelte'
@@ -220,6 +221,8 @@
             <span>Files</span>
           {:else if route.name === 'realtime'}
             <span>Realtime</span>
+          {:else if route.name === 'metrics'}
+            <span>Metrics</span>
           {:else}
             <span>Entities</span>
           {/if}
@@ -243,6 +246,8 @@
             Files
           {:else if route.name === 'realtime'}
             Realtime
+          {:else if route.name === 'metrics'}
+            Metrics
           {:else}
             Select an entity
           {/if}
@@ -295,6 +300,8 @@
       <FilesPage />
     {:else if route.name === 'realtime'}
       <RealtimePage />
+    {:else if route.name === 'metrics'}
+      <MetricsPage />
     {:else if route.name === 'settings' && route.params.section === 'oauth'}
       <OAuthPage />
     {:else if route.name === 'settings' && (route.params.section === 'backups' || route.params.section === 'updates')}

@@ -359,33 +359,48 @@ The MantisBase Admin Dashboard is a comprehensive web-based interface accessible
 ### Dashboard Features
 
 #### MbEntity Management
-- **Browse Entities** - View all entities (tables) in your database
-- **View Records** - Browse, search, and filter records in any entity
-- **Create Records** - Add new records through intuitive forms
-- **Edit Records** - Update existing records inline
+- **Browse Entities** - View all entities (tables) in your database. Entities with `has_api: false` are marked in the list.
+- **View Records** - Browse records in any entity and open a record detail drawer with expanded relations and opt-in secret reveal
+- **Create Records** - Add new records through forms that apply defaults, constraints, and validators
+- **Edit Records** - Update existing records, sending only the fields that changed
 - **Delete Records** - Remove records with confirmation
+- **Batch Operations** - Edit or delete selected records and import records from JSON through the batch API
 
 #### Schema Management
-- **Schema Builder** - Create and configure entity schemas visually
-- **Field Management** - Add, edit, and remove fields with type selection
+- **Schema Builder** - Create and configure entity schemas visually, rename entities, and toggle `has_api`
+- **Field Management** - Add, edit, and remove fields with types, constraints, validators, and file options
+- **Indexes** - Define and change indexes, including unique indexes
 - **Access Rules Configuration** - Set up access control rules with a user-friendly interface
-- **Foreign Key Setup** - Configure relationships between entities
+- **Foreign Key Setup** - Configure relationships between entities, including update and delete policies
 - **View MbEntity Support** - Create and manage SQL view entities
 
 #### Data Exploration
-- **Search & Filter** - Filter records with equality, range, `in`, `like`, and null checks
-- **Pagination** - Cursor pagination with `limit`, `after`, `filter`, and `sort`
+- **Search & Filter** - Combine filter conditions with equality, range, `in`, `like`, and null checks
+- **Sorting & Projection** - Sort by up to 5 columns and choose which columns to load
+- **Expand** - Show related records for foreign-key columns
+- **Pagination** - Cursor pagination with a configurable page size
 - **Real-time Updates** - The open table refreshes on insert, update, and delete
+- **API Docs** - Each entity has generated examples for its queries, batch writes, files, realtime topics, and enabled auth routes
+
+#### Files
+- **Record Files** - Upload, preview, append, remove, and replace files on records
+- **Per-file Rules** - Override `get`, `update`, and `delete` rules for a single file
+- **Custom Files** - Upload, list, secure, and delete custom files at `/mb/files`
 
 #### User Management
-- **Authentication Entities** - Manage auth-type entities
-- **User Accounts** - View and manage user accounts
+- **Authentication Entities** - Manage auth-type entities and their login methods
+- **User Accounts** - View and manage user accounts and send verification and password-reset emails
 - **Admin Accounts** - Manage admin users
+- **API Keys** - Create and revoke admin and user API keys with expiry and permissions
+- **OAuth** - Configure OAuth providers and enable them per entity
 
 #### System Management
-- **Logs Viewer** - Access system logs directly from the dashboard
+- **Realtime** - Manage channels and inspect live events over SSE or WebSocket at `/mb/realtime`
+- **Metrics** - View request, latency, and database metrics at `/mb/metrics` when metrics are enabled
+- **Logs Viewer** - Filter system logs by level and time and inspect their details
 - **Health Status** - Monitor system health
 - **Configuration** - View and manage system settings, including SMTP credentials at `/mb/settings/smtp`
+- **Backups & Updates** - Create backups and check for or apply server updates
 
 ### Accessing the Dashboard
 
