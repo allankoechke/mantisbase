@@ -24,7 +24,7 @@
   let after = $state('')
   let filtersOpen = $state(false)
   let filterField = $state('')
-  let filterValue = $state('')
+  let filterValue = $state<string | number | null>('')
   let filterBool = $state('true')
   let appliedFilter = $state<Record<string, unknown> | null>(null)
   let columnsOpen = $state(false)
@@ -188,11 +188,12 @@
     const field = selectedFilterField
     if (!field) return
     try {
-      if (field.type !== 'bool' && filterValue.trim() === '') {
+      const raw = String(filterValue ?? '').trim()
+      if (field.type !== 'bool' && raw === '') {
         error = 'Enter a filter value.'
         return
       }
-      appliedFilter = { [field.name]: parseFilterValue(field, filterValue.trim()) }
+      appliedFilter = { [field.name]: parseFilterValue(field, raw) }
       cursorStack = []
       filtersOpen = false
       void loadPage('')

@@ -18,7 +18,8 @@
   const fields = $derived((schema.fields ?? []).filter((field) => isWritableField(field) || field.type === 'password' || field.type === 'secret'))
   const editing = $derived(Boolean(record))
 
-  let values = $state<Record<string, string>>({})
+  // Svelte stores a number (or null when empty) for inputs bound with type="number".
+  let values = $state<Record<string, string | number | null>>({})
   let bools = $state<Record<string, boolean>>({})
   let files = $state<Record<string, File[]>>({})
   let error = $state('')
@@ -54,7 +55,7 @@
 
   function parseField(field: SchemaField): unknown {
     if (field.type === 'bool') return Boolean(bools[field.name])
-    const raw = values[field.name] ?? ''
+    const raw = String(values[field.name] ?? '')
     if (field.type === 'password' || field.type === 'secret') {
       if (editing && (raw === '' || raw === '********')) return '********'
       return raw
