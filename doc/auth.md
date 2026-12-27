@@ -505,13 +505,21 @@ The middleware resolves the key, hydrates the user record, and sets the same `au
 
 ### MbEntity user endpoints
 
-Requires an authenticated session for the same auth entity (JWT from login).
+Requires an authenticated session for the same auth entity (JWT from login) or an admin session.
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | POST | `/api/v1/auth/<entity>/api-keys` | Create a key (returns one-time `key`) |
 | GET | `/api/v1/auth/<entity>/api-keys` | List keys (metadata only) |
 | DELETE | `/api/v1/auth/<entity>/api-keys/:id` | Revoke a key |
+
+Users manage only their own keys. Passing another user's `user_id` returns **403**.
+
+Admins can manage every key of the entity:
+
+- `GET /api/v1/auth/<entity>/api-keys` lists all keys for that entity. Add `?user_id=<id>` to list one user's keys.
+- `POST /api/v1/auth/<entity>/api-keys` requires `user_id` in the body. A missing `user_id` returns **400**, and an unknown user returns **404**.
+- `DELETE /api/v1/auth/<entity>/api-keys/:id` revokes any key of that entity.
 
 **Create request body:**
 
@@ -523,6 +531,8 @@ Requires an authenticated session for the same auth entity (JWT from login).
 }
 ```
 
+`expires_at` is a UTC timestamp in `YYYY-MM-DD HH:MM:SS` format. Leave it empty for a key that never expires.
+
 **Example:**
 
 ```bash
@@ -531,6 +541,12 @@ curl -X POST http://localhost:7070/api/v1/auth/users/api-keys \
   -H "Authorization: Bearer <jwt>" \
   -H "Content-Type: application/json" \
   -d '{"label": "CI pipeline"}'
+
+# Create a key for a user as an admin
+curl -X POST http://localhost:7070/api/v1/auth/users/api-keys \
+  -H "Authorization: Bearer <admin-jwt>" \
+  -H "Content-Type: application/json" \
+  -d '{"label": "CI pipeline", "user_id": "<user-id>"}'
 
 # Use the returned mb_sk_... key on API calls
 curl -H "Authorization: Bearer mb_sk_..." \

@@ -580,9 +580,15 @@ paths:
       operationId: getAuthEntityNameApiKeys
       tags: [Auth]
       summary: List entity user API keys
-      description: Returns metadata only; raw secrets are never included in list responses.
+      description: Returns metadata only; raw secrets are never included in list responses. Admins see every key for the entity, or one user's keys with `user_id`. Other callers see only their own keys.
       parameters:
         - $ref: "#/components/parameters/EntityName"
+        - name: user_id
+          in: query
+          required: false
+          description: Limit the list to one user's keys. Non-admin callers may only pass their own id.
+          schema:
+            type: string
       responses:
         "200":
           description: API key list
@@ -599,13 +605,15 @@ paths:
                           $ref: "#/components/schemas/ApiKeyMetadata"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "500":
           $ref: "#/components/responses/InternalError"
     post:
       operationId: postAuthEntityNameApiKeys
       tags: [Auth]
       summary: Create entity user API key
-      description: Returns the raw `mb_sk_...` secret once at creation time.
+      description: Returns the raw `mb_sk_...` secret once at creation time. Admins must pass `user_id` for an existing user of the entity. Other callers create keys only for themselves.
       parameters:
         - $ref: "#/components/parameters/EntityName"
       requestBody:
@@ -625,8 +633,14 @@ paths:
                     properties:
                       data:
                         $ref: "#/components/schemas/ApiKeyCreated"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -2895,8 +2909,11 @@ components:
           default: []
         expires_at:
           type: string
-          description: Optional UTC expiration timestamp. Empty or omitted means no expiration.
+          description: Optional UTC expiration timestamp in `YYYY-MM-DD HH:MM:SS` format. Empty or omitted means no expiration.
           default: ""
+        user_id:
+          type: string
+          description: Owner of the key. Required when an admin creates an entity user key, and optional on `/sys/api-keys`.
 
     ApiKeyCreated:
       allOf:

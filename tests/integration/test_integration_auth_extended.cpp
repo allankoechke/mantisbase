@@ -284,6 +284,87 @@ TEST_F(IntegrationAuthExtendedTest, AdminRevokesUserApiKeyViaEntityRoute) {
     EXPECT_EQ(revokeRes->status, 200);
 }
 
+TEST_F(IntegrationAuthExtendedTest, AdminListsAndCreatesUserApiKeys) {
+    TestHttp::Headers adminHeaders = {{"Authorization", "Bearer " + adminToken}};
+    TestHttp::Headers userHeaders = {{"Authorization", "Bearer " + userToken}};
+
+    const nlohmann::json other = {
+        {"name", "Other User"},
+        {"email", "other@example.com"},
+        {"password", TestConfig::getTestPassword()}
+    };
+    auto otherRes = client->Post("/api/v1/entities/test_users", adminHeaders, other.dump(), "application/json");
+    ASSERT_TRUE(otherRes != nullptr);
+    ASSERT_EQ(otherRes->status, 201);
+    const auto otherId = parseBody(*otherRes)["data"]["id"].get<std::string>();
+
+    auto ownRes = client->Post("/api/v1/auth/test_users/api-keys", userHeaders,
+                               R"({"label":"own key"})", "application/json");
+    ASSERT_TRUE(ownRes != nullptr);
+    ASSERT_EQ(ownRes->status, 201);
+    const auto own = parseBody(*ownRes)["data"];
+    const auto ownId = own["id"].get<std::string>();
+    const auto userId = own["user_id"].get<std::string>();
+
+    auto missingRes = client->Post("/api/v1/auth/test_users/api-keys", adminHeaders,
+                                   R"({"label":"no owner"})", "application/json");
+    ASSERT_TRUE(missingRes != nullptr);
+    EXPECT_EQ(missingRes->status, 400);
+
+    auto unknownRes = client->Post("/api/v1/auth/test_users/api-keys", adminHeaders,
+                                   R"({"label":"ghost","user_id":"does-not-exist"})", "application/json");
+    ASSERT_TRUE(unknownRes != nullptr);
+    EXPECT_EQ(unknownRes->status, 404);
+
+    const nlohmann::json forOther = {{"label", "admin issued"}, {"user_id", otherId}};
+    auto issuedRes = client->Post("/api/v1/auth/test_users/api-keys", adminHeaders, forOther.dump(),
+                                  "application/json");
+    ASSERT_TRUE(issuedRes != nullptr);
+    ASSERT_EQ(issuedRes->status, 201);
+    const auto issued = parseBody(*issuedRes)["data"];
+    EXPECT_EQ(issued["user_id"].get<std::string>(), otherId);
+    const auto issuedId = issued["id"].get<std::string>();
+
+    auto allRes = client->Get("/api/v1/auth/test_users/api-keys", adminHeaders);
+    ASSERT_TRUE(allRes != nullptr);
+    ASSERT_EQ(allRes->status, 200);
+    const auto all = parseBody(*allRes)["data"];
+    bool sawOwn = false;
+    bool sawIssued = false;
+    for (const auto &key: all) {
+        sawOwn = sawOwn || key["id"] == ownId;
+        sawIssued = sawIssued || key["id"] == issuedId;
+    }
+    EXPECT_TRUE(sawOwn);
+    EXPECT_TRUE(sawIssued);
+
+    auto filteredRes = client->Get("/api/v1/auth/test_users/api-keys?user_id=" + otherId, adminHeaders);
+    ASSERT_TRUE(filteredRes != nullptr);
+    ASSERT_EQ(filteredRes->status, 200);
+    const auto filtered = parseBody(*filteredRes)["data"];
+    ASSERT_EQ(filtered.size(), 1u);
+    EXPECT_EQ(filtered[0]["id"].get<std::string>(), issuedId);
+
+    auto foreignList = client->Get("/api/v1/auth/test_users/api-keys?user_id=" + otherId, userHeaders);
+    ASSERT_TRUE(foreignList != nullptr);
+    EXPECT_EQ(foreignList->status, 403);
+
+    auto foreignCreate = client->Post("/api/v1/auth/test_users/api-keys", userHeaders, forOther.dump(),
+                                      "application/json");
+    ASSERT_TRUE(foreignCreate != nullptr);
+    EXPECT_EQ(foreignCreate->status, 403);
+
+    auto selfList = client->Get("/api/v1/auth/test_users/api-keys?user_id=" + userId, userHeaders);
+    ASSERT_TRUE(selfList != nullptr);
+    ASSERT_EQ(selfList->status, 200);
+    for (const auto &key: parseBody(*selfList)["data"]) {
+        EXPECT_EQ(key["user_id"].get<std::string>(), userId);
+    }
+
+    client->Delete("/api/v1/auth/test_users/api-keys/" + ownId, adminHeaders);
+    client->Delete("/api/v1/auth/test_users/api-keys/" + issuedId, adminHeaders);
+}
+
 // --- 403 permission tests ---
 
 TEST_F(IntegrationAuthExtendedTest, UserTokenOnAdminRouteReturns403) {
