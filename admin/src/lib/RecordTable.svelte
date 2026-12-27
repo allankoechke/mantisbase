@@ -2,6 +2,7 @@
   import { untrack } from 'svelte'
   import { apiDelete, apiGet, ApiError } from './api'
   import { apiDocs } from './apiDocs'
+  import ApiKeysPanel from './ApiKeysPanel.svelte'
   import { runBatch, type BatchResult } from './batch'
   import BatchDrawer from './BatchDrawer.svelte'
   import { confirmAction } from './confirm.svelte'
@@ -74,6 +75,7 @@
   let liveDetail = $state('')
   let live: SseConnection | null = null
   let selected = $state<string[]>([])
+  let keysFor = $state<{ id: string; label: string } | null>(null)
   let batch = $state<{ mode: 'edit' | 'import' | 'result'; ids?: string[]; result?: BatchResult } | null>(null)
   const readOnly = $derived(schema?.type === 'view')
   const apiOff = $derived(schema?.has_api === false)
@@ -268,6 +270,7 @@
     expanded = []
     selected = []
     batch = null
+    keysFor = null
     void (async () => {
       try {
         await loadSchema()
@@ -612,6 +615,14 @@
                 <td class="row-actions">
                   <IconBtn icon="view" label="View" tone="view" onclick={() => (viewing = { id: String(row.id), row })} />
                   {#if mutationsReady}
+                    {#if schema?.type === 'auth'}
+                      <IconBtn
+                        icon="key"
+                        label="API keys"
+                        tone="accent"
+                        onclick={() => (keysFor = { id: String(row.id), label: String(row.email || row.id) })}
+                      />
+                    {/if}
                     <IconBtn icon="edit" label="Edit" tone="edit" onclick={() => openEdit(row)} />
                     <IconBtn icon="delete" label="Delete" tone="delete" onclick={() => confirmDelete([String(row.id)])} />
                   {/if}
@@ -648,6 +659,12 @@
       }}
     />
   {/if}
+
+  <Drawer title={`API keys for ${keysFor?.label ?? ''}`} open={Boolean(keysFor)} xl onClose={() => (keysFor = null)}>
+    {#if keysFor}
+      <ApiKeysPanel {entity} userId={keysFor.id} userLabel={keysFor.label} />
+    {/if}
+  </Drawer>
 
   {#if batch && schema}
     <BatchDrawer

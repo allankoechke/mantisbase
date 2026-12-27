@@ -18,6 +18,7 @@
   import { authState, logout, refreshSession } from './lib/auth.svelte'
   import { getHealth } from './lib/api'
   import ConfirmDialog from './lib/ConfirmDialog.svelte'
+  import ApiKeysPanel from './lib/ApiKeysPanel.svelte'
   import { clearCaches, loadSchema, loadSettings, schemaState, settingsState } from './lib/schemas.svelte'
   import { applyTheme, readStoredTheme, type ThemeName } from './lib/theme'
   import { hrefFor, matchRoute, navigate, startRouter, subscribeRoute, type RouteMatch } from './lib/router'
@@ -36,8 +37,9 @@
 
   const currentSchema = $derived(schemaState.items.find((item) => item.schema.name === route.params.name)?.schema)
   const onEntities = $derived(
-    route.name === 'entities' || route.name === 'entity' || route.name === 'entity-settings',
+    route.name === 'entities' || route.name === 'entity' || route.name === 'entity-settings' || route.name === 'entity-keys',
   )
+  const onEntity = $derived(route.name === 'entity' || route.name === 'entity-settings' || route.name === 'entity-keys')
   const onAdmins = $derived(route.name === 'admins' || route.name === 'admins-keys')
   const onSettings = $derived(route.name === 'settings')
   const showSidebar = $derived(onEntities || onSettings)
@@ -137,7 +139,7 @@
   })
 
   $effect(() => {
-    const name = route.name === 'entity' || route.name === 'entity-settings' ? route.params.name : ''
+    const name = onEntity ? route.params.name : ''
     if (!name || !authState.authenticated) {
       entityType = ''
       return
@@ -183,7 +185,7 @@
       {#if onSettings}
         <SettingsNav section={route.params.section ?? 'general'} />
       {:else}
-        <EntityList selected={route.name === 'entity' || route.name === 'entity-settings' ? route.params.name : ''} />
+        <EntityList selected={onEntity ? route.params.name : ''} />
       {/if}
     {/snippet}
 
@@ -192,13 +194,16 @@
         <nav class="crumbs" aria-label="Breadcrumb">
           <a href={hrefFor('/entities')}>Dashboard</a>
           <span>›</span>
-          {#if route.name === 'entity' || route.name === 'entity-settings'}
+          {#if onEntity}
             <a href={hrefFor('/entities')}>Entities</a>
             <span>›</span>
             <a href={hrefFor(`/entities/${encodeURIComponent(route.params.name)}`)}>{route.params.name}</a>
             {#if route.name === 'entity-settings'}
               <span>›</span>
               <span>Settings</span>
+            {:else if route.name === 'entity-keys'}
+              <span>›</span>
+              <span>API keys</span>
             {/if}
           {:else if onSettings}
             <a href={hrefFor('/settings')}>Settings</a>
@@ -221,6 +226,8 @@
             {route.params.name}
           {:else if route.name === 'entity-settings'}
             {route.params.name} settings
+          {:else if route.name === 'entity-keys'}
+            {route.params.name} API keys
           {:else if onSettings}
             {settingsTitles[route.params.section ?? 'general'] ?? 'Settings'}
           {:else if route.name === 'admins-keys'}
@@ -264,8 +271,17 @@
       {/if}
     {/snippet}
 
+    {#if (route.name === 'entity' || route.name === 'entity-keys') && currentSchema?.type === 'auth' && currentSchema.has_api !== false}
+      <div class="tabs-bar entity-tabs">
+        <a class={['ghost', route.name === 'entity' && 'tab-active']} href={hrefFor(`/entities/${encodeURIComponent(route.params.name)}`)}>Records</a>
+        <a class={['ghost', route.name === 'entity-keys' && 'tab-active']} href={hrefFor(`/entities/${encodeURIComponent(route.params.name)}/keys`)}>API keys</a>
+      </div>
+    {/if}
+
     {#if route.name === 'entity'}
       <RecordTable entity={route.params.name} recordId={route.params.record ?? ''} {createTick} {docsTick} {reloadTick} />
+    {:else if route.name === 'entity-keys'}
+      <ApiKeysPanel entity={route.params.name} />
     {:else if route.name === 'entity-settings'}
       <EntitySettings entity={route.params.name} />
     {:else if route.name === 'logs'}
@@ -409,6 +425,10 @@
     align-items: center;
     gap: 0.45rem;
     flex-wrap: wrap;
+  }
+
+  .entity-tabs {
+    margin-bottom: 0.75rem;
   }
 
   .tabs-bar a {

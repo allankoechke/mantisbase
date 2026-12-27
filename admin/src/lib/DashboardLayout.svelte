@@ -26,7 +26,7 @@
   let sidebarOpen = $state(typeof window === 'undefined' ? true : window.innerWidth > 860)
 
   const entitiesActive = $derived(
-    routeName === 'entities' || routeName === 'entity' || routeName === 'entity-settings',
+    routeName === 'entities' || routeName === 'entity' || routeName === 'entity-settings' || routeName === 'entity-keys',
   )
   const adminsActive = $derived(routeName === 'admins' || routeName === 'admins-keys')
   const settingsActive = $derived(routeName === 'settings')

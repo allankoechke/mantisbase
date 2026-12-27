@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
   import { apiDelete, apiGet, apiPatch, apiPost, errorMessage } from '../lib/api'
+  import ApiKeyForm from '../lib/ApiKeyForm.svelte'
+  import { ADMIN_ENTITY } from '../lib/apiKeys'
   import { authState, logout } from '../lib/auth.svelte'
   import { confirmAction } from '../lib/confirm.svelte'
   import Drawer from '../lib/Drawer.svelte'
@@ -24,12 +26,6 @@
     updated?: string
   }
 
-  type ApiKey = {
-    id: string
-    key?: string
-    label: string
-  }
-
   type SortField = 'email' | 'created' | 'updated'
 
   let page = $state<ListPage<Admin> | null>(null)
@@ -50,8 +46,6 @@
   let password = $state('')
   let confirmPassword = $state('')
   let keyAdmin = $state<Admin | null>(null)
-  let keyLabel = $state('')
-  let createdSecret = $state('')
   let requestId = 0
 
   const registrationOff = $derived(Boolean(settingsState.value?.disableAdminRegistration))
@@ -153,18 +147,6 @@
     editing = null
   }
 
-  function openKey(admin: Admin) {
-    keyAdmin = admin
-    keyLabel = `${admin.email} key`
-    createdSecret = ''
-    formError = ''
-  }
-
-  function closeKey() {
-    keyAdmin = null
-    createdSecret = ''
-  }
-
   function validate(): string {
     const address = email.trim()
     if (!VALIDATORS['@email'].pattern.test(address)) return 'Enter a valid email address.'
@@ -209,22 +191,6 @@
       formError = errorMessage(err, 'Could not save admin.')
     } finally {
       saving = false
-    }
-  }
-
-  async function createAdminKey(event: Event) {
-    event.preventDefault()
-    if (!keyAdmin) return
-    formError = ''
-    createdSecret = ''
-    try {
-      const created = await apiPost<ApiKey>('/api/v1/sys/api-keys', {
-        label: keyLabel,
-        user_id: keyAdmin.id,
-      })
-      createdSecret = created.key ?? ''
-    } catch (err) {
-      formError = errorMessage(err, 'Could not create API key.')
     }
   }
 
@@ -310,7 +276,7 @@
                 <td>{admin.created ?? '—'}</td>
                 <td>{admin.updated ?? '—'}</td>
                 <td class="row-actions">
-                  <IconBtn icon="key" label="Create API key" tone="accent" onclick={() => openKey(admin)} />
+                  <IconBtn icon="key" label="Create API key" tone="accent" onclick={() => (keyAdmin = admin)} />
                   <IconBtn icon="edit" label="Edit" tone="edit" onclick={() => openEdit(admin)} />
                   <IconBtn icon="delete" label="Delete" tone="delete" onclick={() => removeAdmin(admin)} />
                 </td>
@@ -352,25 +318,10 @@
     </form>
   </Drawer>
 
-  <Drawer title={keyAdmin ? `API key for ${keyAdmin.email}` : 'API key'} open={Boolean(keyAdmin)} onClose={closeKey}>
-    <form class="form-grid" onsubmit={createAdminKey}>
-      <p class="muted">This key is attached to {keyAdmin?.email}.</p>
-      <label class="stack-label">
-        Name
-        <input bind:value={keyLabel} required />
-      </label>
-      {#if createdSecret}
-        <div>
-          <p class="muted">Copy the secret now. It will not be shown again.</p>
-          <code class="secret">{createdSecret}</code>
-        </div>
-      {/if}
-      {#if formError}<p class="notice bad">{formError}</p>{/if}
-      <div class="dialog-actions">
-        <button class="ghost" type="button" onclick={closeKey}>Close</button>
-        <button class="primary" type="submit">Create key</button>
-      </div>
-    </form>
+  <Drawer title={keyAdmin ? `API key for ${keyAdmin.email}` : 'API key'} open={Boolean(keyAdmin)} onClose={() => (keyAdmin = null)}>
+    {#if keyAdmin}
+      <ApiKeyForm entity={ADMIN_ENTITY} ownerId={keyAdmin.id} ownerLabel={keyAdmin.email} onClose={() => (keyAdmin = null)} />
+    {/if}
   </Drawer>
 </section>
 

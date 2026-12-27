@@ -6,6 +6,7 @@ export type RouteMatch = {
     | 'entities'
     | 'entity'
     | 'entity-settings'
+    | 'entity-keys'
     | 'logs'
     | 'files'
     | 'admins'
@@ -74,6 +75,11 @@ export function matchRoute(path = appPath()): RouteMatch {
   const entitySettings = clean.match(/^\/entities\/([^/]+)\/settings$/)
   if (entitySettings) {
     return { path: clean, name: 'entity-settings', params: { name: decodeURIComponent(entitySettings[1]) } }
+  }
+
+  const entityKeys = clean.match(/^\/entities\/([^/]+)\/keys$/)
+  if (entityKeys) {
+    return { path: clean, name: 'entity-keys', params: { name: decodeURIComponent(entityKeys[1]) } }
   }
 
   const record = clean.match(/^\/entities\/([^/]+)\/records\/([^/]+)$/)
