@@ -5,6 +5,7 @@
   import { confirmAction } from './confirm.svelte'
   import CopyButton from './CopyButton.svelte'
   import Drawer from './Drawer.svelte'
+  import EntityOAuth from './EntityOAuth.svelte'
   import FieldEditor from './FieldEditor.svelte'
   import { constraintsPayload, draftFromField, emptyFieldDraft, fieldPayload, type FieldDraft } from './fieldDraft'
   import IconBtn from './IconBtn.svelte'
@@ -437,6 +438,11 @@
           </div>
         </fieldset>
       </form>
+      <div class="card form-grid pad">
+        <h3>OAuth providers</h3>
+        <EntityOAuth {schema} />
+        <a class="link" href={hrefFor('/settings/oauth')}>Manage OAuth providers</a>
+      </div>
     {/if}
 
     <div class="card pad form-grid">
