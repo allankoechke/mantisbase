@@ -3,9 +3,10 @@
   import { login } from '../lib/auth.svelte'
   import { ApiError } from '../lib/api'
   import { navigate } from '../lib/router'
+  import { DEMO_EMAIL, DEMO_PASSWORD, demoEnabled } from '../lib/demo'
 
-  let identity = $state('')
-  let password = $state('')
+  let identity = $state(demoEnabled ? DEMO_EMAIL : '')
+  let password = $state(demoEnabled ? DEMO_PASSWORD : '')
   let error = $state('')
   let saving = $state(false)
 

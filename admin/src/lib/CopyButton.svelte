@@ -1,5 +1,5 @@
 <script lang="ts">
-  let { value, label = 'Copy' }: { value: string; label?: string } = $props()
+  let { value, label = 'Copy', ariaLabel }: { value: string; label?: string; ariaLabel?: string } = $props()
   let status = $state<'idle' | 'copied' | 'failed'>('idle')
 
   async function copy() {
@@ -18,7 +18,13 @@
   }
 </script>
 
-<button class="btn ghost copy-btn" type="button" onclick={copy}>
+<button
+  class="btn ghost copy-btn"
+  type="button"
+  aria-label={status === 'idle' ? ariaLabel : undefined}
+  title={ariaLabel}
+  onclick={copy}
+>
   {status === 'copied' ? 'Copied' : status === 'failed' ? 'Copy failed' : label}
 </button>
 

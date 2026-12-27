@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "../common/test_fixture.h"
+#include "../common/test_helpers.h"
 #include "../common/test_http_client.h"
 
 class IntegrationDashboardTest : public MbServerFixture {
@@ -30,6 +31,28 @@ TEST_F(IntegrationDashboardTest, SpaFallbackForSetupAndEntities) {
         EXPECT_NE(res->header("Content-Type").find("text/html"), std::string::npos) << path;
         EXPECT_NE(res->body.find("id=\"app\""), std::string::npos) << path;
     }
+}
+
+TEST_F(IntegrationDashboardTest, DemoMarkerOnlyWhenEnabled) {
+    TestHelpers::setEnvVar("MB_DEMO");
+    const auto plain = client->Get("/mb");
+    ASSERT_TRUE(plain);
+    EXPECT_EQ(plain->body.find("name=\"mb-demo\""), std::string::npos);
+
+    TestHelpers::setEnvVar("MB_DEMO", "1");
+    for (const auto *path : {"/mb", "/mb/index.html", "/mb/login"}) {
+        const auto res = client->Get(path);
+        EXPECT_TRUE(res) << path;
+        if (!res) continue;
+        EXPECT_EQ(res->status, 200) << path;
+        EXPECT_NE(res->header("Content-Type").find("text/html"), std::string::npos) << path;
+        EXPECT_NE(res->body.find("name=\"mb-demo\""), std::string::npos) << path;
+        EXPECT_NE(res->body.find("id=\"app\""), std::string::npos) << path;
+    }
+    const auto icon = client->Get("/mb/favicon.ico");
+    EXPECT_TRUE(icon);
+    if (icon) EXPECT_EQ(icon->body.find("name=\"mb-demo\""), std::string::npos);
+    TestHelpers::setEnvVar("MB_DEMO");
 }
 
 TEST_F(IntegrationDashboardTest, FaviconUsesIconMimeType) {

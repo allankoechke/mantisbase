@@ -515,6 +515,18 @@ namespace mb {
                 try {
                     const auto file = fs.open(path);
                     const auto mime = MbRouter::getMimeType(path);
+                    if (path == "/public/index.html" && strToBool(getEnvOrDefault("MB_DEMO", "0"))) {
+                        static const std::string demo_html = [&file] {
+                            std::string html(file.begin(), file.size());
+                            if (const auto head = html.find("</head>"); head != std::string::npos) {
+                                html.insert(head, "  <meta name=\"mb-demo\" content=\"1\" />\n  ");
+                            }
+                            return html;
+                        }();
+                        res.setContent(demo_html, mime);
+                        res.setStatus(200);
+                        return;
+                    }
                     res.setContent(file.begin(), file.size(), mime);
                     res.setStatus(200);
                 } catch (const std::exception &e) {

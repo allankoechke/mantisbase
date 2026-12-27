@@ -22,6 +22,8 @@
   import ConfirmDialog from './lib/ConfirmDialog.svelte'
   import AdminAvatar from './lib/AdminAvatar.svelte'
   import ApiKeysPanel from './lib/ApiKeysPanel.svelte'
+  import DemoBanner from './lib/DemoBanner.svelte'
+  import { demoEnabled } from './lib/demo'
   import { clearCaches, loadSchema, loadSettings, schemaState, settingsState } from './lib/schemas.svelte'
   import { applyTheme, readStoredTheme, type ThemeName } from './lib/theme'
   import { hrefFor, matchRoute, navigate, startRouter, subscribeRoute, type RouteMatch } from './lib/router'
@@ -169,6 +171,10 @@
     navigate('/login', true)
   }
 </script>
+
+{#if demoEnabled}
+  <DemoBanner />
+{/if}
 
 {#if !authState.ready && route.name !== 'setup'}
   <main class="boot">Checking session…</main>

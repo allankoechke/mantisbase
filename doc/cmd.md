@@ -49,7 +49,7 @@ mantisbase serve [--host=<host>] [--port=<port>] [--pool-size=<int>] [--skip-adm
 | `--skip-admin-setup` | Skip first-boot admin browser setup | off |
 | `--metrics` | Expose `GET /api/v1/metrics` | off |
 
-`MB_SKIP_ADMIN_SETUP=1` also skips admin setup (even without the flag). `MB_METRICS=1` exposes the metrics endpoint (even without `--metrics`). The endpoint stays **404** while both are off. See [System API — Metrics](sys.md#metrics).
+`MB_SKIP_ADMIN_SETUP=1` also skips admin setup (even without the flag). `MB_METRICS=1` exposes the metrics endpoint (even without `--metrics`). The endpoint stays **404** while both are off. See [System API — Metrics](sys.md#metrics). `MB_DEMO=1` turns on the dashboard's [demo mode](api.md#demo-mode).
 
 | Env variable | Description |
 |--------------|-------------|

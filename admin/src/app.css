@@ -92,6 +92,23 @@ body,
   height: 100%;
 }
 
+.mb-demo #app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+}
+
+.mb-demo #app > :is(.shell, .auth-page, .boot) {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+
+.mb-demo #app > :is(.auth-page, .boot) {
+  overflow: auto;
+}
+
 body {
   background: var(--mb-bg);
   color: var(--mb-fg);
