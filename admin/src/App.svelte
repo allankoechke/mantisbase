@@ -20,6 +20,7 @@
   import { authState, logout, refreshSession } from './lib/auth.svelte'
   import { getHealth } from './lib/api'
   import ConfirmDialog from './lib/ConfirmDialog.svelte'
+  import AdminAvatar from './lib/AdminAvatar.svelte'
   import ApiKeysPanel from './lib/ApiKeysPanel.svelte'
   import { clearCaches, loadSchema, loadSettings, schemaState, settingsState } from './lib/schemas.svelte'
   import { applyTheme, readStoredTheme, type ThemeName } from './lib/theme'
@@ -270,21 +271,18 @@
         </div>
       {/if}
       {#if authState.user}
-        <a class="account" href={hrefFor('/admins')} title={`Signed in as ${authState.user.email}`}>
-          {#if authState.user.avatar_url}
-            <img src={authState.user.avatar_url} alt="" referrerpolicy="no-referrer" />
-          {:else}
-            <span class="avatar" aria-hidden="true">{authState.user.email.slice(0, 1).toUpperCase()}</span>
-          {/if}
-          <span class="account-email">{authState.user.email}</span>
+        <a class="account" href={hrefFor('/admins')} title="Your admin account" aria-label="Your admin account">
+          <AdminAvatar value={authState.user.avatar_url} size={32} />
         </a>
       {/if}
     {/snippet}
 
     {#if (route.name === 'entity' || route.name === 'entity-keys') && currentSchema?.type === 'auth' && currentSchema.has_api !== false}
       <div class="tabs-bar entity-tabs">
-        <a class={['ghost', route.name === 'entity' && 'tab-active']} href={hrefFor(`/entities/${encodeURIComponent(route.params.name)}`)}>Records</a>
-        <a class={['ghost', route.name === 'entity-keys' && 'tab-active']} href={hrefFor(`/entities/${encodeURIComponent(route.params.name)}/keys`)}>API keys</a>
+        <nav class="tabs" aria-label="Entity views">
+          <a class={['tab', route.name === 'entity' && 'active']} aria-current={route.name === 'entity' ? 'page' : undefined} href={hrefFor(`/entities/${encodeURIComponent(route.params.name)}`)}>Records</a>
+          <a class={['tab', route.name === 'entity-keys' && 'active']} aria-current={route.name === 'entity-keys' ? 'page' : undefined} href={hrefFor(`/entities/${encodeURIComponent(route.params.name)}/keys`)}>API keys</a>
+        </nav>
       </div>
     {/if}
 
@@ -311,8 +309,10 @@
     {:else if onAdmins}
       <div class="sys-page">
         <div class="tabs-bar">
-          <a class={['ghost', route.name === 'admins' && 'tab-active']} href={hrefFor('/admins')}>Accounts</a>
-          <a class={['ghost', route.name === 'admins-keys' && 'tab-active']} href={hrefFor('/admins/keys')}>API keys</a>
+          <nav class="tabs" aria-label="Admin views">
+            <a class={['tab', route.name === 'admins' && 'active']} aria-current={route.name === 'admins' ? 'page' : undefined} href={hrefFor('/admins')}>Accounts</a>
+            <a class={['tab', route.name === 'admins-keys' && 'active']} aria-current={route.name === 'admins-keys' ? 'page' : undefined} href={hrefFor('/admins/keys')}>API keys</a>
+          </nav>
           <span class="spacer"></span>
           {#if route.name === 'admins-keys'}
             <button class="primary" type="button" onclick={() => (keyCreateTick += 1)}>Create API key</button>
@@ -386,36 +386,13 @@
 
   .account {
     display: flex;
-    align-items: center;
-    gap: 0.45rem;
-    color: var(--mb-fg);
-    text-decoration: none;
-    font-size: 0.85rem;
-    min-width: 0;
-  }
-
-  .account img,
-  .avatar {
-    width: 28px;
-    height: 28px;
     border-radius: 50%;
-    object-fit: cover;
-    flex: 0 0 auto;
+    box-shadow: 0 0 0 1px var(--mb-border);
   }
 
-  .avatar {
-    display: grid;
-    place-items: center;
-    background: var(--mb-accent);
-    color: var(--mb-accent-fg);
-    font-weight: 600;
-  }
-
-  .account-email {
-    max-width: 14rem;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  .account:hover,
+  .account:focus-visible {
+    box-shadow: 0 0 0 2px var(--mb-accent);
   }
 
   .empty-table {
@@ -445,22 +422,12 @@
     margin-bottom: 0.75rem;
   }
 
-  .tabs-bar a {
-    text-decoration: none;
-  }
-
-  .tabs-bar .tab-active {
-    border-color: var(--mb-accent);
-    background: color-mix(in srgb, var(--mb-accent) 14%, transparent);
-  }
-
   @media (max-width: 860px) {
     h1 {
       font-size: 1rem;
     }
 
     .title-block p,
-    .account-email,
     .crumbs {
       display: none;
     }

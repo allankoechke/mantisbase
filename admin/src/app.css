@@ -644,6 +644,39 @@ td.row-actions > :is(.btn, .ghost, .primary, .danger) {
   flex-wrap: wrap;
 }
 
+.tabs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--mb-border);
+  border-radius: 10px;
+  background: var(--mb-bg-elevated);
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  min-height: calc(var(--mb-control-h) - 8px);
+  padding: 0 0.9rem;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--mb-muted);
+  font-size: 0.9rem;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.tab:hover {
+  color: var(--mb-fg);
+}
+
+.tab.active {
+  background: var(--mb-accent);
+  color: var(--mb-accent-fg);
+  font-weight: 600;
+}
+
 .tabs-bar .spacer {
   flex: 1;
 }

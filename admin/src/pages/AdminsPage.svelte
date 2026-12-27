@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
+  import AdminAvatar from '../lib/AdminAvatar.svelte'
+  import { AVATARS } from '../lib/avatars'
   import { apiDelete, apiGet, apiPatch, apiPost, errorMessage } from '../lib/api'
   import ApiKeyForm from '../lib/ApiKeyForm.svelte'
   import { ADMIN_ENTITY } from '../lib/apiKeys'
@@ -150,8 +152,6 @@
   function validate(): string {
     const address = email.trim()
     if (!VALIDATORS['@email'].pattern.test(address)) return 'Enter a valid email address.'
-    const url = avatar.trim()
-    if (url && !/^https?:\/\/\S+$/i.test(url)) return 'Avatar URL must start with http:// or https://.'
     if (creating || password) {
       if (!passwordRule.pattern.test(password)) return `Password: ${passwordRule.hint}`
       if (password !== confirmPassword) return 'The passwords do not match.'
@@ -263,11 +263,7 @@
               <tr>
                 <td>
                   <span class="admin-cell">
-                    {#if admin.avatar_url}
-                      <img src={admin.avatar_url} alt="" referrerpolicy="no-referrer" loading="lazy" />
-                    {:else}
-                      <span class="avatar" aria-hidden="true">{admin.email.slice(0, 1).toUpperCase()}</span>
-                    {/if}
+                    <AdminAvatar value={admin.avatar_url} />
                     {admin.email}
                     {#if admin.id === authState.user?.id}<span class="badge ok">You</span>{/if}
                   </span>
@@ -298,7 +294,20 @@
   <Drawer title={creating ? 'New admin' : 'Edit admin'} open={creating || Boolean(editing)} onClose={closeAdminForm}>
     <form class="form-grid" onsubmit={saveAdmin} novalidate>
       <label class="stack-label">Email <input type="email" bind:value={email} required /></label>
-      <label class="stack-label">Avatar URL <input type="url" bind:value={avatar} placeholder="https://" /></label>
+      <fieldset class="plain stack-label">
+        <legend>Avatar</legend>
+        <div class="avatar-picker">
+          {#each AVATARS as option (option.id)}
+            <label class={['avatar-option', avatar === option.id && 'selected']} title={option.name}>
+              <input type="radio" name="admin-avatar" value={option.id} bind:group={avatar} aria-label={option.name} />
+              <AdminAvatar value={option.id} size={40} />
+            </label>
+          {/each}
+        </div>
+        {#if avatar}
+          <div><button class="ghost" type="button" onclick={() => (avatar = '')}>Remove avatar</button></div>
+        {/if}
+      </fieldset>
       <label class="stack-label">
         Password
         <input type="password" autocomplete="new-password" bind:value={password} required={creating} placeholder={editing ? 'Leave blank to keep' : ''} />
@@ -332,21 +341,48 @@
     gap: 0.5rem;
   }
 
-  img,
-  .avatar {
-    width: 26px;
-    height: 26px;
-    border-radius: 50%;
-    object-fit: cover;
-    flex: 0 0 auto;
+  legend {
+    padding: 0;
+    margin-bottom: 0.4rem;
   }
 
-  .avatar {
+  .avatar-picker {
+    display: grid;
+    grid-template-columns: repeat(5, 48px);
+    gap: 0.5rem;
+    margin-bottom: 0.4rem;
+  }
+
+  .form-grid .avatar-option {
+    position: relative;
     display: grid;
     place-items: center;
-    background: var(--mb-border);
-    font-size: 0.75rem;
-    font-weight: 600;
+    width: 48px;
+    height: 48px;
+    border: 2px solid transparent;
+    border-radius: 50%;
+    cursor: pointer;
+  }
+
+  .avatar-option:hover {
+    border-color: var(--mb-border);
+  }
+
+  .avatar-option.selected {
+    border-color: var(--mb-accent);
+  }
+
+  .avatar-option:has(input:focus-visible) {
+    outline: 2px solid var(--mb-accent);
+    outline-offset: 2px;
+  }
+
+  .avatar-option input {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
   }
 
   .sort-btn {

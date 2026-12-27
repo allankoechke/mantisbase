@@ -34,10 +34,10 @@
   const links = [
     { name: 'entities', href: '/entities', title: 'Entities', icon: 'entities' },
     { name: 'files', href: '/files', title: 'Files', icon: 'files' },
-    { name: 'realtime', href: '/realtime', title: 'Realtime', icon: 'realtime' },
-    { name: 'logs', href: '/logs', title: 'Logs', icon: 'logs' },
-    { name: 'metrics', href: '/metrics', title: 'Metrics', icon: 'metrics' },
     { name: 'admins', href: '/admins', title: 'Admins', icon: 'admins' },
+    { name: 'realtime', href: '/realtime', title: 'Realtime', icon: 'realtime' },
+    { name: 'metrics', href: '/metrics', title: 'Metrics', icon: 'metrics' },
+    { name: 'logs', href: '/logs', title: 'Logs', icon: 'logs' },
     { name: 'settings', href: '/settings', title: 'Settings', icon: 'settings' },
   ] as const
 
@@ -66,7 +66,7 @@
             {#if link.icon === 'entities'}
               <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10" /></svg>
             {:else if link.icon === 'files'}
-              <svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4" /></svg>
+              <svg viewBox="0 0 24 24"><path d="M4 10h16l-2 10H6z" /><path d="M7 10a5 5 0 0 1 10 0" /><path d="M5 14h14" /></svg>
             {:else if link.icon === 'realtime'}
               <svg viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4" /></svg>
             {:else if link.icon === 'logs'}
@@ -74,7 +74,7 @@
             {:else if link.icon === 'metrics'}
               <svg viewBox="0 0 24 24"><path d="M4 20h16M7 16v-5M12 16V6M17 16v-8" /></svg>
             {:else if link.icon === 'admins'}
-              <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3" /><path d="M5 19c1.5-3 4-4.5 7-4.5S17.5 16 19 19" /></svg>
+              <svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z" /><path d="M9 12l2 2 4-4" /></svg>
             {:else}
               <svg viewBox="0 0 24 24">
                 <circle cx="12" cy="12" r="3" />
@@ -159,6 +159,10 @@
     padding: 0.85rem 0.45rem;
     background: var(--mb-navy);
     color: #f4efe3;
+    border-right: 1px solid #2f3d5a;
+    box-shadow: 3px 0 12px rgba(0, 0, 0, 0.35);
+    position: relative;
+    z-index: 6;
   }
 
   .rail-logo {

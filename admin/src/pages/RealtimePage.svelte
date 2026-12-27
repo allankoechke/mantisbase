@@ -127,12 +127,14 @@
 
 <section class="sys-page">
   <div class="tabs-bar">
-    <button class={['ghost', tab === 'channels' && 'tab-active']} type="button" aria-pressed={tab === 'channels'} onclick={() => (tab = 'channels')}>
-      Channels
-    </button>
-    <button class={['ghost', tab === 'inspector' && 'tab-active']} type="button" aria-pressed={tab === 'inspector'} onclick={() => (tab = 'inspector')}>
-      Inspector
-    </button>
+    <div class="tabs">
+      <button class={['tab', tab === 'channels' && 'active']} type="button" aria-pressed={tab === 'channels'} onclick={() => (tab = 'channels')}>
+        Channels
+      </button>
+      <button class={['tab', tab === 'inspector' && 'active']} type="button" aria-pressed={tab === 'inspector'} onclick={() => (tab = 'inspector')}>
+        Inspector
+      </button>
+    </div>
   </div>
 
   <div class="sys-page" hidden={tab !== 'channels'}>
@@ -244,11 +246,6 @@
 <style>
   [hidden] {
     display: none;
-  }
-
-  .tab-active {
-    border-color: var(--mb-accent);
-    background: color-mix(in srgb, var(--mb-accent) 14%, transparent);
   }
 
   .toolbar {
