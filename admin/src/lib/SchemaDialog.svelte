@@ -42,6 +42,8 @@
     delete: ruleDraft(),
   })
   const ruleNames = $derived(ruleNamesFor(type))
+  let invalidRules = $state<Partial<Record<RuleName, boolean>>>({})
+  const rulesBlocked = $derived(ruleNames.some((ruleName) => invalidRules[ruleName]))
   let indexes = $state<IndexDraft[]>([])
 
   const nameOk = $derived(isValidName(name))
@@ -102,6 +104,7 @@
   async function submit(event: Event) {
     event.preventDefault()
     error = ''
+    if (rulesBlocked) return
     if (!nameOk) {
       error = 'Use 1–64 letters, numbers, or underscores.'
       return
@@ -235,16 +238,25 @@
       <summary>Access rules</summary>
       <div>
         {#each ruleNames as ruleName (ruleName)}
-          <RuleEditor name={ruleName} bind:rule={rules[ruleName]} extraEntities={type === 'auth' && nameOk ? [name] : []} />
+          <RuleEditor
+            name={ruleName}
+            bind:rule={rules[ruleName]}
+            extraEntities={type === 'auth' && nameOk ? [name] : []}
+            fields={type === 'view' ? [] : selfFields}
+            onValidity={(invalid) => (invalidRules[ruleName] = invalid)}
+          />
         {/each}
       </div>
     </details>
+    {#if rulesBlocked}
+      <p class="hint-text error-text">Fix the access rule expression errors before creating this entity.</p>
+    {/if}
     {#if error}
       <p class="notice bad">{error}</p>
     {/if}
     <div class="dialog-actions">
       <button class="ghost" type="button" onclick={onClose}>Cancel</button>
-      <button class="primary" type="submit" disabled={saving}>{saving ? 'Creating…' : 'Create entity'}</button>
+      <button class="primary" type="submit" disabled={saving || rulesBlocked}>{saving ? 'Creating…' : 'Create entity'}</button>
     </div>
   </form>
 </Drawer>

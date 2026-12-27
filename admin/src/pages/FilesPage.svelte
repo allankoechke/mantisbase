@@ -28,6 +28,19 @@
     updated: string
   }
 
+  // File rules on this page read the catalog entry as @record.
+  const recordFields = [
+    { name: 'id', type: 'string' },
+    { name: 'filename', type: 'string' },
+    { name: 'original_name', type: 'string' },
+    { name: 'size', type: 'int' },
+    { name: 'content_type', type: 'string' },
+    { name: 'owner_entity', type: 'string' },
+    { name: 'owner_id', type: 'string' },
+    { name: 'created', type: 'date' },
+    { name: 'updated', type: 'date' },
+  ]
+
   let files = $state<CustomFile[]>([])
   let loading = $state(true)
   let error = $state('')
@@ -235,6 +248,7 @@
     path={urlFor(file)}
     file={file.original_name || file.filename}
     known={rulesOf(file)}
+    fields={recordFields}
     onClose={() => (rulesFor = null)}
     onSaved={(rules) => rulesSaved(file, rules)}
   />

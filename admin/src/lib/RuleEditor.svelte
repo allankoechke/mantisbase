@@ -1,18 +1,35 @@
 <script lang="ts">
+  import { exprFields, type ExprField } from './expr'
+  import ExprEditor from './ExprEditor.svelte'
   import { loadSchemas, schemaState } from './schemas.svelte'
-  import type { AccessRule } from './types'
+  import { systemFieldsFor, type AccessRule } from './types'
 
   let {
     name,
     rule = $bindable(),
     extraEntities = [],
     fileRule = false,
+    fields = [],
+    onValidity,
   }: {
     name: string
     rule: AccessRule
     extraEntities?: string[]
     fileRule?: boolean
+    fields?: readonly { name: string; type: string; hidden?: boolean }[]
+    onValidity?: (invalid: boolean) => void
   } = $props()
+
+  // File access reuses the get, update and delete rules and provides @record.
+  const hasRecord = $derived(fileRule || ['get', 'update', 'delete'].includes(name))
+  const knownFields = $derived(exprFields(fields))
+  const userFields = $derived.by<ExprField[]>(() => {
+    const users = schemaState.items.filter((item) => item.schema.type === 'auth')
+    return exprFields([
+      ...users.flatMap((item) => item.schema.fields ?? []),
+      ...(extraEntities.length ? [...systemFieldsFor('auth'), ...fields] : []),
+    ])
+  })
 
   $effect(() => {
     void loadSchemas().catch(() => {})
@@ -85,26 +102,32 @@
     </div>
   {:else if rule.mode === 'custom'}
     <div class="rule-body">
-      <textarea
-        class="mono"
-        rows="2"
+      <ExprEditor
         bind:value={rule.expr}
-        placeholder="auth.id && auth.id == req.body.owner"
-        aria-label={`${name} expression`}
-      ></textarea>
+        label={`${name} expression`}
+        placeholder={fileRule ? '@auth.id == @record.owner' : '@auth.id == @req.body.owner'}
+        record={hasRecord}
+        fields={knownFields}
+        {userFields}
+        {onValidity}
+      />
       {#if !rule.expr?.trim()}
         <p class="hint-text error-text">An empty expression denies everyone except admins.</p>
       {/if}
       <details>
         <summary class="hint-text">Expression help</summary>
         <ul class="hint-text">
-          <li><code>auth.type</code> is guest, user, or admin. <code>auth.id</code> and <code>auth.entity</code> identify the caller.</li>
-          <li><code>auth.user</code> is the caller's record, for example <code>auth.user && auth.user.role == 'editor'</code>.</li>
-          <li><code>req.body</code> is the request body, and <code>req.remoteAddr</code> is the client address.</li>
+          <li>Context variables start with <code>@</code>. Type <code>@</code> or <code>.</code> for suggestions, or press Ctrl+Space.</li>
+          <li><code>@auth.type</code> is guest, user, or admin. <code>@auth.id</code> and <code>@auth.entity</code> identify the caller.</li>
+          <li><code>@auth.user</code> is the caller's record, for example <code>@auth.user.role == 'editor'</code>.</li>
+          <li><code>@req.body</code> is the request body, and <code>@req.remoteAddr</code> is the client address.</li>
           {#if fileRule}
-            <li><code>@record</code> is the record that owns this file, for example <code>auth.id == @record.owner</code>.</li>
+            <li><code>@record</code> is the record that owns this file, for example <code>@auth.id == @record.owner</code>.</li>
+          {:else if hasRecord}
+            <li><code>@record</code> is only available when this rule guards file access.</li>
           {/if}
-          <li>Use <code>==</code>, <code>!=</code>, <code>&amp;&amp;</code>, <code>||</code>, and <code>!</code>. The result must be a boolean.</li>
+          <li>Use <code>==</code>, <code>!=</code>, <code>&amp;&amp;</code>, <code>||</code>, <code>!</code>, and <code>in</code>. The result must be a boolean.</li>
+          <li>Missing values are <code>null</code>. Comparing two missing values with <code>==</code> is false.</li>
         </ul>
       </details>
     </div>
@@ -135,8 +158,7 @@
     gap: 0.4rem;
   }
 
-  .rule-body input,
-  .rule-body textarea {
+  .rule-body input {
     width: 100%;
   }
 

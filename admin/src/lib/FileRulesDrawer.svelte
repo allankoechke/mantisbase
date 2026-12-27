@@ -12,6 +12,7 @@
     file,
     known = null,
     defaults = {},
+    fields = [],
     onClose,
     onSaved,
   }: {
@@ -19,6 +20,7 @@
     file: string
     known?: Partial<FileRules> | null
     defaults?: Partial<FileRules>
+    fields?: readonly { name: string; type: string; hidden?: boolean }[]
     onClose: () => void
     onSaved?: (rules: FileRules) => void
   } = $props()
@@ -40,8 +42,17 @@
     FILE_RULES.filter((name) => (stored ? !sameRule(drafts[name], stored[name] ?? { mode: '' }) : chosen[name])),
   )
 
+  let invalidRules = $state<Partial<Record<FileRuleName, boolean>>>({})
+  const blocked = $derived(
+    changed.some((name) => {
+      const before = stored ? stored[name] : defaults[name]
+      return invalidRules[name] && !sameRule(drafts[name], before ?? { mode: '' })
+    }),
+  )
+
   async function save(event: Event) {
     event.preventDefault()
+    if (blocked) return
     error = ''
     saved = false
     saving = true
@@ -78,24 +89,25 @@
 
     {#each FILE_RULES as name (name)}
       {#if stored}
-        <RuleEditor {name} bind:rule={drafts[name]} fileRule />
+        <RuleEditor {name} bind:rule={drafts[name]} fileRule {fields} onValidity={(invalid) => (invalidRules[name] = invalid)} />
       {:else}
         <label class="check">
           <input type="checkbox" bind:checked={chosen[name]} />
           Change {name} rule
         </label>
         {#if chosen[name]}
-          <RuleEditor {name} bind:rule={drafts[name]} fileRule />
+          <RuleEditor {name} bind:rule={drafts[name]} fileRule {fields} onValidity={(invalid) => (invalidRules[name] = invalid)} />
         {/if}
       {/if}
     {/each}
 
     <p class="hint-text">Custom expressions can use <code>@record</code> to read the record that owns this file.</p>
+    {#if blocked}<p class="hint-text error-text">Fix the expression errors before saving.</p>{/if}
     {#if error}<p class="notice bad">{error}</p>{/if}
     {#if saved}<p class="notice">File rules saved.</p>{/if}
     <div class="dialog-actions">
       <button class="ghost" type="button" onclick={onClose}>Close</button>
-      <button class="primary" type="submit" disabled={saving || changed.length === 0}>
+      <button class="primary" type="submit" disabled={saving || blocked || changed.length === 0}>
         {saving ? 'Saving…' : 'Save rules'}
       </button>
     </div>

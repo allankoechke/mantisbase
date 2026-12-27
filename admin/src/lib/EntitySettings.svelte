@@ -13,7 +13,7 @@
   import { dropIndexColumn, indexDraft, indexesPayload, renameIndexColumn, type IndexDraft } from './indexes'
   import { hrefFor, navigate } from './router'
   import RuleEditor from './RuleEditor.svelte'
-  import { ruleDraft, ruleNamesFor, rulePayload, type RuleName } from './rules'
+  import { ruleDraft, ruleNamesFor, rulePayload, sameRule, type RuleName } from './rules'
   import { bumpSchemas, loadSchema, loadSchemas, patchSchema, schemaState, settingsState } from './schemas.svelte'
   import {
     isValidName,
@@ -50,6 +50,13 @@
   const fields = $derived(schema?.fields ?? [])
   const columnNames = $derived(fields.map((field) => field.name))
   const ruleNames = $derived(ruleNamesFor(schema?.type ?? 'base'))
+  let invalidRules = $state<Partial<Record<RuleName, boolean>>>({})
+  const rulesBlocked = $derived(
+    ruleNames.some((ruleName) => {
+      const rule = rules[ruleName]
+      return invalidRules[ruleName] && rule && !sameRule(rule, schema?.rules?.[ruleName] ?? { mode: '' })
+    }),
+  )
   const locked = $derived(Boolean(settingsState.value?.disableSchemaMutations))
   const disabled = $derived(saving || locked)
   const constraintsOnly = $derived(Boolean(editingField?.system))
@@ -261,6 +268,7 @@
 
   async function saveRules(event: Event) {
     event.preventDefault()
+    if (rulesBlocked) return
     const payload: EntityRules = {}
     for (const ruleName of ruleNames) {
       const rule = rules[ruleName]
@@ -417,12 +425,20 @@
         <div>
           {#each ruleNames as ruleName (ruleName)}
             {#if rules[ruleName]}
-              <RuleEditor name={ruleName} bind:rule={rules[ruleName]!} />
+              <RuleEditor
+                name={ruleName}
+                bind:rule={rules[ruleName]!}
+                {fields}
+                onValidity={(invalid) => (invalidRules[ruleName] = invalid)}
+              />
             {/if}
           {/each}
         </div>
+        {#if rulesBlocked}
+          <p class="hint-text error-text">Fix the expression errors before saving.</p>
+        {/if}
         <div class="dialog-actions">
-          <button class="primary" type="submit" disabled={disabled}>Save rules</button>
+          <button class="primary" type="submit" disabled={disabled || rulesBlocked}>Save rules</button>
         </div>
       </fieldset>
     </form>

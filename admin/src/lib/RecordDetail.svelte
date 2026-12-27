@@ -195,6 +195,7 @@
     path={fileUrl(schema.name, rulesFor)}
     file={rulesFor}
     defaults={{ get: schema.rules?.get, update: schema.rules?.update, delete: schema.rules?.delete }}
+    {fields}
     onClose={() => (rulesFor = '')}
   />
 {/if}
