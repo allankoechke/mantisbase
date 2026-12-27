@@ -1,11 +1,12 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { apiGet, errorMessage } from './api'
+  import FileInput from './FileInput.svelte'
+  import { applyFileDraft, checkUpload, emptyFileDraft, fileNames, maxFiles, resultingCount, type FileDraft } from './files'
   import { entityPath, fromDateInput, toDateInput, type RecordRow } from './records'
   import RelationPicker from './RelationPicker.svelte'
   import {
     intRange,
-    isMultiFile,
     isNumberType,
     isTextType,
     isWritableField,
@@ -38,7 +39,7 @@
 
   let values = $state<Record<string, string>>({})
   let initial: Record<string, string> = {}
-  let files = $state<Record<string, File[]>>({})
+  let files = $state<Record<string, FileDraft>>({})
   let revealed = $state<Record<string, boolean>>({})
   let cleared = $state<Record<string, boolean>>({})
   let error = $state('')
@@ -83,7 +84,7 @@
       }
       values = next
       initial = { ...next }
-      files = {}
+      files = Object.fromEntries(fields.filter((field) => field.type === 'file').map((field) => [field.name, emptyFileDraft()]))
       revealed = {}
       cleared = {}
       picked = {}
@@ -215,9 +216,17 @@
         const name = field.name
         if (bulk && !picked[name]) continue
         if (field.type === 'file') {
-          const chosen = files[name] ?? []
-          if (chosen.length) upload[name] = chosen
-          else if (!editing && field.required) throw new Error(`${name} is required.`)
+          const draft = files[name] ?? emptyFileDraft()
+          const existing = fileNames(record?.[name])
+          for (const file of draft.added) {
+            const problem = checkUpload(field, file)
+            if (problem) throw new Error(problem)
+          }
+          const count = resultingCount(existing, draft)
+          if (count > maxFiles(field)) throw new Error(`${name} accepts at most ${maxFiles(field)} files.`)
+          if (draft.replace && draft.added.length === 0) throw new Error(`Choose replacement files for ${name}.`)
+          if (field.required && count === 0 && (!editing || existing.length > 0)) throw new Error(`${name} is required.`)
+          applyFileDraft(field, existing, draft, json, upload)
           continue
         }
         if (cleared[name]) {
@@ -255,11 +264,6 @@
     } finally {
       saving = false
     }
-  }
-
-  function onFiles(field: SchemaField, event: Event) {
-    const input = event.currentTarget as HTMLInputElement
-    files = { ...files, [field.name]: Array.from(input.files ?? []) }
   }
 
   function setValue(field: SchemaField, event: Event) {
@@ -327,16 +331,9 @@
         </label>
       {/if}
     {:else if field.type === 'file'}
-      <label class="stack-label">
-        {@render caption(field)}
-        <input type="file" multiple={isMultiFile(field)} onchange={(event) => onFiles(field, event)} />
-        {#if editing && record?.[field.name]}
-          <span class="hint-text">
-            Current: {Array.isArray(record[field.name]) ? (record[field.name] as unknown[]).join(', ') : String(record[field.name])}
-            {#if isMultiFile(field)} — uploading again replaces the set with the files you choose.{/if}
-          </span>
-        {/if}
-      </label>
+      {#if files[field.name]}
+        <FileInput {field} entity={schema.name} existing={fileNames(record?.[field.name])} bind:draft={files[field.name]} />
+      {/if}
     {:else if field.type === 'json'}
       <label class="stack-label">
         {@render caption(field)}

@@ -16,6 +16,7 @@
   import { openSse, type RealtimeStatus, type SseConnection } from './realtime'
   import { hrefFor, navigate } from './router'
   import { loadSchema as fetchSchema } from './schemas.svelte'
+  import FilePreview from './FilePreview.svelte'
   import FilterBuilder from './FilterBuilder.svelte'
   import {
     buildFilter,
@@ -425,12 +426,6 @@
     selected = selected.includes(id) ? selected.filter((item) => item !== id) : [...selected, id]
   }
 
-  function fileNames(value: unknown): string[] {
-    if (Array.isArray(value)) return value.filter((item): item is string => typeof item === 'string' && item.length > 0)
-    if (typeof value === 'string' && value) return [value]
-    return []
-  }
-
   function cellValue(row: Record<string, unknown>, name: string): string {
     const value = row[name]
     if (value === null || value === undefined || value === '') return '—'
@@ -606,17 +601,7 @@
                 {#each columns as column (column.id)}
                   <td>
                     {#if column.type === 'file'}
-                      {#if fileNames(row[column.name]).length === 0}
-                        —
-                      {:else}
-                        <span class="file-list">
-                          {#each fileNames(row[column.name]) as file (file)}
-                            <a href={`/api/v1/files/${encodeURIComponent(entity)}/${encodeURIComponent(file)}`} target="_blank" rel="noreferrer">
-                              {file}
-                            </a>
-                          {/each}
-                        </span>
-                      {/if}
+                      <FilePreview {entity} value={row[column.name]} compact />
                     {:else if column.foreign_key}
                       <RelationLink relation={column.foreign_key} value={row[column.name]} />
                     {:else}
@@ -739,15 +724,6 @@
     display: flex;
     align-items: center;
     gap: 0.5rem;
-  }
-
-  .file-list {
-    display: grid;
-    gap: 0.15rem;
-  }
-
-  .file-list a {
-    color: var(--mb-accent);
   }
 
   .expand-toggle {

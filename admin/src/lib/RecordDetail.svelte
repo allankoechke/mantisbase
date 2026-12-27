@@ -4,6 +4,9 @@
   import { confirmAction } from './confirm.svelte'
   import CopyButton from './CopyButton.svelte'
   import Drawer from './Drawer.svelte'
+  import FilePreview from './FilePreview.svelte'
+  import FileRulesDrawer from './FileRulesDrawer.svelte'
+  import { fileUrl } from './files'
   import { entityPath, formatValue, type RecordRow } from './records'
   import RelationLink from './RelationLink.svelte'
   import type { EntitySchema, SchemaField } from './types'
@@ -30,6 +33,7 @@
   let actionError = $state('')
   let actionNote = $state('')
   let sending = $state(false)
+  let rulesFor = $state('')
   let requestId = 0
 
   const isView = $derived(schema.type === 'view')
@@ -76,6 +80,7 @@
     untrack(() => {
       record = null
       revealed = false
+      rulesFor = ''
       actionError = ''
       actionNote = ''
       void load(false)
@@ -151,6 +156,8 @@
                     <pre class="code-block">{JSON.stringify(entry.value, null, 2)}</pre>
                   </details>
                 {/if}
+              {:else if entry.field?.type === 'file'}
+                <FilePreview entity={schema.name} value={entry.value} onRules={(file) => (rulesFor = file)} />
               {:else if isJson(entry.field, entry.value)}
                 <pre class="code-block">{JSON.stringify(entry.value, null, 2)}</pre>
               {:else}
@@ -182,6 +189,15 @@
     {/if}
   </div>
 </Drawer>
+
+{#if rulesFor}
+  <FileRulesDrawer
+    path={fileUrl(schema.name, rulesFor)}
+    file={rulesFor}
+    defaults={{ get: schema.rules?.get, update: schema.rules?.update, delete: schema.rules?.delete }}
+    onClose={() => (rulesFor = '')}
+  />
+{/if}
 
 <style>
   .detail {
