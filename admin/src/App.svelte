@@ -18,7 +18,7 @@
   import { authState, logout, refreshSession } from './lib/auth.svelte'
   import { getHealth } from './lib/api'
   import ConfirmDialog from './lib/ConfirmDialog.svelte'
-  import { clearCaches, loadSchema, loadSettings, schemaState } from './lib/schemas.svelte'
+  import { clearCaches, loadSchema, loadSettings, schemaState, settingsState } from './lib/schemas.svelte'
   import { applyTheme, readStoredTheme, type ThemeName } from './lib/theme'
   import { hrefFor, matchRoute, navigate, startRouter, subscribeRoute, type RouteMatch } from './lib/router'
   import type { EntitySchema } from './lib/types'
@@ -287,7 +287,15 @@
           {#if route.name === 'admins-keys'}
             <button class="primary" type="button" onclick={() => (keyCreateTick += 1)}>Create API key</button>
           {:else}
-            <button class="primary" type="button" onclick={() => (adminCreateTick += 1)}>New admin</button>
+            <button
+              class="primary"
+              type="button"
+              disabled={Boolean(settingsState.value?.disableAdminRegistration)}
+              title={settingsState.value?.disableAdminRegistration ? 'Admin registration is disabled in settings.' : undefined}
+              onclick={() => (adminCreateTick += 1)}
+            >
+              New admin
+            </button>
           {/if}
         </div>
         {#if route.name === 'admins-keys'}
