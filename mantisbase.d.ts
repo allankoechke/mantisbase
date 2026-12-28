@@ -377,7 +377,7 @@ interface MbAuth {
 /** API keys returned by `app.auth().apiKey()`. */
 interface MbApiKeys {
     /**
-     * Create an entity key. `permissions` is an array, or `null` for none.
+     * Create an entity key. `permissions` is an array of capability strings, or `null` for the owner's full access.
      * `expiresAt` is empty when the key does not expire.
      * The returned object includes the raw `key` once.
      */

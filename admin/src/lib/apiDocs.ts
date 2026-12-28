@@ -1012,7 +1012,7 @@ export function apiDocs(current: EntitySchema, origin = 'http://localhost:7070',
             table('Body params', [
               param('label', 'String', 'Name for the key.'),
               param('expires_at', 'String', 'UTC expiry as `YYYY-MM-DD HH:MM:SS`. Leave empty for no expiry.'),
-              param('permissions', 'Array', 'Permissions stored with the key.'),
+              param('permissions', 'Array', 'Capability strings that narrow the owner access. An empty array keeps the owner full access.'),
               param('user_id', 'String', 'Owner of the key. Required when an admin creates it.'),
             ]),
           ],

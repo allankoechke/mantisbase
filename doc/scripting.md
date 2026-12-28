@@ -203,7 +203,7 @@ auth.rejectUnverifiedLogin("users", user);
 
 `requestLoginOtp`, `requestEmailVerification`, and `requestPasswordReset` return `{ sent: true }` even when the address is unknown, and they send nothing in that case. They throw when SMTP is not configured.
 
-`auth.apiKey()` creates and lists keys. `permissions` is an array, or `null` for none. `expiresAt` is empty when the key does not expire. `create` returns an object that includes the raw `key` once.
+`auth.apiKey()` creates and lists keys. `permissions` is an array of capability strings, or `null` for the owner's full access. Unknown permissions are rejected. `expiresAt` is empty when the key does not expire. `create` returns an object that includes the raw `key` once.
 
 ```js
 const created = auth.apiKey().create("users", userId, "CI token", [], "");

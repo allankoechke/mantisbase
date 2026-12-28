@@ -158,7 +158,7 @@
                     {/each}
                   </span>
                 {:else}
-                  —
+                  <span class="badge">Full access</span>
                 {/if}
               </td>
               <td>{@render expiry(key.expires_at, expiryStatus(key.expires_at))}</td>

@@ -4,6 +4,7 @@
 #include "../include/mantisbase/core/models/entity_schema.h"
 #include "../include/mantisbase/core/models/access_rules.h"
 #include "../include/mantisbase/core/api_keys.h"
+#include "../include/mantisbase/core/api_key_permissions.h"
 #include "../include/mantisbase/core/expr_evaluator.h"
 #include "../include/mantisbase/core/metrics.h"
 #include "../include/mantisbase/utils/crypto_utils.h"
@@ -198,16 +199,21 @@ namespace mb {
 
                         if (key_info.has_value()) {
                             auto &info = key_info.value();
-                            auth["type"] = "user";
-                            auth["id"] = info["user_id"];
-                            auth["entity"] = info["entity_name"];
-                            auth["auth_method"] = "api_key";
+                            const auto entity_name = info["entity_name"].get<std::string>();
+                            const auto user_id = info["user_id"].get<std::string>();
+                            if (!req.mbApp().auth().apiKey().ownerExists(entity_name, user_id)) {
+                                req.set("auth", auth);
+                                req.set("verification", json::object());
+                                return MbHandlerResponse::Unhandled;
+                            }
 
-                            // Hydrate user record
+                            auth["type"] = entity_name == "mb_admins" ? "admin" : "user";
+                            auth["id"] = user_id;
+                            auth["entity"] = entity_name;
+                            auth["auth_method"] = "api_key";
+                            auth["permissions"] = info.value("permissions", json::array());
+
                             try {
-                                auto entity_name = info["entity_name"].get<std::string>();
-                                auth["type"] = entity_name == "mb_admins" ? "admin" : "user";
-                                auto user_id = info["user_id"].get<std::string>();
                                 const auto user_entity = req.mbApp().entity(entity_name);
                                 if (auto user = user_entity.read(user_id); user.has_value()) {
                                     auto u = user.value();
@@ -215,6 +221,12 @@ namespace mb {
                                     auth["user"] = u;
                                 }
                             } catch (...) {
+                            }
+
+                            if (auth["user"].is_null() || !auth["user"].is_object()) {
+                                req.set("auth", auth);
+                                req.set("verification", json::object());
+                                return MbHandlerResponse::Unhandled;
                             }
 
                             req.set("auth", auth);
@@ -240,6 +252,27 @@ namespace mb {
                 std::cout << "Failed to get access token: " << e.what() << std::endl;
                 throw MbException(500, "An internal error occurred.");
             }
+        };
+    }
+
+    MbMiddlewareFn enforceApiKeyPermissions() {
+        return [](MbRequest &req, const MbResponse &res) {
+            const auto auth = req.get<json>("auth", json::object());
+            if (!auth.contains("auth_method") || !auth["auth_method"].is_string() ||
+                auth["auth_method"].get<std::string>() != "api_key") {
+                return MbHandlerResponse::Unhandled;
+            }
+
+            const auto permissions = auth.value("permissions", json::array());
+            if (const auto denied = apiKeyRequestDenied(permissions, req.method(), req.path())) {
+                res.sendJSON(403, {
+                                 {"status", 403},
+                                 {"data", json::object()},
+                                 {"error", *denied}
+                             });
+                return MbHandlerResponse::Handled;
+            }
+            return MbHandlerResponse::Unhandled;
         };
     }
 

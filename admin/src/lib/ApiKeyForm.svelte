@@ -6,6 +6,7 @@
   import CopyButton from './CopyButton.svelte'
   import { parseUtc } from './records'
   import RelationPicker from './RelationPicker.svelte'
+  import { loadSchemas, schemaState } from './schemas.svelte'
 
   let {
     entity,
@@ -27,8 +28,8 @@
   let admins = $state<KeyOwner[]>([])
   let adminSearch = $state('')
   let expires = $state('')
+  let fullAccess = $state(true)
   let permissions = $state<string[]>([])
-  let permissionInput = $state('')
   let secret = $state('')
   let error = $state('')
   let saving = $state(false)
@@ -36,8 +37,31 @@
   const shownAdmins = $derived(
     admins.filter((admin) => admin.id === userId || admin.email.toLowerCase().includes(adminSearch.trim().toLowerCase())),
   )
+  const entityNames = $derived(schemaState.items.map((item) => item.schema.name).sort())
+  const sharedCaps = [
+    { id: 'files:read', label: 'Read files' },
+    { id: 'files:write', label: 'Write files' },
+    { id: 'realtime:subscribe', label: 'Realtime' },
+    { id: 'auth:self', label: 'Own session' },
+    { id: 'auth:keys', label: 'Manage own API keys' },
+  ]
+  const adminCaps = [
+    { id: 'schemas:read', label: 'Read schemas' },
+    { id: 'schemas:write', label: 'Change schemas' },
+    { id: 'sys:logs', label: 'Logs' },
+    { id: 'sys:settings', label: 'Settings' },
+    { id: 'sys:admins', label: 'Admins' },
+    { id: 'sys:oauth', label: 'OAuth' },
+    { id: 'sys:backups', label: 'Backups' },
+    { id: 'sys:update', label: 'Updates' },
+    { id: 'sys:keys', label: 'Admin API keys' },
+    { id: 'metrics:read', label: 'Metrics' },
+    { id: 'realtime:channels', label: 'Realtime channels' },
+  ]
+  const entityActions = ['list', 'get', 'add', 'update', 'delete'] as const
 
   onMount(() => {
+    void loadSchemas(true).catch((err) => (error = errorMessage(err, 'Could not load entities.')))
     if (!isAdmin || ownerId) return
     loadAllAdmins()
       .then((items) => {
@@ -47,13 +71,8 @@
       .catch((err) => (error = errorMessage(err, 'Could not load admins.')))
   })
 
-  function addPermission() {
-    const next = permissionInput
-      .split(',')
-      .map((item) => item.trim())
-      .filter((item) => item && !permissions.includes(item))
-    permissions = [...permissions, ...new Set(next)]
-    permissionInput = ''
+  function toggle(permission: string, on: boolean) {
+    permissions = on ? [...permissions.filter((item) => item !== permission), permission] : permissions.filter((item) => item !== permission)
   }
 
   function preset(days: number) {
@@ -63,13 +82,16 @@
   async function submit(event: Event) {
     event.preventDefault()
     error = ''
-    addPermission()
     if (!label.trim()) {
       error = 'Enter a name for this key.'
       return
     }
     if (!userId) {
       error = 'Choose the owner of this key.'
+      return
+    }
+    if (!fullAccess && permissions.length === 0) {
+      error = 'Choose at least one permission, or leave full access on.'
       return
     }
     const expiresAt = expiryValue(expires)
@@ -82,7 +104,7 @@
       const created = await apiPost<ApiKey>(keysPath(entity), {
         label: label.trim(),
         user_id: userId,
-        permissions,
+        permissions: fullAccess ? [] : permissions,
         expires_at: expiresAt,
       })
       secret = created.key ?? ''
@@ -143,35 +165,47 @@
     </div>
 
     <div class="stack-label">
-      <label class="stack-label">
-        Permissions
-        <input
-          bind:value={permissionInput}
-          placeholder="Type a permission and press Enter"
-          onkeydown={(event) => {
-            if (event.key === 'Enter' || event.key === ',') {
-              event.preventDefault()
-              addPermission()
-            }
-          }}
-          onblur={addPermission}
-        />
+      <span>Permissions</span>
+      <label class="check">
+        <input type="checkbox" bind:checked={fullAccess} />
+        Full access of the owner
       </label>
-      {#if permissions.length > 0}
-        <div class="chips">
-          {#each permissions as permission (permission)}
-            <button
-              class="ghost small"
-              type="button"
-              aria-label={`Remove ${permission}`}
-              onclick={() => (permissions = permissions.filter((item) => item !== permission))}
-            >
-              {permission} ×
-            </button>
+      <span class="hint-text">A key never gets more access than its owner. Leave full access on to match a normal sign-in.</span>
+      {#if !fullAccess}
+        <div class="perm-grid">
+          {#each entityNames as name (name)}
+            <fieldset>
+              <legend>{name}</legend>
+              {#each entityActions as action (action)}
+                <label class="check">
+                  <input
+                    type="checkbox"
+                    checked={permissions.includes(`entities:${name}:${action}`)}
+                    onchange={(event) => toggle(`entities:${name}:${action}`, event.currentTarget.checked)}
+                  />
+                  {action}
+                </label>
+              {/each}
+            </fieldset>
           {/each}
         </div>
+        <div class="perm-grid">
+          {#each sharedCaps as cap (cap.id)}
+            <label class="check">
+              <input type="checkbox" checked={permissions.includes(cap.id)} onchange={(event) => toggle(cap.id, event.currentTarget.checked)} />
+              {cap.label}
+            </label>
+          {/each}
+          {#if isAdmin}
+            {#each adminCaps as cap (cap.id)}
+              <label class="check">
+                <input type="checkbox" checked={permissions.includes(cap.id)} onchange={(event) => toggle(cap.id, event.currentTarget.checked)} />
+                {cap.label}
+              </label>
+            {/each}
+          {/if}
+        </div>
       {/if}
-      <span class="hint-text">Permissions are stored with the key. The server does not enforce them yet.</span>
     </div>
 
     {#if error}<p class="notice bad">{error}</p>{/if}
@@ -189,9 +223,28 @@
     gap: 0.35rem;
   }
 
-  .small {
-    min-height: 0;
-    padding: 0.15rem 0.5rem;
+  .check {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.88rem;
+  }
+
+  .perm-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem 0.8rem;
+  }
+
+  fieldset {
+    margin: 0;
+    padding: 0.4rem 0.55rem 0.5rem;
+    border: 1px solid var(--mb-border);
+    border-radius: 8px;
+  }
+
+  legend {
+    padding: 0 0.2rem;
     font-size: 0.8rem;
   }
 </style>

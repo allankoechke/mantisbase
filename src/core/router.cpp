@@ -71,6 +71,7 @@ namespace mb {
         // Add global middlewares to work across all routes
         m_preRoutingMiddlewares.push_back(getAuthToken());
         m_preRoutingMiddlewares.push_back(hydrateContextData());
+        m_preRoutingMiddlewares.push_back(enforceApiKeyPermissions());
 
         m_sfId.init(1, 1);
     }

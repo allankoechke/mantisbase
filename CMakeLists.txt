@@ -100,6 +100,7 @@ set( MB_SOURCES
         src/core/realtime_ws.cpp
         src/core/oauth.cpp
         src/core/api_keys.cpp
+        src/core/api_key_permissions.cpp
         src/core/router_oauth.cpp
         src/core/router_api_keys.cpp
         src/core/backup.cpp

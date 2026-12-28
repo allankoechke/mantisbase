@@ -331,7 +331,7 @@ OTP, verification, and reset calls require SMTP. See [Authentication](auth.md) f
 | `list_admin()` | Admin key metadata. |
 | `revoke_admin(key_id)` | Revoke an admin key. |
 
-`permissions` is a list. `expires_at` is a timestamp string, or `""` for no expiry.
+`permissions` is a list of capability strings. An empty list keeps the owner's full access. `expires_at` is a timestamp string, or `""` for no expiry.
 
 ### OAuth
 

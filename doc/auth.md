@@ -501,7 +501,9 @@ Send the raw key in the standard Authorization header:
 Authorization: Bearer mb_sk_<secret>
 ```
 
-The middleware resolves the key, hydrates the user record, and sets the same `auth` / `verification` request attributes as a JWT login.
+The middleware resolves the key, hydrates the user record, and sets the same `auth` / `verification` request attributes as a JWT login. If the owning user or admin has been deleted, the key is rejected.
+
+A key never grants more access than its owner. Entity access rules still apply after the key is accepted.
 
 ### MbEntity user endpoints
 
@@ -532,6 +534,26 @@ Admins can manage every key of the entity:
 ```
 
 `expires_at` is a UTC timestamp in `YYYY-MM-DD HH:MM:SS` format. Leave it empty for a key that never expires.
+
+`permissions` is an array of capability strings. An empty array, or `["*"]`, keeps the owner's full access. Any other list only allows the named capabilities. Unknown values return **400**. A valid key that lacks the capability for a route returns **403**.
+
+| Permission | Allows |
+|------------|--------|
+| `entities:<name>:list` | `GET /api/v1/entities/<name>` |
+| `entities:<name>:get` | `GET /api/v1/entities/<name>/:id` |
+| `entities:<name>:add` | Create, including batch create |
+| `entities:<name>:update` | Update, including batch update |
+| `entities:<name>:delete` | Delete, including batch delete |
+| `entities:*:list` | The same action on every entity. `entities:<name>:*` allows every action on one entity. |
+| `files:read` | Download files |
+| `files:write` | Upload files and change file rules |
+| `realtime:subscribe` | SSE and WebSocket |
+| `auth:self` | Verify, refresh, logout, and the owner's own auth routes |
+| `auth:keys` | List, create, and revoke the owner's API keys |
+
+Admin keys may also use `schemas:read`, `schemas:write`, `sys:logs`, `sys:settings`, `sys:admins`, `sys:oauth`, `sys:backups`, `sys:update`, `sys:keys`, `metrics:read`, and `realtime:channels`. Entity keys cannot be created with those admin permissions.
+
+Login, health, and other unauthenticated routes stay open. Custom script routes require a full-access key.
 
 **Example:**
 

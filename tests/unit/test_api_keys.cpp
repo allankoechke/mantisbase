@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 #include "mantisbase/core/api_keys.h"
+#include "mantisbase/core/api_key_permissions.h"
+#include "mantisbase/core/exceptions.h"
 #include "mantisbase/utils/crypto_utils.h"
 #include "mantisbase/mantisbase.h"
 #include "../common/test_fixture.h"
@@ -144,4 +146,30 @@ TEST_F(ApiKeyTestFixture, ShownOnceVerification) {
     }
 
     auto _ = keys.revoke(result["id"].get<std::string>(), "mb_admins", "shown_once_user");
+}
+
+TEST(ApiKeyPermissions, RejectsUnknownAndAdminOnlyValues) {
+    EXPECT_THROW((void)mb::normalizeApiKeyPermissions(nlohmann::json::array({"read"}), false), mb::MbException);
+    EXPECT_THROW((void)mb::normalizeApiKeyPermissions(nlohmann::json::array({"schemas:read"}), false), mb::MbException);
+    const auto admin = mb::normalizeApiKeyPermissions(nlohmann::json::array({"schemas:read", "schemas:read"}), true);
+    ASSERT_EQ(admin.size(), 1u);
+    EXPECT_EQ(admin[0].get<std::string>(), "schemas:read");
+}
+
+TEST(ApiKeyPermissions, EmptyListKeepsFullAccess) {
+    EXPECT_TRUE(mb::apiKeyHasFullAccess(nlohmann::json::array()));
+    EXPECT_FALSE(mb::apiKeyHasFullAccess(nlohmann::json::object()));
+    EXPECT_FALSE(mb::apiKeyRequestDenied(nlohmann::json::array(), "DELETE", "/api/v1/entities/posts/abc").has_value());
+}
+
+TEST(ApiKeyPermissions, RestrictedKeyMatchesRouteAndWildcards) {
+    const nlohmann::json permissions = nlohmann::json::array({"entities:posts:list", "entities:*:get"});
+    EXPECT_FALSE(mb::apiKeyRequestDenied(permissions, "GET", "/api/v1/entities/posts").has_value());
+    EXPECT_TRUE(mb::apiKeyRequestDenied(permissions, "DELETE", "/api/v1/entities/posts/abc").has_value());
+    EXPECT_FALSE(mb::apiKeyRequestDenied(permissions, "GET", "/api/v1/entities/comments/abc").has_value());
+    EXPECT_FALSE(mb::apiKeyRequestDenied(permissions, "POST", "/api/v1/auth/users/login").has_value());
+    EXPECT_TRUE(mb::apiKeyRequestDenied(permissions, "GET", "/api/v1/schemas").has_value());
+    EXPECT_TRUE(mb::apiKeyRequestDenied(permissions, "GET", "/api/v1/files/posts/photo.jpg").has_value());
+    const nlohmann::json files = nlohmann::json::array({"files:read"});
+    EXPECT_FALSE(mb::apiKeyRequestDenied(files, "GET", "/api/v1/files/posts/photo.jpg").has_value());
 }

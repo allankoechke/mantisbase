@@ -2,6 +2,7 @@
 
 #include "../../include/mantisbase/mantisbase.h"
 #include "../../include/mantisbase/core/api_keys.h"
+#include "../../include/mantisbase/core/api_key_permissions.h"
 #include "../../include/mantisbase/core/auth.h"
 #include "../../include/mantisbase/core/models/access_rules.h"
 #include "../../include/mantisbase/utils/utils.h"
@@ -148,19 +149,30 @@ namespace mb {
             }
 
             const auto entity_name = key_info.value()["entity_name"].get<std::string>();
+            const auto user_id = key_info.value()["user_id"].get<std::string>();
+            const auto permissions = key_info.value()["permissions"];
+            if (!app.auth().apiKey().ownerExists(entity_name, user_id) ||
+                apiKeyRequestDenied(permissions, "GET", "/api/v1/realtime").has_value()) {
+                return makeGuestAuthSnapshot();
+            }
+
             snap.auth = makeGuestAuthSnapshot().auth;
             snap.auth["type"] = entity_name == "mb_admins" ? "admin" : "user";
             snap.auth["mode"] = "api";
             snap.auth["auth_method"] = "api_key";
             snap.auth["entity"] = entity_name;
-            snap.auth["id"] = key_info.value()["user_id"];
+            snap.auth["id"] = user_id;
             snap.auth["token"] = token;
+            snap.auth["permissions"] = permissions;
             snap.verification = {
                 {"verified", true},
                 {"claims", {{"id", snap.auth["id"]}, {"entity", snap.auth["entity"]}}},
                 {"error", ""}
             };
             hydrateUserRecord(app, snap.auth);
+            if (!snap.auth.contains("user") || !snap.auth["user"].is_object()) {
+                return makeGuestAuthSnapshot();
+            }
             snap.expires_at = {};
             return snap;
         }
@@ -298,7 +310,11 @@ namespace mb {
 
         if (snap.token.starts_with("mb_sk_")) {
             const auto key_hash = MbApiKeyMgr::hashApiKey(snap.token);
-            return !app.auth().apiKey().lookupByHash(key_hash).has_value();
+            const auto key_info = app.auth().apiKey().lookupByHash(key_hash);
+            if (!key_info.has_value()) return true;
+            const auto entity_name = key_info.value()["entity_name"].get<std::string>();
+            const auto user_id = key_info.value()["user_id"].get<std::string>();
+            return !app.auth().apiKey().ownerExists(entity_name, user_id);
         }
 
         const json verification = app.auth().verifyToken(snap.token);

@@ -58,6 +58,7 @@ file(GLOB TEST_FILES
         integration/test_integration_health.cpp
         integration/test_integration_auth.cpp
         integration/test_integration_auth_extended.cpp
+        integration/test_integration_api_key_permissions.cpp
         integration/test_integration_middlewares.cpp
         integration/test_integration_sse.cpp
         integration/test_integration_ws.cpp

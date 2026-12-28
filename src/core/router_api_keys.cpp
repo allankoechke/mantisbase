@@ -1,5 +1,6 @@
 #include "mantisbase/core/router.h"
 #include "mantisbase/core/api_keys.h"
+#include "mantisbase/core/exceptions.h"
 #include "mantisbase/core/http.h"
 #include "mantisbase/mantisbase.h"
 
@@ -67,6 +68,8 @@ namespace mb {
                 auto result = req.mbApp().auth().apiKey().create(entity_name, user_id, label, permissions, expires_at);
                 result["user_id"] = user_id;
                 res.sendJSON(201, {{"status", 201}, {"data", result}, {"error", ""}});
+            } catch (const MbException &e) {
+                res.sendJSON(e.code(), {{"status", e.code()}, {"data", json::object()}, {"error", e.what()}});
             } catch (const std::exception &e) {
                 req.mbApp().logger().critical("API Keys", "Handler Error", fmt::format("API key error: {}", e.what()));
                 res.sendJSON(500, {{"status", 500}, {"data", json::object()}, {"error", "An internal error occurred."}});
@@ -166,6 +169,8 @@ namespace mb {
                 auto result = req.mbApp().auth().apiKey().createAdmin(user_id, label, permissions, expires_at);
                 result["user_id"] = user_id;
                 res.sendJSON(201, {{"status", 201}, {"data", result}, {"error", ""}});
+            } catch (const MbException &e) {
+                res.sendJSON(e.code(), {{"status", e.code()}, {"data", json::object()}, {"error", e.what()}});
             } catch (const std::exception &e) {
                 req.mbApp().logger().critical("API Keys", "Handler Error", fmt::format("API key error: {}", e.what()));
                 res.sendJSON(500, {{"status", 500}, {"data", json::object()}, {"error", "An internal error occurred."}});

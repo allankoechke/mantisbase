@@ -197,7 +197,7 @@ app.router().get("/api/v1/test/scripting/auth", function (req, res) {
     const quiet = mailer.sentMessages().length === 0;
 
     const keys = auth.apiKey();
-    const created = keys.create("mb_admins", "script-user", "script token", ["read"], "");
+    const created = keys.create("mb_admins", "script-user", "script token", ["auth:self"], "");
     const listed = keys.list("mb_admins", "script-user");
     const revoked = keys.revoke(created.id, "mb_admins", "script-user");
     const admin = keys.createAdmin("script-admin", "admin token", null, "");
@@ -234,7 +234,7 @@ app.router().get("/api/v1/test/scripting/auth", function (req, res) {
         emailSent: email.sent === true,
         resetSent: reset.sent === true,
         quiet: quiet,
-        keyPrefix: created.key.indexOf("mb_sk_") === 0 && created.permissions[0] === "read",
+        keyPrefix: created.key.indexOf("mb_sk_") === 0 && created.permissions[0] === "auth:self",
         keyListed: listedCreated && revoked === true,
         adminKey: admin.permissions.length === 0 && listedAdmin && adminRevoked === true,
         google: hasGoogle,

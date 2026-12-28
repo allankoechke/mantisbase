@@ -10,6 +10,8 @@
 #include "mantisbase/utils/soci_wrappers.h"
 #include "mantisbase/utils/field_crypto.h"
 #include "mantisbase/core/realtime.h"
+#include "mantisbase/core/auth.h"
+#include "mantisbase/core/api_keys.h"
 
 #include <sstream>
 
@@ -482,6 +484,10 @@ namespace mb {
         // Remove from DB
         *sql << std::format("DELETE FROM {} WHERE id = :id", sqlIdentifier(name())), soci::use(id);
         tr.commit();
+
+        if (type() == "auth" || name() == "mb_admins") {
+            mbApp().auth().apiKey().revokeOwner(name(), id);
+        }
 
         // Wake the realtime worker to deliver the change immediately.
         mbApp().rt().notifyChange();

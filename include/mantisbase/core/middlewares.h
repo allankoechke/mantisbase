@@ -36,6 +36,16 @@ namespace mb {
     MANTISBASE_API MbMiddlewareFn hydrateContextData();
 
     /**
+     * @brief Reject API key requests that exceed the key's stored permissions.
+     *
+     * Runs after authentication. JWT sessions are unchanged. A restricted key
+     * that lacks the route capability receives **403**. Access rules still apply
+     * afterward, so a key cannot exceed the owning user.
+     * @return Middleware function
+     */
+    MANTISBASE_API MbMiddlewareFn enforceApiKeyPermissions();
+
+    /**
      * @brief Resolve schema from `:schema_name_or_id` path param and validate it exists.
      *
      * Returns 404 when the schema id/name is invalid or not found.
