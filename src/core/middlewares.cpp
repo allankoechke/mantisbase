@@ -75,7 +75,7 @@ namespace mb {
         MbHandlerResponse checkEntityAccess(MbRequest &req, const MbResponse &res, const std::string &entity_name,
                                             const std::string &trace_msg) {
             try {
-                const auto entity = req.mbApp().entity(entity_name);
+                const auto entity = req.mbApp().entityPtr(entity_name);
                 const auto &auth = req.get<json>("auth", json::object());
                 const auto method = req.method();
 
@@ -93,13 +93,13 @@ namespace mb {
 
                 const MbAccessRule rule = method == "GET"
                                             ? (req.hasPathParam("id")
-                                                   ? entity.getRule()
-                                                   : entity.listRule())
+                                                   ? entity->getRule()
+                                                   : entity->listRule())
                                             : method == "POST"
-                                                  ? entity.addRule()
+                                                  ? entity->addRule()
                                                   : method == "PATCH"
-                                                        ? entity.updateRule()
-                                                        : entity.deleteRule();
+                                                        ? entity->updateRule()
+                                                        : entity->deleteRule();
 
                 if (req.isAdminAuth()) {
                     return MbHandlerResponse::Unhandled;
@@ -214,10 +214,10 @@ namespace mb {
                             auth["permissions"] = info.value("permissions", json::array());
 
                             try {
-                                const auto user_entity = req.mbApp().entity(entity_name);
-                                if (auto user = user_entity.read(user_id); user.has_value()) {
+                                const auto user_entity = req.mbApp().entityPtr(entity_name);
+                                if (auto user = user_entity->read(user_id); user.has_value()) {
                                     auto u = user.value();
-                                    user_entity.omitHiddenFields(u);
+                                    user_entity->omitHiddenFields(u);
                                     auth["user"] = u;
                                 }
                             } catch (...) {
@@ -310,8 +310,8 @@ namespace mb {
                 auth["auth_method"] = "jwt";
 
                 try {
-                    const auto user_entity = req.mbApp().entity(user_table);
-                    if (const auto user = user_entity.read(user_id); user.has_value()) {
+                    const auto user_entity = req.mbApp().entityPtr(user_table);
+                    if (const auto user = user_entity->read(user_id); user.has_value()) {
                         auth["user"] = user.value();
                     }
                 } catch (...) {
@@ -374,8 +374,8 @@ namespace mb {
                 return MbHandlerResponse::Handled;
             }
 
-            const auto entity = req.mbApp().entity(entity_name);
-            if (entity.isSystem() || !entity.hasApi() || entity.type() != "auth") {
+            const auto entity = req.mbApp().entityPtr(entity_name);
+            if (entity->isSystem() || !entity->hasApi() || entity->type() != "auth") {
                 res.sendJSON(404, entityRouteNotFoundResponse(req.method(), req.path()));
                 return MbHandlerResponse::Handled;
             }
@@ -397,8 +397,8 @@ namespace mb {
                 return MbHandlerResponse::Handled;
             }
 
-            const auto entity = req.mbApp().entity(entity_name);
-            if (entity.isSystem() || !entity.hasApi()) {
+            const auto entity = req.mbApp().entityPtr(entity_name);
+            if (entity->isSystem() || !entity->hasApi()) {
                 res.sendJSON(404, entityRouteNotFoundResponse(req.method(), req.path()));
                 return MbHandlerResponse::Handled;
             }
@@ -410,8 +410,8 @@ namespace mb {
     MbMiddlewareFn rejectViewMutations() {
         return [](const MbRequest &req, const MbResponse &res) {
             const auto entity_name = trim(req.pathParamValue("entity_name"));
-            const auto entity = req.mbApp().entity(entity_name);
-            if (entity.type() == "view") {
+            const auto entity = req.mbApp().entityPtr(entity_name);
+            if (entity->type() == "view") {
                 res.sendJSON(400, {
                                  {"status", 400},
                                  {"data", json::object()},

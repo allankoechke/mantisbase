@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstdint>
 #include <list>
 #include <memory>
 #include <mutex>
@@ -45,6 +46,7 @@ namespace mb {
                 }
 
                 auto entry = std::make_shared<Entry>();
+                compiles.fetch_add(1, std::memory_order_relaxed);
                 auto result = engine().try_compile(expr);
                 if (auto *compiled = std::get_if<mbs::CompiledExpr>(&result))
                     entry->compiled = std::move(*compiled);
@@ -68,6 +70,8 @@ namespace mb {
             std::mutex m_mutex;
             std::list<Item> m_order;
             std::unordered_map<std::string, std::list<Item>::iterator> m_index;
+        public:
+            std::atomic<std::uint64_t> compiles{0};
         };
 
         Cache &cache() {
@@ -155,6 +159,10 @@ namespace mb {
             }();
             return entries;
         }
+    }
+
+    std::uint64_t Expr::compileCount() {
+        return cache().compiles.load(std::memory_order_relaxed);
     }
 
     bool Expr::eval(const std::string &expr, const nlohmann::json &vars) {

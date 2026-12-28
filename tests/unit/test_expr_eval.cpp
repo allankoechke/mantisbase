@@ -91,6 +91,15 @@ TEST(ExprEval, Validate) {
     EXPECT_FALSE(mb::Expr::validate("@record.id != null", true).has_value());
 }
 
+TEST(ExprEval, RepeatedEvalCompilesOnce) {
+    const std::string expr = "@auth.id == 'cache-once-230'";
+    mb::json vars{{"auth", {{"id", "cache-once-230"}}}};
+    EXPECT_TRUE(mb::Expr::eval(expr, vars));
+    const auto after_first = mb::Expr::compileCount();
+    EXPECT_TRUE(mb::Expr::eval(expr, vars));
+    EXPECT_EQ(mb::Expr::compileCount(), after_first);
+}
+
 TEST(ExprEval, Check) {
     const auto result = mb::Expr::check("'é' == @auth.idd", false,
                                         mb::json::array({{{"name", "count"}, {"type", "int"}}}),

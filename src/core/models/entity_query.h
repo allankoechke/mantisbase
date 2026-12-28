@@ -29,6 +29,22 @@ namespace mb {
 
     bool isDefaultIdSort(const std::vector<EntitySortKey> &sort);
 
+    /**
+     * Column list for a read. Empty `projected` means every column.
+     * Otherwise `id`, the projected names, and `extra` are selected once each.
+     */
+    std::string buildSelectSql(const std::vector<std::string> &projected,
+                               const std::vector<std::string> &extra = {});
+    /**
+     * Columns for one entity read. A projection selects those names plus `extra`.
+     * With no projection, schema entities select their declared fields and views
+     * select every column.
+     */
+    std::string buildEntitySelectSql(const MbEntity &entity, const std::vector<std::string> &projected,
+                                     const std::vector<std::string> &extra = {});
+    /** Columns needed to rebuild a keyset cursor: `id` plus each sort field. */
+    std::string buildCursorSelectSql(const std::vector<EntitySortKey> &sort);
+
     std::string buildFilterWhere(const MbEntity &entity, const nlohmann::json &filter_obj, soci::values &binds);
     std::string buildKeysetWhere(const MbEntity &entity, const std::vector<EntitySortKey> &sort,
                                  const nlohmann::json &cursor_row, soci::values &binds);

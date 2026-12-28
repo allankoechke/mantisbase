@@ -327,6 +327,14 @@ namespace mb
         [[nodiscard]] MbEntity entity(const std::string& entity_name) const;
 
         /**
+         * @brief Shared cached entity for `entity_name`.
+         *
+         * The pointer remains valid after a schema update replaces the cache
+         * entry. Request handlers should hold this for the duration of the call.
+         */
+        [[nodiscard]] std::shared_ptr<MbEntity> entityPtr(const std::string& entity_name) const;
+
+        /**
          * @brief Check if table schema encapsulated by an `MbEntity` object from given the table name exists.
          * If table does not exist yet, return false.
          *

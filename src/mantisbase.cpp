@@ -443,6 +443,14 @@ namespace mb {
         return entity_obj;
     }
 
+    std::shared_ptr<MbEntity> MantisBase::entityPtr(const std::string &entity_name) const {
+        if (!MbEntitySchema::isValidEntityName(entity_name))
+            throw MbException(400,
+                                  std::format("Invalid entity name `{}` provided.", entity_name));
+
+        return m_router->schemaCacheEntityPtr(entity_name);
+    }
+
     bool MantisBase::hasEntity(const std::string &entity_name) const {
         return m_router->hasSchemaCache(entity_name);
     }

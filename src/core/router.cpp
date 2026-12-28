@@ -129,7 +129,8 @@ namespace mb {
 
                 // Store this object to keep alive function pointers
                 // if not, possible access violation error
-                m_entityMap.emplace(entity.name(), std::move(entity));
+                const auto entity_name = entity.name();
+                m_entityMap.emplace(entity_name, std::make_shared<MbEntity>(std::move(entity)));
             }
 
             // Add admin routes
@@ -138,14 +139,16 @@ namespace mb {
             admin_schema.removeField("email_verified");
             admin_schema.setSystem(true);
             auto admin_entity = admin_schema.toEntity();
-            m_entityMap.emplace(admin_entity.name(), std::move(admin_entity));
+            const auto admin_name = admin_entity.name();
+            m_entityMap.emplace(admin_name, std::make_shared<MbEntity>(std::move(admin_entity)));
 
             // Service Schema [No routes]
             MbEntitySchema service_schema{mbApp(), "mb_service_acc", "base"};
             service_schema.setHasApi(false);
             service_schema.setSystem(true);
             auto service_entity = service_schema.toEntity();
-            m_entityMap.emplace(service_entity.name(), std::move(service_entity));
+            const auto service_name = service_entity.name();
+            m_entityMap.emplace(service_name, std::make_shared<MbEntity>(std::move(service_entity)));
         }
 
         try {
@@ -290,16 +293,13 @@ namespace mb {
         return *m_sseMgr;
     }
 
-    const json &MbRouter::schemaCache(const std::string &table_name) const {
-        // NOTE: returns a reference into the cache; the caller must not rely on
-        // it remaining valid across a concurrent schema mutation. Currently
-        // unused, kept for API completeness.
+    json MbRouter::schemaCache(const std::string &table_name) const {
         std::shared_lock lock(m_entityMapMutex);
         if (!m_entityMap.contains(table_name)) {
             throw MbException(404, "Entity schema for " + table_name + " was not found!");
         }
 
-        return m_entityMap.at(table_name).schema();
+        return m_entityMap.at(table_name)->schema();
     }
 
     bool MbRouter::hasSchemaCache(const std::string &table_name) const {
@@ -314,7 +314,16 @@ namespace mb {
         }
 
         // Returns a copy, so it stays valid after the lock is released.
-        return MbEntity{m_entityMap.at(table_name)};
+        return *m_entityMap.at(table_name);
+    }
+
+    std::shared_ptr<MbEntity> MbRouter::schemaCacheEntityPtr(const std::string &table_name) const {
+        std::shared_lock lock(m_entityMapMutex);
+        if (!m_entityMap.contains(table_name)) {
+            throw MbException(404, "Entity schema for `" + table_name + "` was not found!");
+        }
+
+        return m_entityMap.at(table_name);
     }
 
     void MbRouter::addSchemaCache(const nlohmann::json &entity_schema) const {
@@ -348,7 +357,7 @@ namespace mb {
         // Create entity and cache it, bound to this application. Unified entity
         // routes resolve entities dynamically.
         // auto entity = MbEntity(mApp, entity_schema);
-        m_entityMap.try_emplace(entity_name, MbEntity(mbApp(), entity_schema));
+        m_entityMap.try_emplace(entity_name, std::make_shared<MbEntity>(mbApp(), entity_schema));
     }
 
     void MbRouter::removeSchemaCacheLocked(const std::string &entity_name) const {
@@ -382,7 +391,7 @@ namespace mb {
             if (m_entityMap.contains(name)) {
                 m_entityMap.erase(name);
             }
-            m_entityMap.try_emplace(name, MbEntity(mbApp(), schema));
+            m_entityMap.try_emplace(name, std::make_shared<MbEntity>(mbApp(), schema));
         }
     }
 

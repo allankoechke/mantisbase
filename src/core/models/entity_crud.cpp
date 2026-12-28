@@ -216,8 +216,8 @@ namespace mb {
                 binds.set("after", after);
             } else {
                 soci::row cursor_row;
-                *sql << std::format("SELECT * FROM {} WHERE id = :id", sqlIdentifier(name())), soci::use(after),
-                        soci::into(cursor_row);
+                *sql << std::format("SELECT {} FROM {} WHERE id = :id", buildCursorSelectSql(sort), sqlIdentifier(name())),
+                        soci::use(after), soci::into(cursor_row);
                 if (!sql->got_data()) {
                     throw MbException(400, "Invalid cursor.");
                 }
@@ -227,8 +227,8 @@ namespace mb {
             where_clause = combineWhere(where_clause, keyset);
         }
 
-        std::string query = "SELECT * FROM " + sqlIdentifier(name()) + where_clause + buildOrderBySql(sort) +
-                            " LIMIT :limit";
+        std::string query = "SELECT " + buildEntitySelectSql(*this, projected, expand_fields) + " FROM " + sqlIdentifier(name()) +
+                            where_clause + buildOrderBySql(sort) + " LIMIT :limit";
         binds.set("limit", fetch_limit);
 
         const soci::rowset<soci::row> rs = (sql->prepare << query, soci::use(binds));
@@ -268,8 +268,14 @@ namespace mb {
         // Get a soci::session from the pool
         const auto sql = mbApp().db().session();
 
+        const auto expand = expandFromOpts(opts);
+        const auto expand_fields = expand.empty() ? std::vector<std::string>{} : parseExpandParam(*this, expand);
+        const auto projected = parseFieldsOpt(*this, opts);
+
         soci::row r; // To hold read data
-        *sql << std::format("SELECT * FROM {} WHERE id = :id", sqlIdentifier(name())), soci::use(id), soci::into(r);
+        *sql << std::format("SELECT {} FROM {} WHERE id = :id", buildEntitySelectSql(*this, projected, expand_fields),
+                            sqlIdentifier(name())),
+                soci::use(id), soci::into(r);
 
         // If no data was found, return a std::nullopt
         if (!sql->got_data()) return std::nullopt; // 404
@@ -279,9 +285,6 @@ namespace mb {
 
         const bool keep_password = optsFlag(opts, "keep_passwords");
         redactSensitiveFields(record, keep_password, optsFlag(opts, "decrypt_secrets"));
-        const auto expand = expandFromOpts(opts);
-        const auto expand_fields = expand.empty() ? std::vector<std::string>{} : parseExpandParam(*this, expand);
-        const auto projected = parseFieldsOpt(*this, opts);
         if (!expand_fields.empty()) {
             Records expanded{record};
             expandEntityRecordsTrusted(mbApp(), *this, expanded, expand);

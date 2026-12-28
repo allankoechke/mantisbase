@@ -59,7 +59,7 @@ namespace mb {
 
         void handleGetOne(MbRequest &req, const MbResponse &res, const std::string &entity_name) {
             try {
-                const auto entity = req.mbApp().entity(entity_name);
+                const auto entity = req.mbApp().entityPtr(entity_name);
 
                 const auto entity_id = trim(req.pathParamValue("id"));
                 if (entity_id.empty())
@@ -74,20 +74,20 @@ namespace mb {
                 // REST expand is rule-checked after read; do not pass `expand` into read().
                 std::vector<std::string> expand_fields;
                 if (req.hasQueryParam("expand")) {
-                    expand_fields = parseExpandParam(entity, req.queryParamValue("expand"));
+                    expand_fields = parseExpandParam(*entity, req.queryParamValue("expand"));
                 }
                 const bool has_fields = req.hasQueryParam("fields");
                 if (has_fields && expand_fields.empty()) {
                     read_opts["fields"] = req.queryParamValue("fields");
                 } else if (has_fields) {
-                    parseFieldsOpt(entity, json{{"fields", req.queryParamValue("fields")}});
+                    parseFieldsOpt(*entity, json{{"fields", req.queryParamValue("fields")}});
                 }
-                if (auto record = entity.read(entity_id, read_opts); record.has_value()) {
+                if (auto record = entity->read(entity_id, read_opts); record.has_value()) {
                     Records expanded{*record};
-                    expandEntityRecordsFromRequest(req, entity, expanded, ExpandParentOp::Get);
+                    expandEntityRecordsFromRequest(req, *entity, expanded, ExpandParentOp::Get);
                     Record out = std::move(expanded.front());
                     if (has_fields && !expand_fields.empty()) {
-                        projectRecordFields(out, parseFieldsOpt(entity, json{{"fields", req.queryParamValue("fields")}}),
+                        projectRecordFields(out, parseFieldsOpt(*entity, json{{"fields", req.queryParamValue("fields")}}),
                                             expand_fields);
                     }
                     res.sendJSON(200, {
@@ -120,7 +120,7 @@ namespace mb {
 
         void handleGetMany(MbRequest &req, const MbResponse &res, const std::string &entity_name) {
             try {
-                const auto entity = req.mbApp().entity(entity_name);
+                const auto entity = req.mbApp().entityPtr(entity_name);
 
                 int limit = req.hasQueryParam("limit")
                                 ? safe_stoi(req.queryParamValue("limit"), 50)
@@ -151,19 +151,19 @@ namespace mb {
                 // REST expand is rule-checked after listPage; do not pass `expand` into list opts.
                 std::vector<std::string> expand_fields;
                 if (req.hasQueryParam("expand")) {
-                    expand_fields = parseExpandParam(entity, req.queryParamValue("expand"));
+                    expand_fields = parseExpandParam(*entity, req.queryParamValue("expand"));
                 }
                 const bool has_fields = req.hasQueryParam("fields");
                 if (has_fields && expand_fields.empty()) {
                     opts["fields"] = req.queryParamValue("fields");
                 } else if (has_fields) {
-                    parseFieldsOpt(entity, json{{"fields", req.queryParamValue("fields")}});
+                    parseFieldsOpt(*entity, json{{"fields", req.queryParamValue("fields")}});
                 }
 
-                auto page = entity.listPage(opts);
-                expandEntityRecordsFromRequest(req, entity, page.items, ExpandParentOp::List);
+                auto page = entity->listPage(opts);
+                expandEntityRecordsFromRequest(req, *entity, page.items, ExpandParentOp::List);
                 if (has_fields && !expand_fields.empty()) {
-                    projectRecordsFields(page.items, parseFieldsOpt(entity, json{{"fields", req.queryParamValue("fields")}}),
+                    projectRecordsFields(page.items, parseFieldsOpt(*entity, json{{"fields", req.queryParamValue("fields")}}),
                                          expand_fields);
                 }
 
@@ -206,12 +206,12 @@ namespace mb {
         void handlePost(MbRequest &req, const MbResponse &res,
                         const std::string &entity_name) {
             try {
-                const auto entity = req.mbApp().entity(entity_name);
+                const auto entity = req.mbApp().entityPtr(entity_name);
 
-                req.parseFormDataToEntity(entity);
-                req.applyFileFieldModifiers(entity);
+                req.parseFormDataToEntity(*entity);
+                req.applyFileFieldModifiers(*entity);
 
-                if (const auto &val_err = MbValidators::validateRequestBody(entity, req.jsonBody());
+                if (const auto &val_err = MbValidators::validateRequestBody(*entity, req.jsonBody());
                     val_err.has_value()) {
                     res.sendJSON(400, {
                                      {"data", json::object()},
@@ -222,13 +222,13 @@ namespace mb {
                 }
 
                 req.writeFiles(entity_name);
-                auto record = entity.create(authWriteBody(req, entity));
+                auto record = entity->create(authWriteBody(req, *entity));
                 const auto auth = req.get<json>("auth", json::object());
                 req.mbApp().files().applyUploadMetadata(
                     entity_name, req.filesMetadata(),
                     authString(auth, "entity"), authString(auth, "id"));
-                entity.omitHiddenFields(record);
-                maybeSendVerification(req, entity, record);
+                entity->omitHiddenFields(record);
+                maybeSendVerification(req, *entity, record);
 
                 res.sendJSON(201, {
                                  {"data", record},
@@ -255,20 +255,20 @@ namespace mb {
         void handlePatch(MbRequest &req, const MbResponse &res,
                          const std::string &entity_name) {
             try {
-                const auto entity = req.mbApp().entity(entity_name);
+                const auto entity = req.mbApp().entityPtr(entity_name);
 
                 const auto entity_id = trim(req.pathParamValue("id"));
                 if (entity_id.empty())
                     throw MbException(400, "Entity `id` is required!");
 
-                req.parseFormDataToEntity(entity);
+                req.parseFormDataToEntity(*entity);
 
                 json existing = json::object();
-                if (const auto current = entity.read(entity_id); current.has_value())
+                if (const auto current = entity->read(entity_id); current.has_value())
                     existing = *current;
-                req.applyFileFieldModifiers(entity, existing);
+                req.applyFileFieldModifiers(*entity, existing);
 
-                if (const auto &val_err = MbValidators::validateUpdateRequestBody(entity, req.jsonBody());
+                if (const auto &val_err = MbValidators::validateUpdateRequestBody(*entity, req.jsonBody());
                     val_err.has_value()) {
                     res.sendJSON(400, {
                                      {"data", json::object()},
@@ -279,15 +279,15 @@ namespace mb {
                 }
 
                 req.writeFiles(entity_name);
-                auto record = entity.update(entity_id, authWriteBody(req, entity, existing));
+                auto record = entity->update(entity_id, authWriteBody(req, *entity, existing));
                 const auto auth = req.get<json>("auth", json::object());
                 req.mbApp().files().applyUploadMetadata(
                     entity_name, req.filesMetadata(),
                     authString(auth, "entity"), authString(auth, "id"));
-                entity.omitHiddenFields(record);
+                entity->omitHiddenFields(record);
                 if (existing.contains("email") && record.contains("email") &&
                     existing["email"] != record["email"])
-                    maybeSendVerification(req, entity, record);
+                    maybeSendVerification(req, *entity, record);
 
                 res.sendJSON(200, {
                                  {"data", record},
@@ -371,7 +371,7 @@ namespace mb {
 
         void handleBatchPost(MbRequest &req, const MbResponse &res, const std::string &entity_name) {
             try {
-                const auto entity = req.mbApp().entity(entity_name);
+                const auto entity = req.mbApp().entityPtr(entity_name);
                 const auto items = parseBatchArray(req);
                 json results = json::array();
 
@@ -379,17 +379,17 @@ namespace mb {
                     if (!item.is_object()) {
                         throw MbException(400, "Each batch create item must be an object.");
                     }
-                    rejectBatchFileFields(entity, item);
-                    if (const auto &val_err = MbValidators::validateRequestBody(entity, item); val_err.has_value()) {
+                    rejectBatchFileFields(*entity, item);
+                    if (const auto &val_err = MbValidators::validateRequestBody(*entity, item); val_err.has_value()) {
                         throw MbException(400, val_err.value());
                     }
                 }
 
                 for (const auto &item: items) {
                     try {
-                        auto record = entity.create(authWriteRecord(req, item, entity));
-                        entity.omitHiddenFields(record);
-                        maybeSendVerification(req, entity, record);
+                        auto record = entity->create(authWriteRecord(req, item, *entity));
+                        entity->omitHiddenFields(record);
+                        maybeSendVerification(req, *entity, record);
                         results.push_back({{"status", 201}, {"data", record}, {"error", ""}});
                     } catch (const MbException &e) {
                         results.push_back({{"status", e.code()}, {"data", json::object()}, {"error", e.what()}});
@@ -417,7 +417,7 @@ namespace mb {
 
         void handleBatchPatch(MbRequest &req, const MbResponse &res, const std::string &entity_name) {
             try {
-                const auto entity = req.mbApp().entity(entity_name);
+                const auto entity = req.mbApp().entityPtr(entity_name);
                 const auto items = parseBatchArray(req);
                 json results = json::array();
 
@@ -426,10 +426,10 @@ namespace mb {
                         trim(item["id"].get<std::string>()).empty()) {
                         throw MbException(400, "Each batch update item must include a string `id`.");
                     }
-                    rejectBatchFileFields(entity, item);
+                    rejectBatchFileFields(*entity, item);
                     json patch = item;
                     patch.erase("id");
-                    if (const auto &val_err = MbValidators::validateUpdateRequestBody(entity, patch); val_err.has_value()) {
+                    if (const auto &val_err = MbValidators::validateUpdateRequestBody(*entity, patch); val_err.has_value()) {
                         throw MbException(400, val_err.value());
                     }
                 }
@@ -440,15 +440,15 @@ namespace mb {
                     patch.erase("id");
                     try {
                         json existing = json::object();
-                        if (entity.type() == "auth" && !entity.isSystem()) {
-                            if (const auto current = entity.read(entity_id); current.has_value())
+                        if (entity->type() == "auth" && !entity->isSystem()) {
+                            if (const auto current = entity->read(entity_id); current.has_value())
                                 existing = *current;
                         }
-                        auto record = entity.update(entity_id, authWriteRecord(req, patch, entity, existing));
-                        entity.omitHiddenFields(record);
+                        auto record = entity->update(entity_id, authWriteRecord(req, patch, *entity, existing));
+                        entity->omitHiddenFields(record);
                         if (existing.contains("email") && record.contains("email") &&
                             existing["email"] != record["email"])
-                            maybeSendVerification(req, entity, record);
+                            maybeSendVerification(req, *entity, record);
                         results.push_back({{"status", 200}, {"data", record}, {"error", ""}});
                     } catch (const MbException &e) {
                         results.push_back(
@@ -477,7 +477,7 @@ namespace mb {
 
         void handleBatchDelete(MbRequest &req, const MbResponse &res, const std::string &entity_name) {
             try {
-                const auto entity = req.mbApp().entity(entity_name);
+                const auto entity = req.mbApp().entityPtr(entity_name);
                 const auto items = parseBatchArray(req);
                 std::vector<std::string> ids;
                 ids.reserve(items.size());
@@ -497,7 +497,7 @@ namespace mb {
                 json results = json::array();
                 for (const auto &entity_id: ids) {
                     try {
-                        entity.remove(entity_id);
+                        entity->remove(entity_id);
                         results.push_back({{"status", 204}, {"id", entity_id}, {"error", ""}});
                     } catch (const MbException &e) {
                         results.push_back({{"status", e.code()}, {"id", entity_id}, {"error", e.what()}});
@@ -525,13 +525,13 @@ namespace mb {
 
         void handleDelete(const MbRequest &req, const MbResponse &res, const std::string &entity_name) {
             try {
-                const auto entity = req.mbApp().entity(entity_name);
+                const auto entity = req.mbApp().entityPtr(entity_name);
 
                 const auto entity_id = trim(req.pathParamValue("id"));
                 if (entity_id.empty())
                     throw MbException(400, "Entity `id` is required!");
 
-                entity.remove(entity_id);
+                entity->remove(entity_id);
                 res.sendEmpty();
             } catch (const MbException &e) {
                 res.sendJSON(e.code(), {

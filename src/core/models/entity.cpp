@@ -186,7 +186,7 @@ namespace mb {
 
     std::optional<json> MbEntity::field(const std::string &field_name) const {
         if (!m_schema->contains("fields")) return std::nullopt;
-        for (auto _field: (*m_schema)["fields"]) {
+        for (const auto &_field: (*m_schema)["fields"]) {
             if (_field.contains("name") && _field["name"].get<std::string>() == field_name)
                 return _field;
         }

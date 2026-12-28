@@ -380,7 +380,7 @@ Free functions include `now()`, `min()`, `max()`, `seconds(n)`, `minutes(n)`, `h
 
 ### Limits
 
-Expressions may be up to 64 KiB and nest up to 256 levels. Each evaluation has memory and work budgets, and exceeding one denies access. String repetition with `*` is disabled.
+Expressions may be up to 64 KiB and nest up to 256 levels. Each evaluation has memory and work budgets, and exceeding one denies access. String repetition with `*` is disabled. Compiled programs are cached by expression source; `@auth`, `@req`, and `@record` are still bound per evaluation.
 
 ### Common Patterns
 

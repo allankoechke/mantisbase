@@ -6,6 +6,7 @@
 #ifndef EXPR_EVALUATOR_H
 #define EXPR_EVALUATOR_H
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <nlohmann/json_fwd.hpp>
@@ -29,6 +30,9 @@ namespace mb
          * @return True or False
          */
         static bool eval(const std::string& expr, const nlohmann::json& vars = {});
+
+        /** Number of times an expression source was compiled. Cache hits do not increment it. */
+        static std::uint64_t compileCount();
 
         /**
          * @brief Context schema available to access rule expressions.

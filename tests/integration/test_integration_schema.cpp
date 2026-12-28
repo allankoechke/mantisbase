@@ -270,6 +270,44 @@ TEST_F(IntegrationSchemaTest, UpdateSchema) {
     EXPECT_GT(response["data"]["schema"]["fields"].size(), 2);
 }
 
+TEST_F(IntegrationSchemaTest, HeldEntitySurvivesSchemaUpdate) {
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+    const nlohmann::json schema = {
+        {"name", "test_schema_update"},
+        {"type", "base"},
+        {"fields", nlohmann::json::array({
+            {{"name", "title"}, {"type", "string"}, {"required", true}}
+        })}
+    };
+    auto created = client->Post("/api/v1/schemas", headers, schema.dump(), "application/json");
+    ASSERT_TRUE(created != nullptr);
+    ASSERT_EQ(created->status, 201) << created->body;
+
+    const auto held = mantis().entityPtr("test_schema_update");
+    ASSERT_TRUE(held != nullptr);
+    const auto held_fields = held->fields().size();
+
+    auto row = client->Post("/api/v1/entities/test_schema_update", headers,
+                            nlohmann::json{{"title", "Kept"}}.dump(), "application/json");
+    ASSERT_TRUE(row != nullptr);
+    ASSERT_EQ(row->status, 201) << row->body;
+
+    const nlohmann::json updates = {
+        {"fields", nlohmann::json::array({
+            {{"name", "note"}, {"type", "string"}}
+        })}
+    };
+    auto patched = client->Patch("/api/v1/schemas/test_schema_update", headers, updates.dump(), "application/json");
+    ASSERT_TRUE(patched != nullptr);
+    ASSERT_EQ(patched->status, 200) << patched->body;
+
+    EXPECT_EQ(held->fields().size(), held_fields);
+    const auto listed = held->list();
+    ASSERT_EQ(listed.size(), 1u);
+    EXPECT_EQ(listed.front()["title"], "Kept");
+    EXPECT_GT(mantis().entity("test_schema_update").fields().size(), held_fields);
+}
+
 TEST_F(IntegrationSchemaTest, DeleteSchema) {
     const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
 

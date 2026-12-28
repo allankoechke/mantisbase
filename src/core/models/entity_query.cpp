@@ -479,6 +479,57 @@ namespace mb {
         return sort.size() == 1 && sort.front().field == "id" && !sort.front().desc;
     }
 
+    std::string buildSelectSql(const std::vector<std::string> &projected,
+                               const std::vector<std::string> &extra) {
+        if (projected.empty()) {
+            return "*";
+        }
+
+        std::vector<std::string> columns;
+        std::unordered_set<std::string> seen;
+        const auto add = [&](const std::string &name) {
+            if (seen.insert(name).second) {
+                columns.push_back(sqlIdentifier(name));
+            }
+        };
+        add("id");
+        for (const auto &name: projected) {
+            add(name);
+        }
+        for (const auto &name: extra) {
+            add(name);
+        }
+
+        std::string sql = columns.front();
+        for (size_t i = 1; i < columns.size(); ++i) {
+            sql += ", " + columns[i];
+        }
+        return sql;
+    }
+
+    std::string buildEntitySelectSql(const MbEntity &entity, const std::vector<std::string> &projected,
+                                     const std::vector<std::string> &extra) {
+        if (!projected.empty() || entity.fields().empty()) {
+            return buildSelectSql(projected, extra);
+        }
+
+        std::vector<std::string> columns;
+        for (const auto &field: entity.fields()) {
+            if (field.contains("name") && field["name"].is_string()) {
+                columns.push_back(field["name"].get<std::string>());
+            }
+        }
+        return buildSelectSql(columns, extra);
+    }
+
+    std::string buildCursorSelectSql(const std::vector<EntitySortKey> &sort) {
+        std::vector<std::string> columns{"id"};
+        for (const auto &key: sort) {
+            columns.push_back(key.field);
+        }
+        return buildSelectSql(columns);
+    }
+
     std::string buildFilterWhere(const MbEntity &entity, const json &filter_obj, soci::values &binds) {
         std::vector<std::string> conditions;
         int counter = 0;

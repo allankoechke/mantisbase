@@ -401,8 +401,8 @@ namespace mb {
 } // mb
 
 // Included after MbEntity is complete. mantis.h pulls in router.h, which
-// stores MbEntity by value. Including it above leaves MbEntity incomplete
-// on libstdc++ from GCC 11 (the CI compiler).
+// stores shared MbEntity instances. Including it above leaves MbEntity
+// incomplete on libstdc++ from GCC 11 (the CI compiler).
 #include <mantisbase/mantis.h>
 
 #endif //MANTISBASE_ENTITY_H

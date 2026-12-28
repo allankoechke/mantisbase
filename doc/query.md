@@ -98,7 +98,7 @@ View entities have no schema fields. `filter`, `sort`, and `fields` use the colu
 
 Date filters accept `YYYY-MM-DD`, `YYYY-MM-DDTHH:MM:SS`, a trailing `Z`, or a numeric offset such as `+03:00`. Date-only values use `00:00:00`. The canonical stored form is UTC `YYYY-MM-DD HH:MM:SS`.
 
-`fields=id,title` returns only those columns. `id` is always included. Password and hidden fields stay omitted even when named. Unknown field names return **400**.
+`fields=id,title` returns only those columns. `id` is always included. Without `expand`, the list and get queries select those columns instead of every column. Password and hidden fields stay omitted even when named. Unknown field names return **400**.
 
 ### Expand foreign keys
 
