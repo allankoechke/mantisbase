@@ -1,9 +1,7 @@
 <script lang="ts">
   import { apiDelete, errorMessage } from './api'
-  import { apiDocs } from './apiDocs'
   import AuthFlagsEditor from './AuthFlagsEditor.svelte'
   import { confirmAction } from './confirm.svelte'
-  import CopyButton from './CopyButton.svelte'
   import Drawer from './Drawer.svelte'
   import EntityOAuth from './EntityOAuth.svelte'
   import FieldEditor from './FieldEditor.svelte'
@@ -453,14 +451,6 @@
           <a class="link" href={hrefFor('/settings/oauth')}>Manage OAuth providers</a>
         </div>
       {/if}
-
-      <div class="card pad form-grid">
-        <div class="field-card-head">
-          <h3>API</h3>
-          <CopyButton value={apiDocs(schema)} label="Copy docs" />
-        </div>
-        <pre>{apiDocs(schema)}</pre>
-      </div>
     {/if}
   </section>
 </Drawer>
@@ -506,12 +496,5 @@
     top: 0;
     z-index: 2;
     box-shadow: var(--mb-shadow);
-  }
-
-  pre {
-    margin: 0;
-    white-space: pre-wrap;
-    font-family: var(--mb-mono);
-    font-size: 0.85rem;
   }
 </style>

@@ -380,7 +380,7 @@ The MantisBase Admin Dashboard is a comprehensive web-based interface accessible
 - **Expand** - Show related records for foreign-key columns
 - **Pagination** - Cursor pagination with a configurable page size
 - **Real-time Updates** - The open table refreshes on insert, update, and delete
-- **API Docs** - Each entity has generated examples for its queries, batch writes, files, realtime topics, and enabled auth routes
+- **API Docs** - Each entity has a generated reference with SDK and curl examples, parameters, and sample responses for its queries, batch writes, files, realtime topics, and enabled auth routes
 
 #### Files
 - **Record Files** - Upload, preview, append, remove, and replace files on records

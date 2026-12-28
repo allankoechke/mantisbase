@@ -1,12 +1,11 @@
 <script lang="ts">
   import { untrack } from 'svelte'
   import { apiDelete, apiGet, ApiError } from './api'
-  import { apiDocs } from './apiDocs'
+  import ApiDocsDrawer from './ApiDocsDrawer.svelte'
   import ApiKeysPanel from './ApiKeysPanel.svelte'
   import { runBatch, type BatchResult } from './batch'
   import BatchDrawer from './BatchDrawer.svelte'
   import { confirmAction } from './confirm.svelte'
-  import CopyButton from './CopyButton.svelte'
   import Drawer from './Drawer.svelte'
   import IconBtn from './IconBtn.svelte'
   import Pager from './Pager.svelte'
@@ -754,12 +753,9 @@
     {/if}
   </Drawer>
 
-  <Drawer title={`${entity} API docs`} open={Boolean(docsOpen && schema)} wide onClose={() => (docsOpen = false)}>
-    {#if schema}
-      <div class="docs-actions"><CopyButton value={apiDocs(schema)} label="Copy docs" /></div>
-      <pre class="docs">{apiDocs(schema)}</pre>
-    {/if}
-  </Drawer>
+  {#if docsOpen && schema}
+    <ApiDocsDrawer {schema} viewColumns={inferredFields} onClose={() => (docsOpen = false)} />
+  {/if}
 </div>
 
 <style>
@@ -825,18 +821,5 @@
 
   .live.offline .live-dot {
     background: var(--mb-danger);
-  }
-
-  .docs-actions {
-    display: flex;
-    justify-content: flex-end;
-    margin-bottom: 0.6rem;
-  }
-
-  .docs {
-    margin: 0;
-    white-space: pre-wrap;
-    font-family: var(--mb-mono);
-    font-size: 0.85rem;
   }
 </style>
