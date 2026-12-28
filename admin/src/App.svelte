@@ -20,7 +20,7 @@
   import { authState, logout, refreshSession } from './lib/auth.svelte'
   import { getHealth } from './lib/api'
   import ConfirmDialog from './lib/ConfirmDialog.svelte'
-  import AdminAvatar from './lib/AdminAvatar.svelte'
+  import AccountMenu from './lib/AccountMenu.svelte'
   import ApiKeysPanel from './lib/ApiKeysPanel.svelte'
   import DemoBanner from './lib/DemoBanner.svelte'
   import { demoEnabled } from './lib/demo'
@@ -275,9 +275,7 @@
         </div>
       {/if}
       {#if authState.user}
-        <a class="account" href={hrefFor('/admins')} title="Your admin account" aria-label="Your admin account">
-          <AdminAvatar value={authState.user.avatar_url} size={32} />
-        </a>
+        <AccountMenu user={authState.user} onLogout={handleLogout} />
       {/if}
     {/snippet}
 
@@ -390,17 +388,6 @@
   .title-block .health-bad {
     display: block;
     color: var(--mb-danger);
-  }
-
-  .account {
-    display: flex;
-    border-radius: 50%;
-    box-shadow: 0 0 0 1px var(--mb-border);
-  }
-
-  .account:hover,
-  .account:focus-visible {
-    box-shadow: 0 0 0 2px var(--mb-accent);
   }
 
   .empty-table {
