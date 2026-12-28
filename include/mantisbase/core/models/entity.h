@@ -150,6 +150,15 @@ namespace mb {
         [[nodiscard]] std::optional<json> field(const std::string& field_name) const;
 
         /**
+         * @brief Resolve a column that list queries may filter, sort, or project.
+         *
+         * Base and auth entities use schema fields. View entities have no schema
+         * fields, so this returns the live view columns with types inferred from
+         * the database.
+         */
+        [[nodiscard]] std::optional<json> queryField(const std::string& field_name) const;
+
+        /**
          * @brief Check if field exists by name.
          * @param field_name Field name to check
          * @return Optional field JSON if exists, nullopt otherwise
@@ -385,6 +394,9 @@ namespace mb {
         /// the pointed-to schema is safe to read concurrently from multiple
         /// threads.
         std::shared_ptr<const nlohmann::json> m_schema;
+        /// View column defs loaded on first query. Shared so copies of one
+        /// request reuse the same introspection.
+        mutable std::shared_ptr<const std::vector<nlohmann::json>> m_view_columns;
     };
 } // mb
 

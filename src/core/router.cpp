@@ -62,6 +62,35 @@ namespace mb {
             }
             return rule.toJSON();
         }
+
+        // Sanitize the stored name and force a download unless the type is safe
+        // to render in the origin. Images (except SVG), video, and audio stay inline.
+        void setServedFileHeaders(MbResponse &res, const std::string &file_name, std::string content_type) {
+            if (content_type.empty()) {
+                const fs::path served_path{file_name};
+                const std::string ext = served_path.has_extension() ? served_path.extension().string() : std::string{};
+                content_type = safeContentType(ext);
+            }
+
+            std::string safe_name;
+            safe_name.reserve(file_name.size());
+            for (const unsigned char c: file_name) {
+                safe_name += (std::isalnum(c) || c == '.' || c == '_' || c == '-')
+                                 ? static_cast<char>(c)
+                                 : '_';
+            }
+            if (safe_name.empty()) safe_name = "download";
+
+            const bool inline_safe = (content_type.starts_with("image/")
+                                      && content_type != "image/svg+xml")
+                                     || content_type.starts_with("video/")
+                                     || content_type.starts_with("audio/");
+
+            res.setHeader("Content-Disposition",
+                          std::format("{}; filename=\"{}\"",
+                                      inline_safe ? "inline" : "attachment", safe_name));
+            res.setHeader("X-Content-Type-Options", "nosniff");
+        }
     }
 
     MbRouter::MbRouter(const MantisBase &app)
@@ -669,30 +698,9 @@ namespace mb {
                 if (content_type.empty())
                     content_type = safeContentType(ext);
 
-                // The file name reaches us URL-decoded, so strip anything that could
-                // break out of the Content-Disposition header (quotes, CR/LF, ...).
-                std::string safe_name;
-                safe_name.reserve(file_name.size());
-                for (const unsigned char c: file_name) {
-                    safe_name += (std::isalnum(c) || c == '.' || c == '_' || c == '-')
-                                     ? static_cast<char>(c)
-                                     : '_';
-                }
-                if (safe_name.empty()) safe_name = "download";
-
-                // Only render media inline; anything that a browser could execute in
-                // the origin (svg, pdf, html, ...) is forced to download instead.
-                const bool inline_safe = (content_type.starts_with("image/")
-                                          && content_type != "image/svg+xml")
-                                         || content_type.starts_with("video/")
-                                         || content_type.starts_with("audio/");
-
                 res.setStatus(200);
                 res.setFileContent(path_opt.value(), content_type);
-                res.setHeader("Content-Disposition",
-                              std::format("{}; filename=\"{}\"",
-                                          inline_safe ? "inline" : "attachment", safe_name));
-                res.setHeader("X-Content-Type-Options", "nosniff");
+                setServedFileHeaders(res, file_name, content_type);
                 return;
             }
 
@@ -902,10 +910,15 @@ namespace mb {
                 res.sendJSON(404, {{"error", "File not found!"}, {"status", 404}, {"data", json::object()}});
                 return;
             }
-            auto content_type = catalog->value("content_type", "application/octet-stream");
+            auto content_type = catalog->value("content_type", "");
+            if (content_type.empty()) {
+                const fs::path served_path{file_name};
+                const std::string ext = served_path.has_extension() ? served_path.extension().string() : std::string{};
+                content_type = safeContentType(ext);
+            }
             res.setStatus(200);
             res.setFileContent(*path, content_type);
-            res.setHeader("X-Content-Type-Options", "nosniff");
+            setServedFileHeaders(res, file_name, content_type);
         };
     }
 

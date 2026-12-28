@@ -352,11 +352,17 @@ TEST_F(IntegrationSchemaTest, ViewEntityCreateListRejectAndDelete) {
         {"name", "test_view_posts"},
         {"type", "view"},
         {"rules", TestHelpers::publicAccessRules()},
-        {"view_query", "SELECT id, title FROM test_view_base WHERE published = 1"}
+        {"view_query", "SELECT id, title, published FROM test_view_base WHERE published = 1"}
     };
     auto viewRes = client->Post("/api/v1/schemas", headers, view.dump(), "application/json");
     ASSERT_TRUE(viewRes != nullptr);
     ASSERT_EQ(viewRes->status, 201);
+
+    auto createHidden = client->Post("/api/v1/entities/test_view_base", headers,
+                                     nlohmann::json({{"title", "Hidden"}, {"published", false}}).dump(),
+                                     "application/json");
+    ASSERT_TRUE(createHidden != nullptr);
+    ASSERT_EQ(createHidden->status, 201);
 
     auto listRes = client->Get("/api/v1/entities/test_view_posts", headers);
     ASSERT_TRUE(listRes != nullptr);
@@ -365,6 +371,27 @@ TEST_F(IntegrationSchemaTest, ViewEntityCreateListRejectAndDelete) {
     ASSERT_TRUE(listBody.contains("data") && listBody["data"].contains("items"));
     ASSERT_TRUE(listBody["data"]["items"].is_array());
     EXPECT_GE(listBody["data"]["items"].size(), 1);
+
+    auto filtered = client->Get(R"(/api/v1/entities/test_view_posts?filter={"title":"Hello"})", headers);
+    ASSERT_TRUE(filtered != nullptr);
+    ASSERT_EQ(filtered->status, 200) << filtered->body;
+    auto filteredBody = nlohmann::json::parse(filtered->body);
+    ASSERT_TRUE(filteredBody["data"]["items"].is_array());
+    ASSERT_EQ(filteredBody["data"]["items"].size(), 1u);
+    EXPECT_EQ(filteredBody["data"]["items"][0]["title"], "Hello");
+
+    auto sorted = client->Get("/api/v1/entities/test_view_posts?sort=title:desc&fields=title", headers);
+    ASSERT_TRUE(sorted != nullptr);
+    ASSERT_EQ(sorted->status, 200) << sorted->body;
+    auto sortedBody = nlohmann::json::parse(sorted->body);
+    ASSERT_EQ(sortedBody["data"]["items"].size(), 1u);
+    EXPECT_TRUE(sortedBody["data"]["items"][0].contains("id"));
+    EXPECT_EQ(sortedBody["data"]["items"][0]["title"], "Hello");
+    EXPECT_FALSE(sortedBody["data"]["items"][0].contains("published"));
+
+    auto unknown = client->Get(R"(/api/v1/entities/test_view_posts?filter={"missing":"x"})", headers);
+    ASSERT_TRUE(unknown != nullptr);
+    EXPECT_EQ(unknown->status, 400) << unknown->body;
 
     auto deleteRow = client->Delete("/api/v1/entities/test_view_posts/some-id", headers);
     ASSERT_TRUE(deleteRow != nullptr);

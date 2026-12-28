@@ -153,6 +153,8 @@ Invalid view queries are rejected with a **400** error. If the query passes thes
 
 View entities are read-only: row create/update/delete returns **400** (`Views are read-only`). Deleting the schema drops the underlying SQL view.
 
+List, filter, sort, and field projection work on the columns the view returns. See [Query and batch](query.md).
+
 ### Updating Schemas
 
 When updating a schema, you can add, update, or remove fields:

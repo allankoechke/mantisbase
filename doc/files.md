@@ -159,6 +159,8 @@ MantisBase uses multi-layered path traversal prevention on all file operations. 
 
 `GET /api/v1/files/:entity/:file` resolves the `mb_files` catalog row first. Unprotected files that still use the copied entity rule follow the entity **get** rule (admin short-circuit, then mode/entity filter). Protected fields and overridden files use the file get rule. Custom file rules receive the owning record as `@record`, so `@auth.id == @record.owner_id` works.
 
+Served files set `X-Content-Type-Options: nosniff`. Images other than SVG, plus video and audio, use `Content-Disposition: inline`. Other types, including PDF and SVG, use `attachment` so the browser downloads them. The filename in that header is sanitized. `GET /api/v1/files/@scripts/:file` uses the same headers.
+
 ### Custom files
 
 Authenticated clients can store files that are not attached to an entity record under `<dataDir>/files/@scripts/<ownerId>/`:
@@ -171,7 +173,7 @@ Authenticated clients can store files that are not attached to an entity record 
 | `PATCH` | `/api/v1/files/@scripts/:file` | Override readability rules |
 | `DELETE` | `/api/v1/files/@scripts/:file` | Delete a custom file |
 
-Guests receive **401**. The owner can read and delete; another user receives **403** unless the file get rule allows it.
+Guests receive **401**. The owner can read and delete; another user receives **403** unless the file get rule allows it. Served custom files use the same `Content-Disposition` and `nosniff` headers as entity files.
 
 ---
 

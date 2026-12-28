@@ -116,6 +116,17 @@ namespace mb {
                 } else if (type == "int") {
                     bindIntFieldValue(vals, bind, value, intPrecisionFromField(field_def));
                 } else if (type == "bool") {
+                    // SQLite view rows expose booleans as 0/1, and the dashboard
+                    // infers those columns as integers.
+                    if (field_def.value("from_view", false) && value.is_number_integer()) {
+                        const auto numeric = value.get<long long>();
+                        if (numeric != 0 && numeric != 1) {
+                            throw MbException(400, std::format("Filter value for `{}` must be a boolean.",
+                                                                field_def.value("name", bind)));
+                        }
+                        vals.set(bind, numeric != 0);
+                        return;
+                    }
                     if (!value.is_boolean()) {
                         throw MbException(400, std::format("Filter value for `{}` must be a boolean.",
                                                             field_def.value("name", bind)));
@@ -206,7 +217,7 @@ namespace mb {
 
         void appendFieldFilter(std::vector<std::string> &conditions, soci::values &binds, int &counter,
                                const MbEntity &entity, const std::string &field, const json &value) {
-            const auto field_def = entity.field(field);
+            const auto field_def = entity.queryField(field);
             if (!field_def.has_value()) {
                 throw MbException(400, std::format("Unknown filter field `{}`.", field));
             }
@@ -375,7 +386,7 @@ namespace mb {
                     throw MbException(400, std::format("Invalid sort direction `{}`.", dir));
                 }
             }
-            if (field.empty() || !entity.field(field).has_value()) {
+            if (field.empty() || !entity.queryField(field).has_value()) {
                 throw MbException(400, std::format("Unknown sort field `{}`.", field));
             }
             if (!seen.insert(field).second) {
@@ -451,7 +462,7 @@ namespace mb {
             if (name.empty()) {
                 throw MbException(400, "Field names cannot be empty.");
             }
-            if (!entity.field(name).has_value()) {
+            if (!entity.queryField(name).has_value()) {
                 throw MbException(400, std::format("Unknown field `{}`.", name));
             }
             if (seen.insert(name).second) {
@@ -502,7 +513,7 @@ namespace mb {
                 const auto bind = nextBind(counter);
                 parts.push_back(equalSql(sort[j].field, value, bind));
                 if (!value.is_null()) {
-                    const auto field_def = entity.field(sort[j].field).value_or(json{{"name", sort[j].field}, {"type", "string"}});
+                    const auto field_def = entity.queryField(sort[j].field).value_or(json{{"name", sort[j].field}, {"type", "string"}});
                     bindCursorValue(binds, bind, value, field_def);
                 }
             }
@@ -510,7 +521,7 @@ namespace mb {
             const auto bind = nextBind(counter);
             parts.push_back(afterSql(sort[i], value, bind));
             if (!value.is_null() && sort[i].field != "id") {
-                const auto field_def = entity.field(sort[i].field).value_or(json{{"name", sort[i].field}, {"type", "string"}});
+                const auto field_def = entity.queryField(sort[i].field).value_or(json{{"name", sort[i].field}, {"type", "string"}});
                 bindCursorValue(binds, bind, value, field_def);
             } else if (sort[i].field == "id") {
                 if (!value.is_string()) {

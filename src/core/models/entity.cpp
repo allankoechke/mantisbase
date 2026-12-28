@@ -1,11 +1,40 @@
 #include "../../../include/mantisbase/core/models/entity.h"
 #include "../../../include/mantisbase/core/models/entity_schema.h"
 #include "../../../include/mantisbase/core/models/entity_schema_field.h"
+#include "../../../include/mantisbase/core/database.h"
 #include "../../../include/mantisbase/utils/uuidv7.h"
+#include "../../../include/mantisbase/utils/utils.h"
 #include "mantisbase/utils/soci_wrappers.h"
 #include "mantisbase/utils/field_crypto.h"
 
 namespace mb {
+    namespace {
+        std::string viewColumnQueryType(std::string sql_type) {
+            toLowerCase(sql_type);
+            if (sql_type.find("bool") != std::string::npos) {
+                return "bool";
+            }
+            if (sql_type.find("int") != std::string::npos) {
+                return "int";
+            }
+            if (sql_type.find("double") != std::string::npos || sql_type.find("real") != std::string::npos ||
+                sql_type.find("float") != std::string::npos || sql_type.find("numeric") != std::string::npos ||
+                sql_type.find("decimal") != std::string::npos) {
+                return "double";
+            }
+            if (sql_type.find("date") != std::string::npos || sql_type.find("time") != std::string::npos) {
+                return "date";
+            }
+            if (sql_type.find("json") != std::string::npos) {
+                return "json";
+            }
+            return "string";
+        }
+
+        json viewColumnField(const std::string &name, const std::string &sql_type) {
+            return json{{"name", name}, {"type", viewColumnQueryType(sql_type)}, {"from_view", true}};
+        }
+    }
     MbEntity::MbEntity(const MantisBase &app, const nlohmann::json &schema)
     : MbAppMixin(app) {
         logger().trace("MbEntity", "MbEntity Creation", "Creating MbEntity from JSON Schema", schema);
@@ -160,6 +189,45 @@ namespace mb {
         for (auto _field: (*m_schema)["fields"]) {
             if (_field.contains("name") && _field["name"].get<std::string>() == field_name)
                 return _field;
+        }
+        return std::nullopt;
+    }
+
+    std::optional<json> MbEntity::queryField(const std::string &field_name) const {
+        if (auto found = field(field_name)) {
+            return found;
+        }
+        if (type() != "view") {
+            return std::nullopt;
+        }
+
+        if (!m_view_columns) {
+            std::vector<json> columns;
+            const auto sql = mbApp().db().session();
+            const auto relation = sqlIdentifier(name());
+            if (mbApp().dbType() == "sqlite3") {
+                const soci::rowset<soci::row> rows = (sql->prepare << "PRAGMA table_info(" + relation + ")");
+                for (const auto &row: rows) {
+                    columns.push_back(viewColumnField(row.get<std::string>(1), row.get<std::string>(2, "")));
+                }
+            } else {
+                const auto table = name();
+                const soci::rowset<soci::row> rows =
+                        (sql->prepare << "SELECT column_name, data_type FROM information_schema.columns "
+                                         "WHERE table_schema = 'public' AND table_name = :table "
+                                         "ORDER BY ordinal_position",
+                         soci::use(table));
+                for (const auto &row: rows) {
+                    columns.push_back(viewColumnField(row.get<std::string>(0), row.get<std::string>(1, "")));
+                }
+            }
+            m_view_columns = std::make_shared<const std::vector<json>>(std::move(columns));
+        }
+
+        for (const auto &column: *m_view_columns) {
+            if (column.value("name", "") == field_name) {
+                return column;
+            }
         }
         return std::nullopt;
     }

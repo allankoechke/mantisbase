@@ -11,6 +11,8 @@
 namespace {
 constexpr const char *kPdf = "%PDF-1.4\n1 0 obj\n<<>>\nendobj\n";
 constexpr const char *kPdf2 = "%PDF-1.4\n2 0 obj\n<<>>\nendobj\n";
+// 1x1 PNG. The upload path checks the PNG signature.
+const std::string kPng = std::string("\x89PNG\r\n\x1a\n", 8) + "custom-file-inline";
 }
 
 class IntegrationFilesTest : public MbServerFixture {
@@ -355,6 +357,22 @@ TEST_F(IntegrationFilesTest, CustomScriptFilesRequireAuthAndOwner) {
     auto served = client->Get("/api/v1/files/@scripts/" + stored, adminHeaders());
     ASSERT_TRUE(served != nullptr);
     EXPECT_EQ(served->status, 200) << served->body;
+    EXPECT_EQ(served->header("Content-Disposition"), "attachment; filename=\"" + stored + "\"");
+    EXPECT_EQ(served->header("X-Content-Type-Options"), "nosniff");
+
+    const auto [png_body, png_type] = TestHttp::buildMultipart({}, {{"file", "pixel.png", kPng, "image/png"}});
+    auto png_uploaded = client->Post("/api/v1/files", adminHeaders(), png_body, png_type);
+    ASSERT_TRUE(png_uploaded != nullptr);
+    ASSERT_EQ(png_uploaded->status, 201) << png_uploaded->body;
+    const auto png_stored = nlohmann::json::parse(png_uploaded->body)["data"]["filename"].get<std::string>();
+    auto png_served = client->Get("/api/v1/files/@scripts/" + png_stored, adminHeaders());
+    ASSERT_TRUE(png_served != nullptr);
+    EXPECT_EQ(png_served->status, 200) << png_served->body;
+    EXPECT_EQ(png_served->header("Content-Disposition"), "inline; filename=\"" + png_stored + "\"");
+    EXPECT_EQ(png_served->header("X-Content-Type-Options"), "nosniff");
+    auto png_removed = client->Delete("/api/v1/files/@scripts/" + png_stored, adminHeaders());
+    ASSERT_TRUE(png_removed != nullptr);
+    EXPECT_EQ(png_removed->status, 200) << png_removed->body;
 
     auto guest_get = client->Get("/api/v1/files/@scripts/" + stored);
     ASSERT_TRUE(guest_get != nullptr);

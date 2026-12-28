@@ -24,7 +24,7 @@
   import ApiKeysPanel from './lib/ApiKeysPanel.svelte'
   import DemoBanner from './lib/DemoBanner.svelte'
   import { demoEnabled } from './lib/demo'
-  import { clearCaches, loadSchema, loadSettings, schemaState, settingsState } from './lib/schemas.svelte'
+  import { clearCaches, loadSchema, loadSchemas, loadSettings, schemaState, settingsState } from './lib/schemas.svelte'
   import { applyTheme, readStoredTheme, type ThemeName } from './lib/theme'
   import { hrefFor, matchRoute, navigate, startRouter, subscribeRoute, type RouteMatch } from './lib/router'
   import type { EntitySchema } from './lib/types'
@@ -144,6 +144,17 @@
     if (authState.authenticated && (route.name === 'login' || route.name === 'unknown')) {
       navigate('/entities', true)
     }
+  })
+
+  $effect(() => {
+    if (!authState.authenticated || route.name !== 'entities') return
+    schemaState.revision
+    if (!schemaState.loaded) {
+      void loadSchemas().catch(() => {})
+      return
+    }
+    const first = schemaState.items[0]?.schema.name
+    if (first) navigate(`/entities/${encodeURIComponent(first)}`, true)
   })
 
   $effect(() => {
