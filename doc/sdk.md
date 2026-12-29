@@ -47,6 +47,14 @@ The client keeps the current token and auth record. Login, OTP login, OAuth comp
 - Realtime: SSE `GET /realtime` (`connected` / `ping` / `change`), POST topics with `client_id`, WebSocket `/realtime/ws`, user channels `ch:<name>`. See [Realtime](realtime.md).
 - Entity auth, OTP, email verification, password reset, OAuth, API keys: [Authentication](auth.md). Admin login: [System API](sys.md).
 
+These admin calls have the following names in each SDK:
+
+| Call | JavaScript | Python | Go | C++ |
+|------|------------|--------|----|-----|
+| List one user's API keys | `auth(e).listApiKeys({ user_id })` | `auth(e).list_api_keys(user_id=...)` | `ListEntityAPIKeysForUser` | `listEntityApiKeys(e, userId)` |
+| Check an access rule expression | `schemas.checkRule(expr, opts)` | `schemas.check_rule(expr, ...)` | `CheckRule` | `checkRule` |
+| List realtime channels | `realtime.listChannels()` | `realtime.list_channels()` | `ListChannels` | `listChannels` |
+
 ## JavaScript
 
 ```js
