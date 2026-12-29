@@ -132,6 +132,26 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  # Nothing depends on this job, and a Discord error does not fail the release.
+  discord:
+    needs: release
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Post changelog to Discord
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DISCORD_RELEASE_WEBHOOK: ${{ secrets.DISCORD_RELEASE_WEBHOOK }}
+          PRERELEASE: ${{ needs.release.outputs.prerelease }}
+          CHANNEL: ${{ needs.release.outputs.channel }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" --json body --jq .body > "$RUNNER_TEMP/changelog.md"
+          bash .github/release/discord-notify.sh "$GITHUB_REF_NAME" "$RUNNER_TEMP/changelog.md"
+
   docker:
     needs: release
     uses: ./.github/workflows/docker-publish.yml
