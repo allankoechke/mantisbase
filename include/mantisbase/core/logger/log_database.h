@@ -86,6 +86,12 @@ namespace mb {
                      const std::string& search_filter = "",
                      const std::string& start_date = "",
                      const std::string& end_date = "");
+
+        /**
+         * @brief Delete logs older than specified days.
+         * @param days Number of days to keep
+         */
+        void deleteOldLogs(int days);
     private:
         /**
          * @brief Shutdown and clean up log database.
@@ -119,12 +125,6 @@ namespace mb {
          * @brief Background thread function to delete old logs.
          */
         void cleanupThread();
-
-        /**
-         * @brief Delete logs older than specified days.
-         * @param days Number of days to keep
-         */
-        void deleteOldLogs(int days);
 
         [[nodiscard]] int configuredLogRetentionDays() const;
 

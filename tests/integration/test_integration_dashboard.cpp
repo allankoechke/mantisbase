@@ -67,3 +67,41 @@ TEST_F(IntegrationDashboardTest, UnauthenticatedSchemaListStaysUnauthorized) {
     ASSERT_TRUE(res);
     EXPECT_EQ(res->status, 401);
 }
+
+TEST_F(IntegrationDashboardTest, ShellExposesNoEntityDataWithoutSession) {
+    const auto token = TestHelpers::createTestAdminToken(*client, mantis());
+    ASSERT_FALSE(token.empty());
+    const TestHttp::Headers admin = {{"Authorization", "Bearer " + token}};
+
+    const std::string entity = "dash_private_ledger";
+    const std::string secret = "dash-private-value-7c1e";
+    const nlohmann::json schema = {
+        {"name", entity},
+        {"type", "base"},
+        {"fields", nlohmann::json::array({{{"name", "note"}, {"type", "string"}}})}
+    };
+    const auto created = client->Post("/api/v1/schemas", admin, schema.dump(), "application/json");
+    ASSERT_EQ(created->status, 201) << created->body;
+    const auto row = client->Post("/api/v1/entities/" + entity, admin,
+                                  nlohmann::json{{"note", secret}}.dump(), "application/json");
+    ASSERT_EQ(row->status, 201) << row->body;
+    const auto id = nlohmann::json::parse(row->body)["data"]["id"].get<std::string>();
+
+    for (const auto &path: {std::string("/mb"), "/mb/entities/" + entity}) {
+        const auto shell = client->Get(path);
+        EXPECT_EQ(shell->status, 200) << path;
+        EXPECT_NE(shell->body.find("id=\"app\""), std::string::npos) << path;
+        EXPECT_EQ(shell->body.find(entity), std::string::npos) << path;
+        EXPECT_EQ(shell->body.find(secret), std::string::npos) << path;
+        EXPECT_EQ(shell->body.find(TestConfig::getAdminEmail()), std::string::npos) << path;
+    }
+
+    for (const auto &path: {"/api/v1/entities/" + entity, "/api/v1/entities/" + entity + "/" + id,
+                            "/api/v1/schemas/" + entity}) {
+        const auto denied = client->Get(path);
+        EXPECT_EQ(denied->status, 401) << path << " " << denied->body;
+        EXPECT_EQ(denied->body.find(secret), std::string::npos) << path;
+    }
+
+    TestHelpers::cleanupTestEntity(*client, entity, token);
+}

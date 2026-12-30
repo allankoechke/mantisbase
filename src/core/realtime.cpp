@@ -305,6 +305,20 @@ void mb::MbRealtimeDB::createNotifyFunction(const MantisBase& app, soci::session
                     );
                 END IF;
 
+                -- NOTIFY payloads must stay under 8000 bytes. Oversized rows
+                -- are sent as a reference and reloaded by the worker.
+                IF octet_length(notification::text) >= 8000 THEN
+                    notification = json_build_object(
+                        'timestamp', EXTRACT(EPOCH FROM NOW())::bigint,
+                        'type', TG_OP,
+                        'entity', TG_TABLE_NAME,
+                        'row_id', notification->>'row_id',
+                        'old_data', NULL,
+                        'new_data', NULL,
+                        'truncated', true
+                    );
+                END IF;
+
                 -- Send notification
                 PERFORM pg_notify('mb_db_changes', notification::text);
 
@@ -656,16 +670,19 @@ bool mb::MbRtDbWorker::hasEntitySubscribers(const std::string &entity, const std
 }
 
 mb::json mb::MbRtDbWorker::loadPublicRow(const std::string &entity, const std::string &row_id) const {
-    if (entity.empty() || row_id.empty() || !mApp.hasEntity(entity) || !sql_ro) {
+    const bool pooled = m_db_type == "postgresql";
+    if (entity.empty() || row_id.empty() || !mApp.hasEntity(entity) || (!pooled && !sql_ro)) {
         return nullptr;
     }
 
     try {
         const auto table = sqlIdentifier(entity);
+        const auto lease = pooled ? mApp.db().session() : nullptr;
+        soci::session &conn = pooled ? *lease : *sql_ro;
         soci::row data_row;
-        *sql_ro << std::format("SELECT * FROM {} WHERE id = :id", table),
+        conn << std::format("SELECT * FROM {} WHERE id = :id", table),
                 soci::use(row_id), soci::into(data_row);
-        if (!sql_ro->got_data()) {
+        if (!conn.got_data()) {
             return nullptr;
         }
 
@@ -777,11 +794,9 @@ void mb::MbRtDbWorker::runPostgreSQL() {
                 break;
             }
 
-            if (result == 0) {
-                continue;
-            }
-
-            if (PQconsumeInput(psql.get()) == 0) {
+            // Notifications read by sampleChangeLogRows() are already queued
+            // inside libpq, so drain them even when the socket is idle.
+            if (result > 0 && PQconsumeInput(psql.get()) == 0) {
                 continue;
             }
 
@@ -794,6 +809,10 @@ void mb::MbRtDbWorker::runPostgreSQL() {
 
                 try {
                     json notification = json::parse(notify->extra);
+                    if (notification.is_object() && notification.contains("truncated")) {
+                        notification.erase("truncated");
+                        hydrateSqliteChange(notification);
+                    }
 
                     mApp.logger().debug("PSQL RTDb Worker",
                                     std::format("Received notification: {}", notification.dump()));

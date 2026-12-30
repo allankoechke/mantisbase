@@ -27,7 +27,7 @@ These options can appear before the subcommand:
 | `--automigrate` | | Write a JS migration after each schema change | on when `--dev` is set | `automigrate` setting |
 | `--no-automigrate` | | Do not write migrations after schema changes | off | `automigrate` setting |
 | `--db <type>` | | MbDatabase type (`sqlite3`, `postgresql`) | `sqlite3` | `MB_DATABASE_TYPE` |
-| `--db_url <url>` | | MbDatabase connection string | *(empty)* | `MB_DATABASE_URL` |
+| `--db-url <url>` | | MbDatabase connection string | *(empty)* | `MB_DATABASE_URL` |
 
 When an environment variable is set, it overrides the matching CLI option. For logging, `MB_LOG_LEVEL` (`trace`, `debug`, `info`, `warn`, `critical`) overrides `--dev`. `--dev` and a `debug`/`trace` `MB_LOG_LEVEL` also turn automigrate on unless `--no-automigrate` or the `automigrate` setting overrides it.
 

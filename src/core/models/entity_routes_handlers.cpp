@@ -7,7 +7,7 @@
 #include "../../include/mantisbase/core/http.h"
 #include "../../include/mantisbase/core/middlewares.h"
 #include "../../include/mantisbase/mantisbase.h"
-#include "entity_query.h"
+#include "mantisbase/core/models/entity_query.h"
 
 namespace mb {
     namespace {

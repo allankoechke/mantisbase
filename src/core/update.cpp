@@ -1,4 +1,5 @@
 #include "mantisbase/core/update.h"
+#include "http_client.h"
 
 #include "mantisbase/config.hpp"
 #include "mantisbase/core/exceptions.h"
@@ -467,7 +468,8 @@ namespace mb {
             }
         }
 
-        std::string readAll(const SocketHandle fd, WOLFSSL *ssl, const std::size_t max_bytes) {
+        std::string readAll(const SocketHandle fd, WOLFSSL *ssl, const std::size_t max_bytes,
+                            const bool stop_on_timeout = false) {
             std::string raw;
             char buf[16 * 1024];
             while (true) {
@@ -484,8 +486,12 @@ namespace mb {
                     const int err = wolfSSL_get_error(ssl, n);
                     if (err == WOLFSSL_ERROR_ZERO_RETURN || n == 0)
                         break;
-                    if (n < 0 && (err == WOLFSSL_ERROR_WANT_READ || err == WOLFSSL_ERROR_WANT_WRITE))
+                    if (n < 0 && (err == WOLFSSL_ERROR_WANT_READ || err == WOLFSSL_ERROR_WANT_WRITE)) {
+                        // Sockets are blocking, so this means the socket timeout fired.
+                        if (stop_on_timeout)
+                            throw MbException(502, "Timed out reading the HTTP response");
                         continue;
+                    }
                     if (!raw.empty())
                         break;
                     throw MbException(502, "TLS read failed: " + tlsErrorString(err));
@@ -497,7 +503,9 @@ namespace mb {
             return raw;
         }
 
-        HttpGetResult httpGetOnce(const ParsedUrl &url, const double timeout, const std::size_t max_bytes) {
+        /// `form` is null for GitHub downloads; otherwise a plain JSON API call.
+        HttpGetResult httpGetOnce(const ParsedUrl &url, const double timeout, const std::size_t max_bytes,
+                                  const std::string *form = nullptr) {
             const SocketHandle fd = connectTcp(url, timeout);
             WOLFSSL *ssl = nullptr;
             try {
@@ -525,21 +533,31 @@ namespace mb {
                 }
 
                 std::ostringstream req;
-                req << "GET " << url.path << " HTTP/1.1\r\n";
+                req << (form != nullptr && !form->empty() ? "POST " : "GET ") << url.path << " HTTP/1.1\r\n";
                 req << "Host: " << url.host;
                 const bool default_port = (url.ssl && url.port == 443) || (!url.ssl && url.port == 80);
                 if (!default_port)
                     req << ":" << url.port;
                 req << "\r\n";
                 req << "User-Agent: mantisbase/" << MantisBase::appVersion() << "\r\n";
-                req << "Accept: application/vnd.github+json, application/octet-stream, */*\r\n";
-                req << "X-GitHub-Api-Version: 2022-11-28\r\n";
-                req << "Connection: close\r\n";
-                if (const auto token = githubToken(); !token.empty() && shouldSendGithubToken(url))
-                    req << "Authorization: Bearer " << token << "\r\n";
-                req << "\r\n";
+                if (form != nullptr) {
+                    req << "Accept: application/json\r\n";
+                    req << "Connection: close\r\n";
+                    if (!form->empty()) {
+                        req << "Content-Type: application/x-www-form-urlencoded\r\n";
+                        req << "Content-Length: " << form->size() << "\r\n";
+                    }
+                    req << "\r\n" << *form;
+                } else {
+                    req << "Accept: application/vnd.github+json, application/octet-stream, */*\r\n";
+                    req << "X-GitHub-Api-Version: 2022-11-28\r\n";
+                    req << "Connection: close\r\n";
+                    if (const auto token = githubToken(); !token.empty() && shouldSendGithubToken(url))
+                        req << "Authorization: Bearer " << token << "\r\n";
+                    req << "\r\n";
+                }
                 writeAll(fd, ssl, req.str());
-                const auto raw = readAll(fd, ssl, max_bytes);
+                const auto raw = readAll(fd, ssl, max_bytes, form != nullptr);
                 if (ssl != nullptr) {
                     wolfSSL_free(ssl);
                     ssl = nullptr;
@@ -766,6 +784,20 @@ namespace mb {
             return answer == "y" || answer == "yes";
         }
     } // namespace
+
+    OutboundResponse sendOutboundRequest(const std::string &url, const std::string &form, const double timeout) {
+        if (std::ranges::any_of(url, [](const unsigned char c) { return c <= 0x20 || c == 0x7f; }))
+            throw std::runtime_error("Invalid URL");
+        const auto parsed = parseUrl(url);
+        if (!parsed)
+            throw std::runtime_error("Invalid URL `" + url + "`");
+        try {
+            auto result = httpGetOnce(*parsed, timeout, 2 * 1024 * 1024, &form);
+            return {result.status, std::move(result.body)};
+        } catch (const std::exception &e) {
+            throw std::runtime_error(std::string("Request to ") + parsed->host + " failed: " + e.what());
+        }
+    }
 
     int compareReleaseVersions(const std::string &left, const std::string &right) {
         const auto a = parseSemVer(left);

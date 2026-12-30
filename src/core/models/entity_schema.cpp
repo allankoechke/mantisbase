@@ -570,7 +570,9 @@ namespace mb {
     std::string MbEntitySchema::toDDL() const {
         if (m_type == "view") {
             std::ostringstream ddl;
-            ddl << "CREATE VIEW IF NOT EXISTS " << m_name << " AS " << m_viewSqlQuery;
+            // PostgreSQL has no IF NOT EXISTS for views; createTable() already rejects duplicates.
+            ddl << (mbApp().dbType() == "postgresql" ? "CREATE VIEW " : "CREATE VIEW IF NOT EXISTS ")
+                << m_name << " AS " << m_viewSqlQuery;
             return ddl.str();
         }
 

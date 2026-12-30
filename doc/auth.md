@@ -612,6 +612,8 @@ Set this in your environment or `.env` before enabling OAuth providers. See [Doc
 
 On callback, MantisBase exchanges the authorization code and **verifies the provider ID token signature** via the provider JWKS before trusting claims (`sub`, `email`, etc.).
 
+`POST /api/v1/auth/<entity>/oauth/link/:provider` takes `{ "code", "state" }` from the authorize flow and attaches that identity to the signed-in user. It returns **409** when the identity already belongs to another user, and **403** when the caller is not a user of `<entity>`.
+
 ### User-facing routes
 
 | Method | Endpoint | Description |

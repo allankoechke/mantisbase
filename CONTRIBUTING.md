@@ -41,6 +41,15 @@ cd build && ctest --output-on-failure
 
 CI runs the same test suite on Linux for every pull request.
 
+The suite uses SQLite by default. To run it against PostgreSQL (Linux and macOS), point `MB_TEST_POSTGRES_URL` at an empty database. The tests write to it and leave tables behind, so recreate the database before each run. CI does this in the `postgres` job of `.github/workflows/ci.yml`.
+
+```bash
+docker run -d --rm --name mb-test-pg -p 55432:5432 \
+  -e POSTGRES_USER=mantis -e POSTGRES_PASSWORD=mantis -e POSTGRES_DB=mantis_test postgres:18
+cd build && MB_TEST_POSTGRES_URL="host=127.0.0.1 port=55432 dbname=mantis_test user=mantis password=mantis" \
+  ctest --output-on-failure
+```
+
 Python bindings, after a wheel is installed in the active environment:
 
 ```bash

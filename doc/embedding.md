@@ -85,7 +85,7 @@ int main(int argc, char* argv[])
 }
 ```
 
-This allows your application to accept standard MantisBase CLI arguments like `--db`, `--db_url`, `--dev`, and subcommands such as `serve --host` / `serve --port`.
+This allows your application to accept standard MantisBase CLI arguments like `--db`, `--db-url`, `--dev`, and subcommands such as `serve --host` / `serve --port`.
 
 ### Using JSON Configuration
 

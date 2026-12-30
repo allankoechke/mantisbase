@@ -1,4 +1,4 @@
-#include "entity_query.h"
+#include "mantisbase/core/models/entity_query.h"
 
 #include "../../../include/mantisbase/core/exceptions.h"
 #include "../../../include/mantisbase/core/models/entity_schema_field.h"

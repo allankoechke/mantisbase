@@ -119,7 +119,7 @@ MantisBase supports SQLite (default) and PostgreSQL, with all options configurab
 mantisbase serve --port 8080 --host 0.0.0.0
 
 # Use PostgreSQL instead of SQLite
-mantisbase --db postgresql --db_url "dbname=mydb host=localhost user=postgres password=pass" serve
+mantisbase --db postgresql --db-url "dbname=mydb host=localhost user=postgres password=pass" serve
 
 # Development mode (verbose logging, relaxed JWT defaults)
 mantisbase --dev serve

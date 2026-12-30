@@ -197,7 +197,7 @@ TEST_F(IntegrationScriptingTest, DbSessionTransactionCommitsAndRollsBack) {
 
     const auto body = parseBody(*res);
     EXPECT_TRUE(body.value("connected", false));
-    EXPECT_EQ(body.value("backend", ""), "sqlite3");
+    EXPECT_EQ(body.value("backend", ""), mantis().dbType());
     EXPECT_TRUE(body.value("committed", false));
     EXPECT_TRUE(body.value("rolledBack", false));
     EXPECT_TRUE(body.value("lastQueryHasInsert", false));
@@ -405,7 +405,12 @@ TEST_F(IntegrationScriptingTest, BlockedCallsDoNotBlockOtherRoutes) {
 
     for (const std::string mode : {"query", "entity"}) {
         const auto sql = mantis().db().session();
-        *sql << "BEGIN IMMEDIATE";
+        if (mantis().dbType() == "postgresql") {
+            *sql << "BEGIN";
+            *sql << "LOCK TABLE js_concurrent IN ACCESS EXCLUSIVE MODE";
+        } else {
+            *sql << "BEGIN IMMEDIATE";
+        }
         expectOverlap(mode, [&] { *sql << "ROLLBACK"; });
     }
     expectOverlap("worker", [&] { getJson("/concurrent/release"); });
@@ -432,7 +437,12 @@ TEST_F(IntegrationScriptingTest, RecordHooksRunQueuedAfterCommit) {
     {
         const auto first = mantis().db().session();
         const auto second = mantis().db().session();
-        *first << "BEGIN IMMEDIATE";
+        if (mantis().dbType() == "postgresql") {
+            *first << "BEGIN";
+            *first << "LOCK TABLE js_hook_notes IN ACCESS EXCLUSIVE MODE NOWAIT";
+        } else {
+            *first << "BEGIN IMMEDIATE";
+        }
         *first << "ROLLBACK";
     }
 
