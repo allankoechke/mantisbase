@@ -40,7 +40,7 @@ Uses `auth` mode with `entity` filter on list/get — only users from the `edito
 # Guest list posts — 200
 curl "$BASE_URL/api/v1/entities/posts"
 
-# Guest create post — 403
+# Guest create post — 401
 curl -X POST "$BASE_URL/api/v1/entities/posts" \
   -H "Content-Type: application/json" \
   -d '{"title": "x", "author_id": "fake"}'

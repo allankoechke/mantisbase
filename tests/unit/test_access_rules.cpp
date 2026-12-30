@@ -200,6 +200,25 @@ TEST(EvaluateAccessRule, AuthEntityFilter) {
     EXPECT_EQ(mb::evaluateAccessRule(rule, denied), mb::MbAccessEvalResult::DenyForbidden);
 }
 
+TEST(EvaluateAccessRule, CustomRuleReadsRecordAndBody) {
+    const mb::MbAccessRule rule("custom", "@auth.id == @record.owner && @req.body.title == 'ok'");
+    EXPECT_TRUE(mb::ruleReadsRecord(rule));
+    EXPECT_FALSE(mb::ruleReadsRecord(mb::MbAccessRule("custom", "@req.body.record == 1")));
+
+    auto user = verifiedUserAuth("users");
+    user["id"] = "u1";
+    const auto verification = verifiedJson();
+    const nlohmann::json guest = {{"type", "guest"}, {"id", nullptr}};
+    const nlohmann::json own = {{"owner", "u1"}}, other = {{"owner", "u2"}}, body = {{"title", "ok"}};
+
+    const auto eval = [&](const nlohmann::json &auth, const nlohmann::json &record) {
+        return mb::evaluateAccessRule(rule, {.auth = auth, .verification = verification, .record = &record, .body = &body});
+    };
+    EXPECT_EQ(eval(user, own), mb::MbAccessEvalResult::Allow);
+    EXPECT_EQ(eval(user, other), mb::MbAccessEvalResult::DenyForbidden);
+    EXPECT_EQ(eval(guest, own), mb::MbAccessEvalResult::DenyUnauthenticated);
+}
+
 TEST(EvaluateAccessRule, AdminOnlyDeniesUser) {
     const mb::MbAccessRule rule("");
     mb::MbAccessEvalContext ctx{verifiedUserAuth("users"), verifiedJson(), nullptr};

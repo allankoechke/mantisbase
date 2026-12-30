@@ -34,7 +34,8 @@ namespace mb {
         const nlohmann::json &auth;          ///< Resolved auth block from middleware
         const nlohmann::json &verification;  ///< JWT/API-key verification metadata
         MbRequest *req = nullptr;        ///< Optional HTTP request (custom rules)
-        const nlohmann::json *record = nullptr; ///< Optional owning record for custom file rules
+        const nlohmann::json *record = nullptr; ///< Optional stored row exposed as `@record`
+        const nlohmann::json *body = nullptr;   ///< Optional `@req.body` override (batch items, multipart forms)
     };
 
     /**
@@ -75,6 +76,12 @@ namespace mb {
 
         std::string m_mode, m_expr, m_entity;
     };
+
+    /** @return `true` when @p rule is a custom rule that reads `@record`. */
+    [[nodiscard]] MANTISBASE_API bool ruleReadsRecord(const MbAccessRule &rule);
+
+    /** @return The denial for a caller: guests need to sign in, everyone else is forbidden. */
+    [[nodiscard]] MANTISBASE_API MbAccessEvalResult deniedResult(const nlohmann::json &auth);
 
     /** Evaluate @p rule against @p ctx (auth, verification, optional request). */
     [[nodiscard]] MANTISBASE_API MbAccessEvalResult evaluateAccessRule(const MbAccessRule &rule, const MbAccessEvalContext &ctx);

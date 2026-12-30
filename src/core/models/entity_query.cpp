@@ -530,6 +530,10 @@ namespace mb {
         return buildSelectSql(columns);
     }
 
+    void bindQueryValue(soci::values &binds, const std::string &bind, const json &value, const json &field_def) {
+        bindFilterValue(binds, bind, value, field_def);
+    }
+
     std::string buildFilterWhere(const MbEntity &entity, const json &filter_obj, soci::values &binds) {
         std::vector<std::string> conditions;
         int counter = 0;

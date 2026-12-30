@@ -31,6 +31,9 @@ namespace mb
          */
         static bool eval(const std::string& expr, const nlohmann::json& vars = {});
 
+        /** @return `true` when the expression reads the context variable @p name, such as `record`. */
+        static bool reads(const std::string& expr, const std::string& name);
+
         /** Number of times an expression source was compiled. Cache hits do not increment it. */
         static std::uint64_t compileCount();
 

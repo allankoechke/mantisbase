@@ -125,7 +125,7 @@ When `mode` is `"custom"`, the `expr` expression is evaluated:
 }
 ```
 
-**Behavior:** Access is granted only when the expression returns `true`. Admin users bypass custom rules via the admin short-circuit. Custom rules have no upfront authentication requirement, so guests reach the expression too.
+**Behavior:** Access is granted only when the expression returns `true`. Admin users bypass custom rules via the admin short-circuit, so test ownership rules with a non-admin account. Custom rules have no upfront authentication requirement, so guests reach the expression too. When the rule denies the request, guests receive **401** and signed-in users receive **403**.
 
 ---
 
@@ -169,7 +169,7 @@ Contains data from the current HTTP request:
 @req.body          // Request body as a JSON object
 ```
 
-`@req.body` holds the JSON body of `POST` requests. On batch routes it holds the item being checked. For other requests it is an empty object. Entity rules do not see the stored record.
+`@req.body` holds the JSON body of `POST`, `PATCH` and `PUT` requests, or the form fields of a multipart request. On batch routes it holds the item being checked. For other requests it is an empty object. A `PATCH` body only contains the fields being changed; use `@record` for the stored values.
 
 **Example:**
 ```
@@ -180,11 +180,36 @@ Contains data from the current HTTP request:
 
 ### Record Context (`@record`)
 
-When a rule guards file access, `@record` is the record that owns the file. For `@scripts` files it is the file's catalog entry. File rules and the entity `get`, `update` and `delete` rules may reference `@record`. During ordinary entity requests `@record` is `null`.
+`@record` is the stored row. The `list`, `get`, `update` and `delete` rules may reference it; `add` rules may not, because no row exists yet.
 
 ```
 @auth.id == @record.owner_id
 ```
+
+- **`get`, `update`, `delete`**: the row is loaded before the rule runs. `update` rules see the values from before the change. If the row does not exist, signed-in users receive **404** and guests receive **401**.
+- **`list`**: the rule filters the result. Callers only receive the rows it allows. See [List Rules](#list-rules).
+- **Batch**: each item is checked against its own stored row. One denied item rejects the whole request.
+- **Files**: `@record` is the record that owns the file. For `@scripts` files it is the file's catalog entry.
+
+Hidden and password fields are not available on `@record`.
+
+### List Rules
+
+A `list` rule that reads `@record` is translated to a SQL condition and combined with the caller's `filter`, sorting and pagination. Only part of the expression language can be translated:
+
+- `==`, `!=`, `in` and `not in` between one `@record` field and a value that does not read `@record`
+- `&&`, `||` and `!`
+- Boolean fields on their own, such as `@record.published`
+- Any expression that does not read `@record`, such as `@auth.user.role == 'editor'`
+
+```
+@record.published || @record.owner_id == @auth.id
+@record.team_id in @auth.user.teams
+```
+
+Ordering comparisons, methods on `@record` fields, comparisons between two `@record` fields, `let` bindings, and hidden, password, secret, JSON, list and multi-file fields are not supported. Date fields can only be compared with `null`. Saving a list rule that cannot be translated returns **400**.
+
+A missing value never matches rows without an owner: for a guest, `@record.owner_id == @auth.id` matches nothing. When a rule cannot match any row for the caller, the request is denied instead of returning an empty list.
 
 ---
 
@@ -239,6 +264,24 @@ Only let users create records owned by themselves:
   }
 }
 ```
+
+Only let owners see, change and delete their records:
+
+```json
+{
+  "rules": {
+    "list": {"mode": "custom", "expr": "@auth.id == @record.author_id"},
+    "get": {"mode": "custom", "expr": "@auth.id == @record.author_id"},
+    "update": {
+      "mode": "custom",
+      "expr": "@auth.id == @record.author_id && (!@req.body.has('author_id') || @req.body.author_id == @auth.id)"
+    },
+    "delete": {"mode": "custom", "expr": "@auth.id == @record.author_id"}
+  }
+}
+```
+
+The second half of the `update` rule stops an owner from assigning the record to someone else.
 
 ### Role-Based Rules
 
@@ -481,7 +524,7 @@ If saving a rule fails with **400**:
 If an expression fails to evaluate:
 - Make sure the result is a boolean
 - Guard values that may be missing
-- Remember that `@req.body` is empty for `GET`, `PATCH` and `DELETE` entity requests
+- Remember that `@req.body` is empty for `GET` and single-record `DELETE` requests, and that a `PATCH` body only holds the changed fields
 
 ### Common Mistakes
 

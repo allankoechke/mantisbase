@@ -437,7 +437,7 @@ namespace mb {
     }
 
     void MbRouter::registerEntityRoutes() {
-        const MbMiddlewares readMiddleware = {resolveEntity(), hasEntityAccess()};
+        const MbMiddlewares readMiddleware = {resolveEntity(), hasEntityAccess(true)};
         const MbMiddlewares mutateMiddleware = {resolveEntity(), rejectViewMutations(), hasEntityAccess()};
 
         Get("/api/v1/entities/:entity_name", entityGetManyHandler(), readMiddleware);

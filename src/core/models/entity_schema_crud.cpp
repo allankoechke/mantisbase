@@ -19,6 +19,7 @@
 #include "mantisbase/core/database.h"
 #include "mantisbase/core/files.h"
 #include "mantisbase/mantisbase.h"
+#include "list_rule.h"
 
 #include <optional>
 
@@ -29,10 +30,10 @@ namespace mb {
             struct Rule {
                 const char *name;
                 MbAccessRule (MbEntitySchema::*get)() const;
-                bool record; // Inherited by file access, which provides @record.
+                bool record; // Evaluated against a stored row.
             };
             static constexpr Rule rules[] = {
-                {"list", &MbEntitySchema::listRule, false},
+                {"list", &MbEntitySchema::listRule, true},
                 {"get", &MbEntitySchema::getRule, true},
                 {"add", &MbEntitySchema::addRule, false},
                 {"update", &MbEntitySchema::updateRule, true},
@@ -47,6 +48,17 @@ namespace mb {
                 }
                 if (const auto err = Expr::validate(current.expr(), rule.record))
                     throw MbException(400, fmt::format("Invalid {} rule expression: {}", rule.name, *err));
+                if (rule.get == &MbEntitySchema::listRule && ruleReadsRecord(current)) {
+                    // View columns are only known once the view exists.
+                    const ListRuleFields fields = [&next](const std::string &name) -> std::optional<json> {
+                        if (next.type() == "view") return json{{"name", name}, {"type", "any"}};
+                        for (const auto &field: next.fields())
+                            if (field.name() == name) return field.toJSON();
+                        return std::nullopt;
+                    };
+                    if (const auto err = validateListExpr(current.expr(), fields))
+                        throw MbException(400, fmt::format("Invalid list rule expression: {}", *err));
+                }
             }
         }
 

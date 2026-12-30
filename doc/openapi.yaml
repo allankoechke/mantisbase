@@ -3047,7 +3047,7 @@ components:
         record:
           type: boolean
           default: false
-          description: Allow `@record`, as file rules and the get, update and delete entity rules do.
+          description: Allow `@record`, as file rules and the list, get, update and delete entity rules do.
         fields:
           type: array
           description: Entity fields suggested on `@req.body` and `@record`.

@@ -20,8 +20,8 @@
     onValidity?: (invalid: boolean) => void
   } = $props()
 
-  // File access reuses the get, update and delete rules and provides @record.
-  const hasRecord = $derived(fileRule || ['get', 'update', 'delete'].includes(name))
+  // Every rule except add runs against a stored row.
+  const hasRecord = $derived(fileRule || name !== 'add')
   const knownFields = $derived(exprFields(fields))
   const userFields = $derived.by<ExprField[]>(() => {
     const users = schemaState.items.filter((item) => item.schema.type === 'auth')
@@ -109,7 +109,7 @@
           ? '@auth.id == @record.owner'
           : name === 'add'
             ? '@auth.id == @req.body.owner'
-            : "@auth.user.role == 'editor'"}
+            : '@auth.id == @record.owner'}
         record={hasRecord}
         fields={knownFields}
         {userFields}
@@ -118,17 +118,25 @@
       {#if !rule.expr?.trim()}
         <p class="hint-text error-text">An empty expression denies everyone except admins.</p>
       {/if}
+      <p class="hint-text">Admins bypass every rule. Test this one with a non-admin account.</p>
       <details>
         <summary class="hint-text">Expression help</summary>
         <ul class="hint-text">
           <li>Context variables start with <code>@</code>. Type <code>@</code> or <code>.</code> for suggestions, or press Ctrl+Space.</li>
           <li><code>@auth.type</code> is guest, user, or admin. <code>@auth.id</code> and <code>@auth.entity</code> identify the caller.</li>
           <li><code>@auth.user</code> is the caller's record, for example <code>@auth.user.role == 'editor'</code>.</li>
-          <li><code>@req.body</code> is the body of a POST request or a batch item, and <code>@req.remoteAddr</code> is the client address.</li>
+          <li><code>@req.body</code> is the body of a create or update request, or a batch item. Updates only include the changed fields.</li>
+          <li><code>@req.remoteAddr</code> is the client address.</li>
           {#if fileRule}
             <li><code>@record</code> is the record that owns this file, for example <code>@auth.id == @record.owner</code>.</li>
+          {:else if name === 'list'}
+            <li>
+              <code>@record</code> filters the list, for example <code>@auth.id == @record.owner</code>. With it, use only
+              <code>==</code>, <code>!=</code>, <code>in</code>, <code>not in</code>, <code>&amp;&amp;</code>, <code>||</code>,
+              <code>!</code>, and boolean fields.
+            </li>
           {:else if hasRecord}
-            <li><code>@record</code> is only available when this rule guards file access.</li>
+            <li><code>@record</code> is the stored record before any change, for example <code>@auth.id == @record.owner</code>.</li>
           {/if}
           <li>Use <code>==</code>, <code>!=</code>, <code>&amp;&amp;</code>, <code>||</code>, <code>!</code>, and <code>in</code>. The result must be a boolean.</li>
           <li>Missing values are <code>null</code>. Comparing two missing values with <code>==</code> is false.</li>

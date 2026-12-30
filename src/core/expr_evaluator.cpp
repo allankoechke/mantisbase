@@ -165,6 +165,15 @@ namespace mb {
         return cache().compiles.load(std::memory_order_relaxed);
     }
 
+    bool Expr::reads(const std::string &expr, const std::string &name) {
+        if (trim(expr).empty() || expr.size() > engine().options().max_source_length) return false;
+        const auto entry = cache().get(expr);
+        if (!entry->compiled) return false;
+        return std::ranges::any_of(entry->compiled.paths(), [&](const std::string &path) {
+            return path == name || path.starts_with(name + ".") || path.starts_with(name + "[");
+        });
+    }
+
     bool Expr::eval(const std::string &expr, const nlohmann::json &vars) {
         if (trim(expr).empty()) return false;
         if (expr.size() > engine().options().max_source_length) return false;

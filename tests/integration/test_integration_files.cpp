@@ -250,7 +250,7 @@ TEST_F(IntegrationFilesTest, ServesThroughCatalogAndOwningRecordRule) {
 
     auto guest_get = client->Get("/api/v1/files/file_owned/" + filename);
     ASSERT_TRUE(guest_get != nullptr);
-    EXPECT_EQ(guest_get->status, 403) << guest_get->body;
+    EXPECT_EQ(guest_get->status, 401) << guest_get->body;
 
     auto other_get = client->Get("/api/v1/files/file_owned/" + filename,
                                  {{"Authorization", "Bearer " + other_token}});

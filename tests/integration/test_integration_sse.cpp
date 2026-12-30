@@ -189,6 +189,8 @@ protected:
         TestHelpers::cleanupTestEntity(*client, "rebuild_rt_items", adminToken);
         TestHelpers::cleanupTestEntity(*client, "sse_json_docs", adminToken);
         TestHelpers::cleanupTestEntity(*client, "sse_bad_json", adminToken);
+        TestHelpers::cleanupTestEntity(*client, "sse_owned", adminToken);
+        TestHelpers::cleanupTestEntity(*client, "sse_owners", adminToken);
         MbServerFixture::TearDown();
     }
 
@@ -559,6 +561,78 @@ TEST_F(IntegrationSSETest, EntityChangeIsIsolatedToMatchingTopic) {
     EXPECT_EQ(other.snapshot().find("sse-isolated-title"), std::string::npos) << other.snapshot();
 
     TestHelpers::cleanupTestEntity(*client, "sse_other_items", adminToken);
+}
+
+TEST_F(IntegrationSSETest, RecordRulesFilterEachChange) {
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+    const auto post = [&](const std::string &path, const nlohmann::json &body) {
+        const auto res = client->Post(path, headers, body.dump(), "application/json");
+        EXPECT_TRUE(res != nullptr);
+        EXPECT_EQ(res->status, 201) << res->body;
+        return nlohmann::json::parse(res->body)["data"]["id"].get<std::string>();
+    };
+    post("/api/v1/schemas", {
+        {"name", "sse_owners"}, {"type", "auth"}, {"rules", TestHelpers::publicAccessRules()},
+        {"fields", nlohmann::json::array({
+            {{"name", "name"}, {"type", "string"}, {"required", true}},
+            {{"name", "email"}, {"type", "string"}, {"required", true}, {"unique", true}},
+            {{"name", "password"}, {"type", "password"}, {"required", true}}
+        })}
+    });
+    auto rules = TestHelpers::publicAccessRules();
+    rules["list"] = rules["get"] = {{"mode", "custom"}, {"expr", "@auth.id == @record.owner_id"}};
+    post("/api/v1/schemas", {
+        {"name", "sse_owned"}, {"type", "base"}, {"rules", rules},
+        {"fields", nlohmann::json::array({
+            {{"name", "title"}, {"type", "string"}, {"required", true}},
+            {{"name", "owner_id"}, {"type", "string"}}
+        })}
+    });
+    const auto user = [&](const std::string &email) {
+        const auto password = TestConfig::getTestPassword();
+        const auto id = post("/api/v1/entities/sse_owners", {{"name", email}, {"email", email}, {"password", password}});
+        return std::pair{id, TestHelpers::loginUser(*client, "sse_owners", email, password)};
+    };
+    const auto [alice_id, alice] = user("alice@sse.test");
+    const auto [bob_id, bob] = user("bob@sse.test");
+    const auto row = post("/api/v1/entities/sse_owned", {{"title", "seed"}, {"owner_id", alice_id}});
+
+    // Refused topics are reported in the `connected` event.
+    const auto refused = [&](const std::string &query) {
+        ScopedSseConnection sse(port, "/api/v1/realtime?topics=" + query);
+        EXPECT_TRUE(sse.waitForConnected());
+        const auto payload = sse.connectedPayload();
+        EXPECT_TRUE(payload.value("topics", nlohmann::json::array()).empty()) << payload;
+        const auto denied = payload.value("denied", nlohmann::json::array());
+        return denied.size() == 1 ? denied[0].value("status", 0) : 0;
+    };
+    EXPECT_EQ(refused("sse_owned"), 401);
+    EXPECT_EQ(refused("sse_owned:" + row), 401);
+    EXPECT_EQ(refused("sse_owned:" + row + "&token=" + bob), 403);
+
+    ScopedSseConnection list_a(port, "/api/v1/realtime?topics=sse_owned&token=" + alice);
+    ScopedSseConnection list_b(port, "/api/v1/realtime?topics=sse_owned&token=" + bob);
+    ScopedSseConnection row_a(port, "/api/v1/realtime?topics=sse_owned:" + row + "&token=" + alice);
+    ASSERT_TRUE(list_a.waitForConnected());
+    ASSERT_TRUE(list_b.waitForConnected());
+    ASSERT_TRUE(row_a.waitForConnected());
+
+    const auto rename = [&](const nlohmann::json &body) {
+        const auto res = client->Patch("/api/v1/entities/sse_owned/" + row, headers, body.dump(), "application/json");
+        ASSERT_TRUE(res != nullptr);
+        ASSERT_EQ(res->status, 200) << res->body;
+    };
+    rename({{"title", "for-alice"}});
+    ASSERT_TRUE(list_a.waitUntilContains("for-alice")) << list_a.snapshot();
+    ASSERT_TRUE(row_a.waitUntilContains("for-alice")) << row_a.snapshot();
+
+    // The row topic stops delivering once the row belongs to someone else.
+    rename({{"title", "for-bob"}, {"owner_id", bob_id}});
+    ASSERT_TRUE(list_b.waitUntilContains("for-bob")) << list_b.snapshot();
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    EXPECT_EQ(list_b.snapshot().find("for-alice"), std::string::npos) << list_b.snapshot();
+    EXPECT_EQ(list_a.snapshot().find("for-bob"), std::string::npos) << list_a.snapshot();
+    EXPECT_EQ(row_a.snapshot().find("for-bob"), std::string::npos) << row_a.snapshot();
 }
 
 TEST_F(IntegrationSSETest, SSEConnectionCapReturns503) {

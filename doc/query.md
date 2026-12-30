@@ -59,7 +59,7 @@ When `has_more` is `false`, you have reached the last page.
 
 ### Batch create, update, and delete
 
-Batch routes use the same `add`, `update`, and `delete` access rules as the single-record endpoints. Custom rules are evaluated once per item, with that item as `@req.body`. If any item fails a custom rule, the request returns **403** and writes nothing.
+Batch routes use the same `add`, `update`, and `delete` access rules as the single-record endpoints. Custom rules are evaluated once per item, with that item as `@req.body` and, for updates and deletes, the stored row as `@record`. If any item fails a custom rule, the request returns **403** (**401** for guests) and writes nothing.
 
 The body is a JSON array of at most 100 items. Create items are record objects. Update items are objects that include `id`. Delete items are id strings or `{ "id": "..." }` objects. `{ "records": [...] }` and `{ "ids": [...] }` wrappers are also accepted.
 
@@ -106,7 +106,7 @@ Date filters accept `YYYY-MM-DD`, `YYYY-MM-DDTHH:MM:SS`, a trailing `Z`, or a nu
 
 Each expand field is loaded with one `WHERE <referenced field> IN (...)` query for the current page (at most 500 unique related keys per field). Related rows omit password and hidden fields; `secret` values stay masked.
 
-The related entity's access rules still apply. A single-record GET uses the related `get` rule. A list uses the related `list` and `get` rules. If the caller cannot read the related row, the response keeps the original id and does not include the related fields.
+The related entity's access rules still apply. A single-record GET uses the related `get` rule. A list uses the related `list` and `get` rules. Rules that read `@record` are checked against each related row. If the caller cannot read the related row, the response keeps the original id and does not include the related fields.
 
 Unknown expand names, names that are not foreign keys, and empty tokens return **400**.
 

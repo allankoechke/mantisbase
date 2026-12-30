@@ -78,12 +78,21 @@ namespace mb {
 
     /**
      * @brief Check access rules for the entity named in the `:entity_name` path param.
+     *
+     * List rules that read `@record` need a handler that filters rows. They are
+     * denied unless @p filters_rows is set.
+     *
+     * @param filters_rows Whether the route handler applies the list rule to its query
      * @return Middleware function that validates access rules
      */
-    MANTISBASE_API MbMiddlewareFn hasEntityAccess();
+    MANTISBASE_API MbMiddlewareFn hasEntityAccess(bool filters_rows = false);
 
     /**
      * @brief Check if request has access to entity based on access rules.
+     *
+     * Rules that read `@record` load the row named by the `:id` path param. A list
+     * rule that reads `@record` is denied because the handler would not filter rows.
+     *
      * @param entity_name MbEntity/table name to check access for
      * @return Middleware function that validates access rules
      * @code
