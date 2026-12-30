@@ -492,3 +492,98 @@ app.router().get("/api/v1/test/scripting/name-sqid", function (req, res) {
         min_length: encoded.length >= 8
     });
 });
+
+// Concurrency: a blocked call lets other scripted routes run.
+var concurrency = { waiting: false, done: false, worker: null };
+var concurrencyBase = "/api/v1/test/scripting/concurrent";
+
+app.router().get(concurrencyBase + "/self", function (req, res) {
+    var inner = requests.get("http://127.0.0.1:" + app.port + "/api/v1/test/scripting/ping", { timeout: 5000 });
+    res.json(200, { status: inner.status, error: inner.error });
+});
+
+app.router().get(concurrencyBase + "/reset", function (req, res) {
+    concurrency = { waiting: false, done: false, worker: null };
+    res.json(200, {});
+});
+
+app.router().get(concurrencyBase + "/state", function (req, res) {
+    res.json(200, { waiting: concurrency.waiting, done: concurrency.done });
+});
+
+app.router().get(concurrencyBase + "/release", function (req, res) {
+    concurrency.worker.stop();
+    res.json(200, {});
+});
+
+app.router().get(concurrencyBase + "/wait", function (req, res) {
+    var mode = req.getQueryParam("mode");
+    concurrency = { waiting: true, done: false, worker: null };
+    try {
+        req.set("marker", { mode: mode });
+        if (mode === "query") {
+            app.db().query("UPDATE js_concurrent SET title = 'query'");
+        } else if (mode === "entity") {
+            app.entity("js_concurrent").create({ title: "entity" });
+        } else {
+            concurrency.worker = workers.run("worker-loop.js");
+            concurrency.worker.join(8000);
+        }
+        concurrency.done = true;
+        var caught = false;
+        try {
+            app.db().query("SELECT * FROM js_no_such_table");
+        } catch (err) {
+            caught = true;
+        }
+        res.json(200, { marker: req.get("marker").mode, caught: caught });
+    } catch (err) {
+        concurrency.done = true;
+        res.json(500, { error: "" + err });
+    }
+});
+
+app.router().get(concurrencyBase + "/throw", function (req, res) {
+    app.db().query("SELECT 1 AS one");
+    throw new Error("after a released call");
+}, function (req, res) {
+    app.db().query("SELECT 1 AS one");
+    return true;
+});
+
+// Record hooks, limited to one entity because the server is shared.
+var hookEvents = [];
+var hookGate = null;
+
+function recordHook(kind, entity, recordId) {
+    if (entity !== "js_hook_notes")
+        return;
+    var notes = app.entity("js_hook_notes");
+    var record = notes.read(recordId);
+    hookEvents.push({ kind: kind, id: recordId, title: record ? record.title : "" });
+    if (hookGate !== null) {
+        hookGate.join(8000);
+        hookGate = null;
+    }
+    if (record && record.title === "throw")
+        throw new Error("hook failed");
+}
+
+function onRecordCreated(entity, recordId) {
+    recordHook("created", entity, recordId);
+}
+
+function onRecordUpdated(entity, recordId) {
+    recordHook("updated", entity, recordId);
+}
+
+app.router().get("/api/v1/test/scripting/hooks/hold", function (req, res) {
+    hookEvents = [];
+    hookGate = workers.run("worker-loop.js");
+    concurrency.worker = hookGate;
+    res.json(200, { held: true });
+});
+
+app.router().get("/api/v1/test/scripting/hooks", function (req, res) {
+    res.json(200, { events: hookEvents });
+});

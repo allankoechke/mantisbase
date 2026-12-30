@@ -98,6 +98,7 @@ You can configure MantisBase using environment variables or by mounting a config
 |----------|-------------|---------|
 | `MB_JWT_SECRET` | JWT secret key for token signing. **Required in production** (server refuses to start without it when not in dev mode) | (dev mode fallback only) |
 | `MB_VERSION` | Build-time only: release version to download (Dockerfile `ARG`) | `0.5.0` |
+| `MB_SCRIPTING_DISABLED` | Set to `1` to skip JavaScript scripting, for instances that only serve the built-in API. The migrations directory must then contain no `.js` migrations | `0` |
 | `MB_DISABLE_FILE_UPLOADS` | Set to `1` to disable file uploads (returns **503** on upload attempts) | `0` |
 | `MB_DISABLE_ADMIN_ON_FIRST_BOOT` | Set to `1` to skip creating admin on first boot | `0` |
 | `MB_DISABLE_RATE_LIMIT` | Set to `1` to disable rate limiting. **Only honoured in `--dev` mode**; ignored otherwise | (enabled) |

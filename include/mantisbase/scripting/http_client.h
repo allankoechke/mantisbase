@@ -71,10 +71,9 @@ namespace mb {
     /**
      * @brief Synchronous client exposed to scripts as the global `requests`.
      *
-     * Calls block the script thread. The network runs on a separate loop, so a
-     * request to this process does not deadlock the server. A script route must
-     * not call back into another script route: the script lock is held until
-     * the call returns.
+     * Calls block the calling thread. The network runs on a separate loop and
+     * route handlers release the script lock while they wait, so a request to
+     * this process, including another script route, does not deadlock.
      */
     class MANTISBASE_API MbHttp {
     public:

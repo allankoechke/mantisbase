@@ -131,6 +131,8 @@ namespace mb {
             std::chrono::milliseconds timeout = std::chrono::milliseconds{1000}) const;
 
 #ifdef MB_SCRIPTING_ENABLED
+        /** Lease a session for a script and keep the script lock until that call returns. */
+        [[nodiscard]] std::shared_ptr<soci::session> sessionJs() const;
         duk_ret_t query(duk_context *ctx) const;
         /** Run SQL on a session already leased by a script, so begin/commit/rollback apply. */
         duk_ret_t queryOn(duk_context *ctx) const;
@@ -169,6 +171,7 @@ namespace mb {
         void migrateStableSchemaIds(soci::session &sql) const;
 
 #ifdef MB_SCRIPTING_ENABLED
+        /** A null @p sql leases a pooled session while the script lock is released. */
         duk_ret_t runScriptQuery(duk_context *ctx, const std::shared_ptr<soci::session> &sql, int sql_arg) const;
 #endif
 

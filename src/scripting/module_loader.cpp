@@ -2,6 +2,8 @@
 
 #ifdef MB_SCRIPTING_ENABLED
 
+#include "../../include/mantisbase/scripting/script_lock.h"
+
 #include <duktape.h>
 #include <nlohmann/json.hpp>
 
@@ -255,7 +257,12 @@ namespace mb {
             duk_push_string(ctx, dirname.c_str());
 
             pushModuleDir(ctx, dirname);
-            const auto rc = duk_pcall(ctx, 5);
+            duk_int_t rc;
+            {
+                // The directory stack is shared, and other calls would see partial exports.
+                const MbScriptPin pin;
+                rc = duk_pcall(ctx, 5);
+            }
             popModuleDir(ctx);
             if (rc != DUK_EXEC_SUCCESS) {
                 deleteCachedModule(ctx, filename);

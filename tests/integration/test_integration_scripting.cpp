@@ -1,14 +1,19 @@
 #include <gtest/gtest.h>
 #include <nlohmann/json.hpp>
 
+#include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <iterator>
+#include <thread>
 
 #include "../common/test_fixture.h"
 #include "../common/test_helpers.h"
 #include "../common/test_http_client.h"
 #include "mantisbase/scripting/scripting_engine.h"
+#include "mantisbase/core/database.h"
+#include "mantisbase/core/models/entity.h"
 #include "mantisbase/core/models/entity_schema.h"
 #include "mantisbase/core/models/entity_schema_field.h"
 
@@ -36,6 +41,52 @@ protected:
     void TearDown() override {
         stopScriptWorkers(mantis());
         MbServerFixture::TearDown();
+    }
+
+    nlohmann::json getJson(const std::string &path) {
+        const auto res = client->Get("/api/v1/test/scripting" + path, {}, 5.0);
+        EXPECT_EQ(res->status, 200) << path << " " << res->body;
+        return nlohmann::json::parse(res->body, nullptr, false);
+    }
+
+    std::future<std::unique_ptr<TestHttp::Response>> getAsync(const std::string &path) {
+        return std::async(std::launch::async, [port = getPort(), path] {
+            TestHttp::Client other("127.0.0.1", port);
+            return other.Get("/api/v1/test/scripting" + path, {}, 20.0);
+        });
+    }
+
+    mb::MbEntity ensureEntity(const std::string &name) {
+        if (!mantis().hasEntity(name)) {
+            mb::MbEntitySchema schema{mantis(), name, "base"};
+            schema.addField(mb::MbEntitySchemaField("title", "string").setRequired(true));
+            mb::MbEntitySchema::createTable(schema);
+        }
+        return mantis().entity(name);
+    }
+
+    // Start a route that blocks, check that another route answers meanwhile.
+    template<typename Release>
+    void expectOverlap(const std::string &mode, Release release) {
+        auto blocked = getAsync("/concurrent/wait?mode=" + mode);
+        bool overlapped = false;
+        for (int i = 0; i < 100; ++i) {
+            const auto state = getJson("/concurrent/state");
+            if (!state.is_object() || blocked.wait_for(std::chrono::milliseconds(20)) == std::future_status::ready)
+                break;
+            if (state.value("waiting", false)) {
+                overlapped = !state.value("done", true);
+                break;
+            }
+        }
+        release();
+        EXPECT_TRUE(overlapped) << mode;
+        const auto res = blocked.get();
+        ASSERT_EQ(res->status, 200) << res->body;
+        const auto body = parseBody(*res);
+        EXPECT_EQ(body.value("marker", ""), mode);
+        EXPECT_TRUE(body.value("caught", false));
+        getJson("/concurrent/reset");
     }
 
     std::unique_ptr<TestHttp::Client> client;
@@ -341,6 +392,79 @@ TEST_F(IntegrationScriptingTest, NameSqidUtilsRoundTrip) {
     EXPECT_TRUE(body.contains("invalid"));
     EXPECT_TRUE(body["invalid"].is_null());
     EXPECT_TRUE(body.value("min_length", false));
+}
+
+TEST_F(IntegrationScriptingTest, ScriptedRouteCanCallAnotherScriptedRoute) {
+    const auto body = getJson("/concurrent/self");
+    EXPECT_EQ(body.value("status", 0), 200) << body.dump();
+}
+
+TEST_F(IntegrationScriptingTest, BlockedCallsDoNotBlockOtherRoutes) {
+    (void) ensureEntity("js_concurrent").create({{"title", "seed"}});
+    getJson("/concurrent/reset");
+
+    for (const std::string mode : {"query", "entity"}) {
+        const auto sql = mantis().db().session();
+        *sql << "BEGIN IMMEDIATE";
+        expectOverlap(mode, [&] { *sql << "ROLLBACK"; });
+    }
+    expectOverlap("worker", [&] { getJson("/concurrent/release"); });
+}
+
+TEST_F(IntegrationScriptingTest, ErrorAfterReleasedCallIsContained) {
+    const auto res = client->Get("/api/v1/test/scripting/concurrent/throw");
+    ASSERT_TRUE(res);
+    EXPECT_TRUE(getJson("/ping").value("pong", false));
+}
+
+TEST_F(IntegrationScriptingTest, RecordHooksRunQueuedAfterCommit) {
+    auto notes = ensureEntity("js_hook_notes");
+    auto *engine = mantis().scripting();
+    ASSERT_TRUE(engine->flushRecordHooks());
+    getJson("/hooks/hold");
+
+    // The first hook blocks until released, so these writes return before it ends.
+    const auto id = notes.create({{"title", "throw"}}).at("id").get<std::string>();
+    (void) notes.update(id, {{"title", "changed"}});
+    EXPECT_FALSE(engine->flushRecordHooks(std::chrono::milliseconds(100)));
+
+    // The blocked hook holds neither the write lock nor the pool.
+    {
+        const auto first = mantis().db().session();
+        const auto second = mantis().db().session();
+        *first << "BEGIN IMMEDIATE";
+        *first << "ROLLBACK";
+    }
+
+    getJson("/concurrent/release");
+    ASSERT_TRUE(engine->flushRecordHooks());
+    getJson("/concurrent/reset");
+
+    const auto stored = notes.read(id);
+    ASSERT_TRUE(stored.has_value());
+    EXPECT_EQ(stored->value("title", ""), "changed");
+
+    const auto events = getJson("/hooks")["events"];
+    ASSERT_EQ(events.size(), 2u) << events.dump();
+    EXPECT_EQ(events[0].value("kind", ""), "created");
+    EXPECT_EQ(events[0].value("id", ""), id);
+    EXPECT_EQ(events[1].value("kind", ""), "updated");
+    EXPECT_EQ(events[1].value("id", ""), id);
+}
+
+TEST_F(IntegrationScriptingTest, ThrowingHookKeepsCommittedRecord) {
+    auto notes = ensureEntity("js_hook_notes");
+    const auto id = notes.create({{"title", "throw"}}).at("id").get<std::string>();
+    ASSERT_TRUE(mantis().scripting()->flushRecordHooks());
+
+    const auto stored = notes.read(id);
+    ASSERT_TRUE(stored.has_value());
+    EXPECT_EQ(stored->value("title", ""), "throw");
+
+    const auto events = getJson("/hooks")["events"];
+    ASSERT_FALSE(events.empty());
+    EXPECT_EQ(events.back().value("id", ""), id);
+    EXPECT_EQ(events.back().value("title", ""), "throw");
 }
 
 #else
