@@ -25,6 +25,7 @@ services:
     environment:
       # Required: an empty/default secret means anyone can forge admin tokens.
       MB_JWT_SECRET: ${MB_JWT_SECRET:?MB_JWT_SECRET must be set to a strong random value}
+      # MB_SCRIPTING_DISABLED: "1"  # Built-in API only; no JavaScript migrations
       # MB_DISABLE_FILE_UPLOADS: "0"
       # MB_DISABLE_ADMIN_ON_FIRST_BOOT: "0"
       # MB_DISABLE_RATE_LIMIT: "0"

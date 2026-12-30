@@ -3,6 +3,7 @@
 #ifdef MB_SCRIPTING_ENABLED
 
 #include "../../include/mantisbase/scripting/duk_json.h"
+#include "../../include/mantisbase/scripting/script_lock.h"
 
 #include <drogon/HttpClient.h>
 #include <drogon/HttpRequest.h>
@@ -594,6 +595,7 @@ namespace mb {
 
         HttpResult perform(trantor::EventLoop *loop, ParsedUrl url, std::string method, json options,
                            const PreparedBody *replacement, const std::size_t body_limit) {
+            const MbScriptUnlock unlock;
             int redirects = 5;
             if (options.contains("redirects") && options["redirects"].is_number_integer())
                 redirects = std::clamp(options["redirects"].get<int>(), 0, 10);
@@ -879,7 +881,7 @@ namespace mb {
                 duk_error(ctx, DUK_ERR_TYPE_ERROR, "Timeout must be a number of milliseconds");
             timeout = static_cast<int>(duk_get_number(ctx, 0));
         }
-        const auto message = impl_->receive(timeout);
+        const auto message = withoutScriptLock([&] { return impl_->receive(timeout); });
         if (message.is_null())
             duk_push_null(ctx);
         else
@@ -1304,7 +1306,7 @@ namespace mb {
                 duk_error(ctx, DUK_ERR_TYPE_ERROR, "Timeout must be a number of milliseconds");
             timeout = static_cast<int>(duk_get_number(ctx, 0));
         }
-        const auto event = impl_->next(timeout);
+        const auto event = withoutScriptLock([&] { return impl_->next(timeout); });
         if (event.is_null())
             duk_push_null(ctx);
         else
@@ -1477,7 +1479,7 @@ namespace mb {
             socket->impl_->error = options.error;
             socket->impl_->ready = true;
         } else {
-            socket = MbScriptWebSocket::open(*loop_, url, options.value);
+            socket = withoutScriptLock([&] { return MbScriptWebSocket::open(*loop_, url, options.value); });
         }
         dukglue::types::DukType<std::shared_ptr<MbScriptWebSocket>>::push<std::shared_ptr<MbScriptWebSocket>>(
             ctx, socket);
@@ -1495,7 +1497,7 @@ namespace mb {
             source->impl_->error = options.error;
             source->impl_->failed = true;
         } else {
-            source = MbScriptEventSource::open(*loop_, url, options.value);
+            source = withoutScriptLock([&] { return MbScriptEventSource::open(*loop_, url, options.value); });
         }
         dukglue::types::DukType<std::shared_ptr<MbScriptEventSource>>::push<std::shared_ptr<MbScriptEventSource>>(
             ctx, source);

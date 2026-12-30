@@ -265,6 +265,10 @@ namespace mb {
         }
 
         logger().trace("Core", "Closing Units");
+#ifdef MB_SCRIPTING_ENABLED
+        // Queued record hooks still need the units below.
+        if (m_scripting) m_scripting->stopRecordHooks();
+#endif
         try {
             // Join any snapshot thread before the database closes.
             if (m_backup) m_backup.reset();

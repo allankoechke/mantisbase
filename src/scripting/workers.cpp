@@ -5,6 +5,7 @@
 #include "../../include/mantisbase/mantisbase.h"
 #include "../../include/mantisbase/scripting/bindings.h"
 #include "../../include/mantisbase/scripting/http_client.h"
+#include "../../include/mantisbase/scripting/script_lock.h"
 #include "../../include/mantisbase/scripting/scripting_engine.h"
 
 #include <dukglue/dukglue.h>
@@ -106,22 +107,22 @@ namespace mb {
             timeout_ms = static_cast<int>(duk_get_number(ctx, 0));
         }
 
-        std::unique_lock lock(state_->mutex);
-        if (timeout_ms < 0) {
-            state_->cv.wait(lock, [&] { return !state_->running.load(); });
-        } else if (!state_->cv.wait_for(lock, std::chrono::milliseconds(timeout_ms),
-                                        [&] { return !state_->running.load(); })) {
-            duk_push_false(ctx);
-            return 1;
-        }
-        lock.unlock();
+        const auto state = state_;
+        const bool joined = withoutScriptLock([&] {
+            std::unique_lock lock(state->mutex);
+            const auto done = [&] { return !state->running.load(); };
+            if (timeout_ms < 0)
+                state->cv.wait(lock, done);
+            else if (!state->cv.wait_for(lock, std::chrono::milliseconds(timeout_ms), done))
+                return false;
 
-        std::lock_guard join_lock(state_->mutex);
-        if (!state_->joined && state_->thread.joinable()) {
-            state_->thread.join();
-            state_->joined = true;
-        }
-        duk_push_true(ctx);
+            if (!state->joined && state->thread.joinable()) {
+                state->thread.join();
+                state->joined = true;
+            }
+            return true;
+        });
+        duk_push_boolean(ctx, joined);
         return 1;
     }
 

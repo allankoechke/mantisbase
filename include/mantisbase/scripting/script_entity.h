@@ -45,6 +45,10 @@ namespace mb {
     private:
         [[nodiscard]] MbEntity entity() const;
 
+        /** Run @p fn on the entity without holding the script lock. */
+        template<typename Fn>
+        auto unlocked(Fn &&fn) const;
+
         const MantisBase *m_app;
         std::string m_name;
     };
