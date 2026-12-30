@@ -157,7 +157,7 @@ TEST_F(IntegrationBatchTest, CustomAddRuleEvaluatesEachItem) {
     });
     auto denied = client->Post("/api/v1/batch/entities/batch_custom", mixed.dump(), "application/json");
     ASSERT_TRUE(denied != nullptr);
-    EXPECT_EQ(denied->status, 403) << denied->body;
+    EXPECT_EQ(denied->status, 401) << denied->body;
 
     auto listed = client->Get("/api/v1/entities/batch_custom?filter={\"title\":\"deny\"}");
     ASSERT_TRUE(listed != nullptr);

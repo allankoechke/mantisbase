@@ -40,15 +40,20 @@ Common patterns:
 
 ```
 @auth.id == @req.body.author_id
+@auth.id == @record.author_id
 @auth.id != null
 @auth.user.role == "editor" || @auth.id == @req.body.owner_id
 ```
 
-Context variables use an `@` prefix: `@auth.type`, `@auth.mode`, `@auth.auth_method`, `@auth.id`, `@auth.entity`, `@auth.token`, `@auth.user.*`, `@req.remoteAddr`, `@req.remotePort`, `@req.localAddr`, `@req.localPort` and `@req.body.*`. `@req.body` is filled for `POST` requests and batch items. File custom rules also receive the owning record as `@record` (`@record.owner_id`).
+Context variables use an `@` prefix: `@auth.type`, `@auth.mode`, `@auth.auth_method`, `@auth.id`, `@auth.entity`, `@auth.token`, `@auth.user.*`, `@req.remoteAddr`, `@req.remotePort`, `@req.localAddr`, `@req.localPort` and `@req.body.*`. `@req.body` is filled for `POST`, `PATCH` and `PUT` requests and batch items; a `PATCH` body only has the changed fields.
+
+`@record` is the stored row in `list`, `get`, `update` and `delete` rules, and the owning record in file rules. `add` rules cannot use it. Use `@record` for ownership checks on existing rows, not `@req.body`, which the caller controls.
+
+`list` rules that read `@record` filter rows in SQL. They support `==`, `!=`, `in`, `not in`, `&&`, `||`, `!` and boolean fields; anything else is rejected with 400 when saved.
 
 The result must be a boolean. `==` between two missing values is `false`. Invalid expressions are rejected with 400 when saved; `POST /api/v1/rules/check` reports diagnostics.
 
-Batch routes (`POST`/`PATCH`/`DELETE /api/v1/batch/entities/<entity>`) use the same `add`, `update`, and `delete` rules. Custom expressions run once per item, with that item as `@req.body`.
+Batch routes (`POST`/`PATCH`/`DELETE /api/v1/batch/entities/<entity>`) use the same `add`, `update`, and `delete` rules. Custom expressions run once per item, with that item as `@req.body` and its stored row as `@record`.
 
 ## Examples
 
@@ -60,9 +65,11 @@ Batch routes (`POST`/`PATCH`/`DELETE /api/v1/batch/entities/<entity>`) use the s
 | Code | Typical cause |
 |------|---------------|
 | 400 | Invalid custom expression when saving rules |
-| 401 | Missing/invalid/expired token |
+| 401 | Missing/invalid/expired token, or a guest denied by a custom rule |
 | 403 | Authenticated but rule denied (custom expr false) |
 | 404 | Wrong auth entity name on login route |
+
+Admins bypass every rule, so test with a non-admin token.
 
 Prefer `auth` + `entity` over `custom` when only filtering by auth table.
 

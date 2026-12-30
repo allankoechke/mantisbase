@@ -1,6 +1,7 @@
 #include "../../include/mantisbase/core/realtime_hub.h"
 
 #include "../../include/mantisbase/core/http.h"
+#include "../../include/mantisbase/core/models/access_rules.h"
 #include "../../include/mantisbase/core/models/entity.h"
 #include "../../include/mantisbase/core/realtime_session.h"
 #include "../../include/mantisbase/mantisbase.h"
@@ -626,19 +627,24 @@ namespace mb {
         }
     }
 
+    TopicAccessResult RealtimeHub::entityTopicAccess(const std::vector<std::string> &topics,
+                                                     const RealtimeAuthSnapshot &auth) const {
+        std::vector<std::string> entity_topics;
+        std::ranges::copy_if(topics, std::back_inserter(entity_topics), [](const std::string &topic) {
+            return !topic.empty() && !isChannelTopic(topic);
+        });
+        return entity_topics.empty() ? TopicAccessResult{} : filterAuthorizedTopics(m_app, entity_topics, auth);
+    }
+
     TopicAccessResult RealtimeHub::authorizeTopicsLocked(const std::vector<std::string> &topics,
                                                          const RealtimeAuthSnapshot &auth,
-                                                         const std::string &client_id) const {
+                                                         const std::string &client_id,
+                                                         const TopicAccessResult &entity_access) const {
         TopicAccessResult result;
         const auto caps = limits();
-        std::vector<std::string> entity_topics;
 
         for (const auto &topic : topics) {
-            if (topic.empty()) {
-                continue;
-            }
-            if (!isChannelTopic(topic)) {
-                entity_topics.push_back(topic);
+            if (topic.empty() || !isChannelTopic(topic)) {
                 continue;
             }
 
@@ -669,23 +675,30 @@ namespace mb {
             result.granted.push_back(topic);
         }
 
-        if (!entity_topics.empty()) {
-            auto entity_access = filterAuthorizedTopics(m_app, entity_topics, auth);
-            result.granted.insert(result.granted.end(), entity_access.granted.begin(), entity_access.granted.end());
-            result.denied.insert(result.denied.end(), entity_access.denied.begin(), entity_access.denied.end());
-        }
+        result.granted.insert(result.granted.end(), entity_access.granted.begin(), entity_access.granted.end());
+        result.denied.insert(result.denied.end(), entity_access.denied.begin(), entity_access.denied.end());
 
         return result;
     }
 
     TopicAccessResult RealtimeHub::filterTopics(const std::vector<std::string> &topics,
                                                 const RealtimeAuthSnapshot &auth) const {
+        const auto entity_access = entityTopicAccess(topics, auth);
         std::lock_guard lock(m_mutex);
-        return authorizeTopicsLocked(topics, auth, {});
+        return authorizeTopicsLocked(topics, auth, {}, entity_access);
     }
 
     TopicAccessResult RealtimeHub::setSubscriberTopics(const std::string &client_id,
                                                        const std::vector<std::string> &topics) {
+        RealtimeAuthSnapshot auth;
+        {
+            std::lock_guard lock(m_mutex);
+            if (const auto it = m_subscribers.find(client_id); it != m_subscribers.end()) {
+                auth = it->second.auth;
+            }
+        }
+        const auto entity_access = entityTopicAccess(topics, auth);
+
         std::lock_guard lock(m_mutex);
         auto it = m_subscribers.find(client_id);
         if (it == m_subscribers.end()) {
@@ -694,7 +707,7 @@ namespace mb {
             return missing;
         }
 
-        auto access = authorizeTopicsLocked(topics, it->second.auth, client_id);
+        auto access = authorizeTopicsLocked(topics, it->second.auth, client_id, entity_access);
         std::set<std::string> next(access.granted.begin(), access.granted.end());
         unindexTopicsLocked(client_id, it->second.topics);
         it->second.topics = next;
@@ -753,6 +766,24 @@ namespace mb {
         const auto entity_frame = makeEntityFrames(event, false);
         const auto row_frame = makeEntityFrames(event, true);
 
+        // Rules that read the row are checked for every change, because the row may
+        // have moved to another owner since the client subscribed.
+        std::optional<MbAccessRule> list_rule;
+        std::optional<MbAccessRule> get_rule;
+        if (m_app.hasEntity(entity)) {
+            const auto model = m_app.entity(entity);
+            if (auto rule = model.listRule(); ruleReadsRecord(rule)) list_rule = std::move(rule);
+            if (auto rule = model.getRule(); ruleReadsRecord(rule)) get_rule = std::move(rule);
+        }
+        const auto row_key = event.contains("new_data") && event["new_data"].is_object() ? "new_data" : "old_data";
+        const json row = event.value(row_key, json(nullptr));
+        const auto allows = [&row](const std::optional<MbAccessRule> &rule, const RealtimeAuthSnapshot &auth) {
+            if (!rule.has_value() || isAdminSnapshot(auth)) return true;
+            return row.is_object() &&
+                   evaluateAccessRule(*rule, {.auth = auth.auth, .verification = auth.verification, .record = &row}) ==
+                   MbAccessEvalResult::Allow;
+        };
+
         std::vector<std::pair<std::shared_ptr<RealtimeOutbound>, RealtimeFrame>> batch;
         {
             std::lock_guard lock(m_mutex);
@@ -762,8 +793,13 @@ namespace mb {
                 if (it == m_subscribers.end() || !it->second.outbound) {
                     continue;
                 }
-                const bool wants_row = it->second.topics.contains(entity + ":" + row_id);
-                batch.emplace_back(it->second.outbound, wants_row ? row_frame : entity_frame);
+                const auto &topics = it->second.topics;
+                const auto &auth = it->second.auth;
+                if (topics.contains(entity + ":" + row_id) && allows(get_rule, auth)) {
+                    batch.emplace_back(it->second.outbound, row_frame);
+                } else if ((topics.contains(entity) || topics.contains(entity + ":*")) && allows(list_rule, auth)) {
+                    batch.emplace_back(it->second.outbound, entity_frame);
+                }
             }
         }
         deliver(batch);

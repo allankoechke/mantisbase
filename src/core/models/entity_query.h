@@ -45,6 +45,10 @@ namespace mb {
     /** Columns needed to rebuild a keyset cursor: `id` plus each sort field. */
     std::string buildCursorSelectSql(const std::vector<EntitySortKey> &sort);
 
+    /** Bind @p value using the column type of @p field_def. Throws when the value does not fit. */
+    void bindQueryValue(soci::values &binds, const std::string &bind, const nlohmann::json &value,
+                        const nlohmann::json &field_def);
+
     std::string buildFilterWhere(const MbEntity &entity, const nlohmann::json &filter_obj, soci::values &binds);
     std::string buildKeysetWhere(const MbEntity &entity, const std::vector<EntitySortKey> &sort,
                                  const nlohmann::json &cursor_row, soci::values &binds);

@@ -6,6 +6,7 @@
 #include "../../../include/mantisbase/utils/utils.h"
 #include "../../../include/mantisbase/utils/uuidv7.h"
 #include "entity_query.h"
+#include "list_rule.h"
 #include "mantisbase/core/models/entity_expand.h"
 #include "mantisbase/utils/soci_wrappers.h"
 #include "mantisbase/utils/field_crypto.h"
@@ -181,7 +182,7 @@ namespace mb {
         throw MbException(500, "Failed to create record after id collision retries.");
     }
 
-    EntityListPage MbEntity::listPage(const json &opts) const {
+    EntityListPage MbEntity::listPage(const json &opts, const MbListRuleFilter *rule) const {
         const auto &sql = mbApp().db().session();
         int limit = 50;
         std::string after;
@@ -208,6 +209,11 @@ namespace mb {
 
         soci::values binds;
         auto where_clause = buildFilterWhere(*this, filter_obj, binds);
+        if (rule != nullptr) {
+            const auto visible = buildListRuleWhere(*this, rule->expr, rule->vars, binds);
+            if (visible.never) return {};
+            where_clause = combineWhere(where_clause, visible.where);
+        }
 
         if (!after.empty()) {
             std::string keyset;
@@ -215,9 +221,17 @@ namespace mb {
                 keyset = sqlIdentifier("id") + (sort.front().desc ? " < :after" : " > :after");
                 binds.set("after", after);
             } else {
+                // The cursor row must be visible too, or its sort values could be probed.
                 soci::row cursor_row;
-                *sql << std::format("SELECT {} FROM {} WHERE id = :id", buildCursorSelectSql(sort), sqlIdentifier(name())),
-                        soci::use(after), soci::into(cursor_row);
+                soci::values cursor_binds;
+                std::string cursor_where = " WHERE id = :cursor";
+                if (rule != nullptr) {
+                    cursor_where = combineWhere(
+                        cursor_where, buildListRuleWhere(*this, rule->expr, rule->vars, cursor_binds).where);
+                }
+                cursor_binds.set("cursor", after);
+                *sql << std::format("SELECT {} FROM {}{}", buildCursorSelectSql(sort), sqlIdentifier(name()), cursor_where),
+                        soci::use(cursor_binds), soci::into(cursor_row);
                 if (!sql->got_data()) {
                     throw MbException(400, "Invalid cursor.");
                 }

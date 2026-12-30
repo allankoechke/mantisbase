@@ -8,6 +8,7 @@
 #include "../include/mantisbase/core/expr_evaluator.h"
 #include "../include/mantisbase/core/metrics.h"
 #include "../include/mantisbase/utils/crypto_utils.h"
+#include "models/list_rule.h"
 #include <unordered_map>
 #include <deque>
 #include <chrono>
@@ -72,8 +73,31 @@ namespace mb {
             return auth;
         }
 
+        // Stored row for `@record`, or null. Handlers trim ids the same way.
+        json loadRuleRecord(const MbEntity &entity, const std::string &raw_id) {
+            const auto id = trim(raw_id);
+            if (id.empty()) return nullptr;
+            auto record = entity.read(id);
+            return record.has_value() ? std::move(*record) : json(nullptr);
+        }
+
+        // Items of a batch request, or an empty array when the handler will reject the body.
+        json batchRuleItems(const MbRequest &req) {
+            const auto &[parsed, err] = req.bodyAsJson();
+            json items = json::array();
+            if (!err.empty()) return items;
+            if (parsed.is_array()) {
+                items = parsed;
+            } else if (parsed.is_object() && parsed.contains("records") && parsed["records"].is_array()) {
+                items = parsed["records"];
+            } else if (parsed.is_object() && parsed.contains("ids") && parsed["ids"].is_array()) {
+                items = parsed["ids"];
+            }
+            return static_cast<int>(items.size()) <= MAX_BATCH_SIZE ? items : json::array();
+        }
+
         MbHandlerResponse checkEntityAccess(MbRequest &req, const MbResponse &res, const std::string &entity_name,
-                                            const std::string &trace_msg) {
+                                            const std::string &trace_msg, const bool filters_rows = false) {
             try {
                 const auto entity = req.mbApp().entityPtr(entity_name);
                 const auto &auth = req.get<json>("auth", json::object());
@@ -106,39 +130,67 @@ namespace mb {
                 }
 
                 const auto &verification = req.get<json>("verification", json::object());
-                const MbAccessEvalContext ctx{.auth = auth, .verification = verification, .req = &req};
-                auto result = evaluateAccessRule(rule, ctx);
+                const bool reads_record = ruleReadsRecord(rule);
+
+                // Form fields are written like JSON fields, so the rule has to see them.
+                std::optional<json> form_body;
+                if (rule.mode() == "custom" && req.isMultipartFormData()) {
+                    try {
+                        req.parseFormDataToEntity(*entity);
+                        form_body = req.jsonBody();
+                    } catch (const std::exception &) {
+                        // The route handler rejects the malformed form.
+                    }
+                }
+
+                const auto evaluate = [&](const json *record, const json *body) {
+                    return evaluateAccessRule(rule, {
+                                                  .auth = auth, .verification = verification, .req = &req,
+                                                  .record = record, .body = body
+                                              });
+                };
+
+                auto result = MbAccessEvalResult::DenyForbidden;
                 const bool batch_route = req.path().rfind("/api/v1/batch/entities/", 0) == 0;
-                if (batch_route && rule.mode() == "custom" && !req.isAdminAuth()) {
-                    const auto &[parsed, err] = req.bodyAsJson();
-                    json items = json::array();
-                    if (err.empty() && parsed.is_array()) {
-                        items = parsed;
-                    } else if (err.empty() && parsed.is_object() && parsed.contains("records") &&
-                               parsed["records"].is_array()) {
-                        items = parsed["records"];
-                    } else if (err.empty() && parsed.is_object() && parsed.contains("ids") &&
-                               parsed["ids"].is_array()) {
-                        items = parsed["ids"];
-                    }
-                    if (!items.empty() && static_cast<int>(items.size()) <= MAX_BATCH_SIZE) {
-                        result = MbAccessEvalResult::Allow;
-                        for (const auto &item: items) {
-                            json body = json::object();
-                            if (item.is_object()) {
-                                body = item;
-                            } else if (item.is_string()) {
-                                body = {{"id", item.get<std::string>()}};
-                            }
-                            const auto vars = buildAccessExprVars(
-                                auth, req.remoteAddr(), static_cast<int>(req.remotePort()),
-                                req.localAddr(), static_cast<int>(req.localPort()), body);
-                            if (!Expr::eval(rule.expr(), vars)) {
-                                result = MbAccessEvalResult::DenyForbidden;
-                                break;
-                            }
+                const auto items = batch_route && rule.mode() == "custom" ? batchRuleItems(req) : json::array();
+                if (!items.empty()) {
+                    result = MbAccessEvalResult::Allow;
+                    for (const auto &item: items) {
+                        const json body = item.is_string() ? json{{"id", item}} : item.is_object() ? item : json::object();
+                        json record;
+                        if (reads_record && method != "POST") {
+                            const auto id = body.contains("id") && body["id"].is_string()
+                                                ? body["id"].get<std::string>()
+                                                : std::string{};
+                            record = loadRuleRecord(*entity, id);
+                            // The handler reports missing rows for each item.
+                            if (record.is_null() && !req.isGuestAuth()) continue;
                         }
+                        result = evaluate(&record, &body);
+                        if (result != MbAccessEvalResult::Allow) break;
                     }
+                } else if (reads_record && method == "GET" && !req.hasPathParam("id")) {
+                    result = filters_rows
+                                 ? evaluateListAccess(*entity, rule,
+                                                      {.auth = auth, .verification = verification, .req = &req})
+                                 : deniedResult(auth);
+                } else if (reads_record && method != "POST" && !batch_route) {
+                    const auto id = req.hasPathParam("id") ? trim(req.pathParamValue("id")) : std::string{};
+                    const auto record = loadRuleRecord(*entity, id);
+                    if (!record.is_null()) {
+                        result = evaluate(&record, form_body ? &*form_body : nullptr);
+                    } else if (id.empty() || req.isGuestAuth()) {
+                        result = deniedResult(auth);
+                    } else {
+                        res.sendJSON(404, {
+                                         {"data", json::object()},
+                                         {"status", 404},
+                                         {"error", "Resource not found!"}
+                                     });
+                        return MbHandlerResponse::Handled;
+                    }
+                } else {
+                    result = evaluate(nullptr, form_body ? &*form_body : nullptr);
                 }
                 if (result == MbAccessEvalResult::Allow) {
                     return MbHandlerResponse::Unhandled;
@@ -424,11 +476,11 @@ namespace mb {
         };
     }
 
-    MbMiddlewareFn hasEntityAccess() {
+    MbMiddlewareFn hasEntityAccess(const bool filters_rows) {
         std::string msg = MB_FUNC();
-        return [msg](MbRequest &req, const MbResponse &res) {
+        return [msg, filters_rows](MbRequest &req, const MbResponse &res) {
             const auto entity_name = trim(req.pathParamValue("entity_name"));
-            return checkEntityAccess(req, res, entity_name, msg);
+            return checkEntityAccess(req, res, entity_name, msg, filters_rows);
         };
     }
 

@@ -6,6 +6,7 @@
 #include "../../include/mantisbase/core/auth.h"
 #include "../../include/mantisbase/core/models/access_rules.h"
 #include "../../include/mantisbase/utils/utils.h"
+#include "models/list_rule.h"
 
 #include <atomic>
 #include <jwt-cpp/traits/nlohmann-json/defaults.h>
@@ -220,7 +221,23 @@ namespace mb {
                 const auto entity = app.entity(entity_name);
                 const auto rule = record_id.empty() ? entity.listRule() : entity.getRule();
                 MbAccessEvalContext ctx{snap.auth, snap.verification, nullptr};
-                const auto eval = evaluateAccessRule(rule, ctx);
+                json record;
+                if (!record_id.empty() && !isAdminAuth(snap.auth) && ruleReadsRecord(rule)) {
+                    if (auto row = entity.read(record_id); row.has_value()) {
+                        record = std::move(*row);
+                    } else if (!isGuestAuth(snap.auth)) {
+                        result.denied.push_back({
+                            {"topic", topic}, {"reason", "Resource not found!"}, {"status", 404}
+                        });
+                        continue;
+                    }
+                    ctx.record = &record;
+                }
+                // Rules that read the row are checked again for each change.
+                const auto eval = record_id.empty() ? evaluateListAccess(entity, rule, ctx)
+                                  : ctx.record != nullptr && record.is_null()
+                                      ? deniedResult(snap.auth)
+                                      : evaluateAccessRule(rule, ctx);
                 if (eval == MbAccessEvalResult::Allow) {
                     result.granted.push_back(topic);
                     continue;

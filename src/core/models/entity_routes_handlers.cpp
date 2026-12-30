@@ -160,7 +160,14 @@ namespace mb {
                     parseFieldsOpt(*entity, json{{"fields", req.queryParamValue("fields")}});
                 }
 
-                auto page = entity->listPage(opts);
+                std::optional<MbListRuleFilter> row_rule;
+                if (const auto rule = entity->listRule(); !req.isAdminAuth() && ruleReadsRecord(rule)) {
+                    row_rule = MbListRuleFilter{
+                        rule.expr(), buildAccessExprVars(req, req.get<json>("auth", json::object()))
+                    };
+                }
+
+                auto page = entity->listPage(opts, row_rule ? &*row_rule : nullptr);
                 expandEntityRecordsFromRequest(req, *entity, page.items, ExpandParentOp::List);
                 if (has_fields && !expand_fields.empty()) {
                     projectRecordsFields(page.items, parseFieldsOpt(*entity, json{{"fields", req.queryParamValue("fields")}}),

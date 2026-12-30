@@ -64,10 +64,25 @@ namespace mb {
         }
 
         bool callerMayExpand(const MbEntity &related, const MbAccessEvalContext &ctx, const ExpandParentOp parent_op) {
-            if (parent_op == ExpandParentOp::List && !ruleAllows(related.listRule(), ctx)) {
+            // Rules that read the related row are decided per row in rowMayExpand().
+            const auto allows = [&ctx](const MbAccessRule &rule) {
+                return ruleReadsRecord(rule) || ruleAllows(rule, ctx);
+            };
+            if (parent_op == ExpandParentOp::List && !allows(related.listRule())) {
                 return false;
             }
-            return ruleAllows(related.getRule(), ctx);
+            return allows(related.getRule());
+        }
+
+        bool rowMayExpand(const MbEntity &related, const MbAccessEvalContext &ctx, const ExpandParentOp parent_op,
+                          const json &row) {
+            const MbAccessEvalContext row_ctx{
+                .auth = ctx.auth, .verification = ctx.verification, .req = ctx.req, .record = &row
+            };
+            const auto allows = [&row_ctx](const MbAccessRule &rule) {
+                return !ruleReadsRecord(rule) || ruleAllows(rule, row_ctx);
+            };
+            return (parent_op != ExpandParentOp::List || allows(related.listRule())) && allows(related.getRule());
         }
 
         void bindLookupValue(soci::values &vals, const std::string &name, const json &value, const json &field_def) {
@@ -234,7 +249,12 @@ namespace mb {
                 }
             }
 
-            const auto related_rows = loadRelatedRows(app, related, expand_field.related_column, keys);
+            auto related_rows = loadRelatedRows(app, related, expand_field.related_column, keys);
+            if (ctx != nullptr) {
+                std::erase_if(related_rows, [&](const auto &item) {
+                    return !rowMayExpand(related, *ctx, parent_op, item.second);
+                });
+            }
             if (related_rows.empty()) {
                 continue;
             }

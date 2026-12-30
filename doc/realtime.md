@@ -174,6 +174,8 @@ Realtime endpoints use the same access rules as entity `list` and `get`:
 - Subscribing to an entity (e.g. `posts`) requires **list** access on that entity.
 - Subscribing to a specific row (e.g. `posts:&lt;id&gt;`) requires **get** access.
 
+Rules that read `@record` are checked again for every change, so subscribers only receive changes to rows they can currently read. A row that moves to another owner stops being delivered to the previous one. With SQLite, delete events do not carry the deleted row, so only admins receive them on entities with such rules.
+
 Invalid or unauthorized topics result in `400`, `401`, or `403` responses depending on whether the request is malformed, unauthenticated, or forbidden by access rules.
 
 ### Backend support
