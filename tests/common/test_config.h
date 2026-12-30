@@ -35,6 +35,14 @@ namespace TestConfig {
     }
     
     /**
+     * @brief PostgreSQL connection string for the shared test app.
+     * Empty (the default) keeps the suite on SQLite.
+     */
+    inline std::string getPostgresUrl() {
+        return mb::getEnvOrDefault("MB_TEST_POSTGRES_URL", "");
+    }
+
+    /**
      * @brief Check if rate limiting should be disabled in tests
      */
     inline bool isRateLimitingDisabled() {

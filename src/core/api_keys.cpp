@@ -90,25 +90,23 @@ namespace mb {
                                const std::string &user_id) const {
         const auto &sql = mbApp().db().session();
         if (user_id.empty()) {
-            *sql << "DELETE FROM mb_api_keys WHERE id = :id AND entity_name = :entity",
-                    soci::use(key_id), soci::use(entity_name);
-        } else {
-            *sql << "DELETE FROM mb_api_keys WHERE id = :id AND entity_name = :entity AND user_id = :uid",
-                    soci::use(key_id), soci::use(entity_name), soci::use(user_id);
+            soci::statement st = (sql->prepare << "DELETE FROM mb_api_keys WHERE id = :id AND entity_name = :entity",
+                    soci::use(key_id), soci::use(entity_name));
+            st.execute(true);
+            return st.get_affected_rows() > 0;
         }
-
-        int affected = 0;
-        *sql << "SELECT changes()", soci::into(affected);
-        return affected > 0;
+        soci::statement st = (sql->prepare <<
+                "DELETE FROM mb_api_keys WHERE id = :id AND entity_name = :entity AND user_id = :uid",
+                soci::use(key_id), soci::use(entity_name), soci::use(user_id));
+        st.execute(true);
+        return st.get_affected_rows() > 0;
     }
 
     bool MbApiKeyMgr::revokeById(const std::string &key_id) const {
         const auto &sql = mbApp().db().session();
-        *sql << "DELETE FROM mb_api_keys WHERE id = :id", soci::use(key_id);
-
-        int affected = 0;
-        *sql << "SELECT changes()", soci::into(affected);
-        return affected > 0;
+        soci::statement st = (sql->prepare << "DELETE FROM mb_api_keys WHERE id = :id", soci::use(key_id));
+        st.execute(true);
+        return st.get_affected_rows() > 0;
     }
 
     std::optional<json> MbApiKeyMgr::lookupByHash(const std::string &key_hash) const {

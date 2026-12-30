@@ -55,6 +55,12 @@ TEST_F(ChangeLogTest, LargeJsonInsertWritesCompactLogRow) {
     });
     const auto id = created["id"].get<std::string>();
 
+    if (mantis().dbType() != "sqlite3") {
+        // PostgreSQL has no change log; the oversized row must still be stored.
+        EXPECT_TRUE(entity.read(id).has_value());
+        return;
+    }
+
     const auto logged = latestLogDump(mantis(), "change_log_docs", id);
     EXPECT_EQ(logged.find(marker), std::string::npos) << logged;
     EXPECT_EQ(logged.find(blob), std::string::npos) << logged;
@@ -64,6 +70,9 @@ TEST_F(ChangeLogTest, LargeJsonInsertWritesCompactLogRow) {
 }
 
 TEST_F(ChangeLogTest, UpdateLogsChangedColumnNames) {
+    if (mantis().dbType() != "sqlite3")
+        GTEST_SKIP() << "Only SQLite writes mb_change_log.";
+
     if (!mantis().hasEntity("change_log_docs")) {
         mb::MbEntitySchema schema{mantis(), "change_log_docs", "base"};
         schema.addField(mb::MbEntitySchemaField("title", "string").setRequired(true));
@@ -97,6 +106,9 @@ TEST_F(ChangeLogTest, UpdateLogsChangedColumnNames) {
 class ChangeLogServerTest : public MbServerFixture {};
 
 TEST_F(ChangeLogServerTest, ConsumedRowsArePruned) {
+    if (mantis().dbType() != "sqlite3")
+        GTEST_SKIP() << "Only SQLite writes mb_change_log.";
+
     if (!mantis().hasEntity("change_log_prune")) {
         mb::MbEntitySchema schema{mantis(), "change_log_prune", "base"};
         schema.addField(mb::MbEntitySchemaField("title", "string").setRequired(true));

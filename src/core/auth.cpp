@@ -181,10 +181,9 @@ namespace mb {
     bool MbAuth::deleteSession(const std::string &session_id) const {
         try {
             const auto &sql = mApp.db().session();
-            *sql << "DELETE FROM mb_sessions WHERE id = :id", soci::use(session_id);
-            int affected = 0;
-            *sql << "SELECT changes()", soci::into(affected);
-            return affected > 0;
+            soci::statement st = (sql->prepare << "DELETE FROM mb_sessions WHERE id = :id", soci::use(session_id));
+            st.execute(true);
+            return st.get_affected_rows() > 0;
         } catch (...) {
             return false;
         }

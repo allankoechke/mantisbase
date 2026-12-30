@@ -77,6 +77,12 @@ TEST_F(IntegrationBackupTest, NonAdminsCannotCreateBackups) {
 
     auto allowed = client->Post("/api/v1/sys/backups", admin, "{\"include_files\":true}", "application/json");
     ASSERT_TRUE(allowed != nullptr);
+    if (mantis().dbType() != "sqlite3") {
+        // Online backup is SQLite-only; admins get past auth and see why.
+        EXPECT_EQ(allowed->status, 400) << allowed->body;
+        EXPECT_NE(allowed->body.find("SQLite"), std::string::npos) << allowed->body;
+        return;
+    }
     EXPECT_EQ(allowed->status, 201) << allowed->body;
     auto body = nlohmann::json::parse(allowed->body);
     EXPECT_EQ(body["data"]["state"].get<std::string>(), "completed");

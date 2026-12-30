@@ -21,6 +21,7 @@
 #include <system_error>
 
 #if MB_HAS_POSTGRESQL
+#include <libpq-fe.h>
 #include <soci/postgresql/soci-postgresql.h>
 #endif
 
@@ -967,14 +968,36 @@ namespace mb {
                 const MbScriptUnlock unlock;
                 const auto conn = sql ? sql : session();
                 soci::row data_row;
-                soci::statement st = nargs < sql_arg + 2
-                                         ? (conn->prepare << query, soci::into(data_row))
-                                         : (conn->prepare << query, soci::use(vals), soci::into(data_row));
-                st.execute(); // Execute statement
+                soci::statement st(*conn);
+                st.alloc();
+                st.prepare(query);
+                if (nargs >= sql_arg + 2)
+                    st.bind(vals);
 
-                while (st.fetch()) {
-                    nlohmann::json obj = rowToJson(mbApp.dbType(), data_row);
-                    results.push_back(obj);
+                bool has_rows = true;
+#if MB_HAS_POSTGRESQL
+                if (mbApp.dbType() == "postgresql") {
+                    // SOCI runs a column-less PostgreSQL statement a second time
+                    // when it is bound to a row, so ask the server first.
+                    auto *backend = static_cast<soci::postgresql_statement_backend *>(st.get_backend());
+                    PGresult *described = PQdescribePrepared(backend->session_.conn_,
+                                                             backend->statementName_.c_str());
+                    has_rows = PQresultStatus(described) != PGRES_COMMAND_OK || PQnfields(described) > 0;
+                    PQclear(described);
+                }
+#endif
+                if (!has_rows) {
+                    st.define_and_bind();
+                    st.execute(true);
+                } else {
+                    st.exchange(soci::into(data_row));
+                    st.define_and_bind();
+                    st.execute(); // Execute statement
+
+                    while (st.fetch()) {
+                        nlohmann::json obj = rowToJson(mbApp.dbType(), data_row);
+                        results.push_back(obj);
+                    }
                 }
             }
 

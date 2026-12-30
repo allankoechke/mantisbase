@@ -119,7 +119,7 @@ You can configure MantisBase using environment variables or by mounting a config
 | `MB_DISABLE_ADMIN_MUTATIONS` | Set to `true`, `1`, `on`, or `yes` to block admin account create/update/delete via the API (returns **503**). Unset or any other value: edits allowed. | unset (edits allowed) |
 | `MB_DISABLE_CONFIG_MUTATIONS` | Set to `true`, `1`, `on`, or `yes` to block `PATCH /api/v1/sys/settings/config` (returns **503**) | unset (edits allowed) |
 
-MbDatabase connection is configured via command-line arguments or JSON config (e.g. `--db postgresql --db_url "..."`).
+MbDatabase connection is configured via command-line arguments or JSON config (e.g. `--db postgresql --db-url "..."`).
 
 SMTP credentials are not an environment variable. Set them in the admin dashboard at `/mb/settings`, with `PATCH /api/v1/sys/settings/config`, or from a startup script with `app.settings().set("smtp", ...)`. See [SMTP](sys.md#smtp). `MB_DISABLE_CONFIG_MUTATIONS` blocks the dashboard and the PATCH endpoint only.
 
@@ -156,7 +156,7 @@ services:
       - ./scripts:/mb/scripts
     environment:
       MB_JWT_SECRET: "${MB_JWT_SECRET:?Set MB_JWT_SECRET via .env or environment}"
-    command: ["--db", "postgresql", "--db_url", "dbname=mantis host=postgres port=5432 user=mb_app password=${POSTGRES_PASSWORD}", "serve", "--port", "8080"]
+    command: ["--db", "postgresql", "--db-url", "dbname=mantis host=postgres port=5432 user=mb_app password=${POSTGRES_PASSWORD}", "serve", "--port", "8080"]
     depends_on:
       - postgres
 

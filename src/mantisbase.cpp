@@ -101,7 +101,7 @@ namespace mb {
         }
 
         if (config.contains("connection") || config.contains("db_url")) {
-            app->m_cmdArgs.emplace_back("--db_url");
+            app->m_cmdArgs.emplace_back("--db-url");
             app->m_cmdArgs.push_back(config.contains("db_url")
                                          ? config.at("db_url").get<std::string>()
                                          : config.at("connection").get<std::string>());

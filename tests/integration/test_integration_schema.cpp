@@ -1166,3 +1166,209 @@ TEST_F(IntegrationMigrateTest, RestoreSkipsExistingEntities) {
     auto get_res = client->Get("/api/v1/schemas/migrate_test_a", headers);
     EXPECT_EQ(get_res->status, 200);
 }
+
+/// Schema changes that must behave the same on SQLite and PostgreSQL.
+class IntegrationSchemaChangeTest : public MbServerFixture {
+protected:
+    using json = nlohmann::json;
+
+    void SetUp() override {
+        MbServerFixture::SetUp();
+        client = std::make_unique<TestHttp::Client>("127.0.0.1", getPort());
+        adminToken = TestHelpers::createTestAdminToken(*client, mantis());
+        ASSERT_FALSE(adminToken.empty());
+        admin = {{"Authorization", "Bearer " + adminToken}};
+    }
+
+    void TearDown() override {
+        for (const auto *name: {"chg_items", "chg_renamed", "chg_parent"})
+            TestHelpers::cleanupTestEntity(*client, name, adminToken);
+        MbServerFixture::TearDown();
+    }
+
+    int record(const std::unique_ptr<TestHttp::Response> &res) {
+        body = res->body;
+        return res->status;
+    }
+
+    json data() const { return json::parse(body)["data"]; }
+
+    int get(const std::string &path) { return record(client->Get("/api/v1/" + path, admin)); }
+
+    int post(const std::string &path, const json &payload) {
+        return record(client->Post("/api/v1/" + path, admin, payload.dump(), "application/json"));
+    }
+
+    int patch(const std::string &path, const json &payload) {
+        return record(client->Patch("/api/v1/" + path, admin, payload.dump(), "application/json"));
+    }
+
+    void createSchema(const json &fields, const std::string &name = "chg_items") {
+        ASSERT_EQ(post("schemas", {{"name", name}, {"type", "base"}, {"fields", fields}}), 201) << body;
+    }
+
+    std::string createRow(const json &row, const std::string &name = "chg_items") {
+        EXPECT_EQ(post("entities/" + name, row), 201) << body;
+        return data().value("id", "");
+    }
+
+    json readRow(const std::string &id, const std::string &name = "chg_items") {
+        EXPECT_EQ(get("entities/" + name + "/" + id), 200) << body;
+        return data();
+    }
+
+    std::string fieldId(const std::string &field, const std::string &name = "chg_items") {
+        EXPECT_EQ(get("schemas/" + name), 200) << body;
+        return schemaFieldId(json::parse(body), field);
+    }
+
+    int patchField(const std::string &field, json change, const std::string &name = "chg_items") {
+        change["id"] = fieldId(field, name);
+        EXPECT_FALSE(change["id"].get<std::string>().empty()) << field;
+        return patch("schemas/" + name, {{"fields", json::array({change})}});
+    }
+
+    int addField(const json &field) {
+        return patch("schemas/chg_items", {{"fields", json::array({field})}});
+    }
+
+    /// True when the database itself accepts the statement.
+    bool sqlAccepts(const std::string &statement) {
+        try {
+            const auto sql = mantis().db().session();
+            *sql << statement;
+            return true;
+        } catch (const soci::soci_error &) {
+            return false;
+        }
+    }
+
+    /// Inserts a row that relies on column defaults.
+    bool rawInsert(const std::string &id) {
+        return sqlAccepts("INSERT INTO chg_items (id, created, updated) VALUES ('" + id +
+                          "', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)");
+    }
+
+    static json defaultOf(const json &value) { return {{"default_value", value}}; }
+
+    std::unique_ptr<TestHttp::Client> client;
+    std::string adminToken, body;
+    TestHttp::Headers admin;
+};
+
+TEST_F(IntegrationSchemaChangeTest, RenameTableAndColumnKeepsRows) {
+    createSchema(json::array({{{"name", "title"}, {"type", "string"}}}));
+    const auto id = createRow({{"title", "kept"}});
+
+    ASSERT_EQ(patchField("title", {{"name", "headline"}}), 200) << body;
+    EXPECT_FALSE(fieldId("headline").empty());
+    EXPECT_TRUE(fieldId("title").empty());
+    auto row = readRow(id);
+    EXPECT_EQ(row["headline"], "kept");
+    EXPECT_FALSE(row.contains("title"));
+
+    ASSERT_EQ(patch("schemas/chg_items", {{"name", "chg_renamed"}}), 200) << body;
+    EXPECT_EQ(data()["schema"]["name"], "chg_renamed");
+    EXPECT_EQ(get("schemas/chg_items"), 404) << body;
+    EXPECT_EQ(get("entities/chg_items"), 404) << body;
+    EXPECT_EQ(readRow(id, "chg_renamed")["headline"], "kept");
+
+    const auto second = createRow({{"headline", "after rename"}}, "chg_renamed");
+    EXPECT_EQ(readRow(second, "chg_renamed")["headline"], "after rename");
+}
+
+TEST_F(IntegrationSchemaChangeTest, AddAndDropColumns) {
+    createSchema(json::array({{{"name", "title"}, {"type", "string"}}}));
+    const auto id = createRow({{"title", "kept"}});
+
+    ASSERT_EQ(addField({{"name", "note"}, {"type", "string"}}), 200) << body;
+    ASSERT_EQ(addField({{"name", "rank"}, {"type", "int"}, {"required", true},
+                        {"constraints", defaultOf(7)}}), 200) << body;
+    auto row = readRow(id);
+    EXPECT_EQ(row["title"], "kept");
+    EXPECT_TRUE(row["note"].is_null());
+    EXPECT_EQ(row["rank"], 7);
+
+    ASSERT_EQ(patch("entities/chg_items/" + id, {{"note", "filled"}}), 200) << body;
+    EXPECT_EQ(readRow(id)["note"], "filled");
+
+    // Existing rows have no value for a new required column.
+    EXPECT_EQ(addField({{"name", "must"}, {"type", "string"}, {"required", true}}), 400) << body;
+    EXPECT_TRUE(fieldId("must").empty());
+
+    ASSERT_EQ(patchField("note", {{"op", "delete"}}), 200) << body;
+    EXPECT_TRUE(fieldId("note").empty());
+    row = readRow(id);
+    EXPECT_FALSE(row.contains("note"));
+    EXPECT_EQ(row["rank"], 7);
+    EXPECT_FALSE(sqlAccepts("SELECT note FROM chg_items"));
+}
+
+TEST_F(IntegrationSchemaChangeTest, ConstraintChangesReachTheDatabase) {
+    createSchema(json::array({{{"name", "code"}, {"type", "string"}}}));
+    createRow({{"code", "a"}});
+    createRow({{"code", "b"}});
+
+    ASSERT_EQ(patchField("code", {{"unique", true}}), 200) << body;
+    EXPECT_FALSE(sqlAccepts("UPDATE chg_items SET code = 'same'"));
+    // Dropping the constraint must still work after a rename.
+    ASSERT_EQ(patchField("code", {{"name", "slug"}}), 200) << body;
+    EXPECT_FALSE(sqlAccepts("UPDATE chg_items SET slug = 'same'"));
+    ASSERT_EQ(patchField("slug", {{"unique", false}}), 200) << body;
+    EXPECT_TRUE(sqlAccepts("UPDATE chg_items SET slug = 'same'"));
+
+    EXPECT_EQ(patchField("slug", {{"unique", true}}), 400) << body;
+    EXPECT_NE(body.find("slug"), std::string::npos) << body;
+
+    ASSERT_EQ(patchField("slug", {{"required", true}}), 200) << body;
+    EXPECT_FALSE(sqlAccepts("UPDATE chg_items SET slug = NULL"));
+    ASSERT_EQ(patchField("slug", {{"required", false}}), 200) << body;
+    EXPECT_TRUE(sqlAccepts("UPDATE chg_items SET slug = NULL"));
+    EXPECT_EQ(patchField("slug", {{"required", true}}), 400) << body;
+
+    ASSERT_EQ(patchField("slug", {{"constraints", defaultOf("fallback")}}), 200) << body;
+    ASSERT_TRUE(rawInsert("raw1"));
+    EXPECT_EQ(readRow("raw1")["slug"], "fallback");
+    ASSERT_EQ(patchField("slug", {{"constraints", defaultOf(nullptr)}}), 200) << body;
+    ASSERT_TRUE(rawInsert("raw2"));
+    EXPECT_TRUE(readRow("raw2")["slug"].is_null());
+}
+
+TEST_F(IntegrationSchemaChangeTest, TypeChangesWidenAndRejectNarrowing) {
+    createSchema(json::array({{{"name", "amount"}, {"type", "int"}, {"constraints", defaultOf(3)}}}));
+    const auto id = createRow({{"amount", 42}});
+
+    ASSERT_EQ(patchField("amount", {{"type", "double"}}), 200) << body;
+    EXPECT_DOUBLE_EQ(readRow(id)["amount"].get<double>(), 42.0);
+    ASSERT_TRUE(rawInsert("raw1"));
+    EXPECT_DOUBLE_EQ(readRow("raw1")["amount"].get<double>(), 3.0);
+
+    EXPECT_EQ(patchField("amount", {{"type", "int"}}), 400) << body;
+    EXPECT_NE(body.find("amount"), std::string::npos) << body;
+
+    ASSERT_EQ(patchField("amount", {{"type", "string"}, {"constraints", defaultOf(nullptr)}}), 200) << body;
+    // SQLite renders a REAL as "42.0".
+    EXPECT_DOUBLE_EQ(std::stod(readRow(id)["amount"].get<std::string>()), 42.0);
+}
+
+TEST_F(IntegrationSchemaChangeTest, ForeignKeyChanges) {
+    createSchema(json::array({{{"name", "title"}, {"type", "string"}}}), "chg_parent");
+    const auto parent = createRow({{"title", "p"}}, "chg_parent");
+    createSchema(json::array({{{"name", "owner"}, {"type", "string"}}}));
+    const auto id = createRow({{"owner", parent}});
+    const json fk = {{"entity", "chg_parent"}, {"field", "id"}};
+
+    ASSERT_EQ(patchField("owner", {{"foreign_key", fk}}), 200) << body;
+    EXPECT_FALSE(sqlAccepts("UPDATE chg_items SET owner = 'missing'"));
+    ASSERT_EQ(patchField("owner", {{"foreign_key", nullptr}}), 200) << body;
+    EXPECT_TRUE(sqlAccepts("UPDATE chg_items SET owner = 'missing'"));
+
+    ASSERT_EQ(addField({{"name", "parent_id"}, {"type", "string"}, {"foreign_key", fk}}), 200) << body;
+    EXPECT_FALSE(sqlAccepts("UPDATE chg_items SET parent_id = 'missing'"));
+    ASSERT_EQ(patch("entities/chg_items/" + id, {{"parent_id", parent}}), 200) << body;
+
+    // Renaming a table that carries a foreign key keeps the constraint.
+    ASSERT_EQ(patch("schemas/chg_items", {{"name", "chg_renamed"}}), 200) << body;
+    EXPECT_EQ(readRow(id, "chg_renamed")["parent_id"], parent);
+    EXPECT_FALSE(sqlAccepts("UPDATE chg_renamed SET parent_id = 'missing'"));
+}

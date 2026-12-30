@@ -74,6 +74,8 @@ file(GLOB TEST_FILES
         integration/test_integration_redirect.cpp
         integration/test_integration_migrations.cpp
         integration/test_integration_dashboard.cpp
+        integration/test_integration_oauth.cpp
+        integration/test_integration_rate_limit.cpp
 )
 
 add_executable(mantisbase_tests ${TEST_FILES})

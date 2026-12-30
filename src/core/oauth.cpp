@@ -1,14 +1,44 @@
 #include "mantisbase/core/oauth.h"
+#include "http_client.h"
 #include "mantisbase/mantisbase.h"
 #include "mantisbase/utils/crypto_utils.h"
 #include "mantisbase/utils/utils.h"
 #include "mantisbase/core/auth.h"
+#include "mantisbase/core/exceptions.h"
 
-#include <drogon/HttpClient.h>
 #include <drogon/utils/Utilities.h>
 #include <jwt-cpp/traits/nlohmann-json/defaults.h>
 
+#include <ctime>
+
 namespace mb {
+    namespace {
+        constexpr int kStateTtlSeconds = 10 * 60;
+
+        std::string timestampAfterSeconds(const int seconds) {
+            const std::tm utc = toUtcTime(std::time(nullptr) + seconds);
+            char buffer[20];
+            if (std::strftime(buffer, sizeof(buffer), "%Y-%m-%d %H:%M:%S", &utc) == 0)
+                throw std::runtime_error("Failed to format OAuth state expiry");
+            return buffer;
+        }
+
+        struct ProviderResponse {
+            bool ok = false;
+            int status = 0;
+            std::string body;
+        };
+
+        ProviderResponse sendToProvider(const std::string &url, const double timeout, const std::string &form = "") {
+            try {
+                auto resp = sendOutboundRequest(url, form, timeout);
+                return {true, resp.status, std::move(resp.body)};
+            } catch (const std::exception &) {
+                return {};
+            }
+        }
+    }
+
     MbOAuthMgr::MbOAuthMgr(const MantisBase &app) : MbAppMixin(app) {
     }
 
@@ -51,15 +81,15 @@ namespace mb {
         auto verifier = generatePKCEVerifier();
         auto challenge = generatePKCEChallenge(verifier);
         auto state = generateSecureRandom(32);
-        auto now = getCurrentTimestampUTC();
+        auto expires_at = timestampAfterSeconds(kStateTtlSeconds);
         auto state_id = generateTimeBasedId();
 
         // Store state for callback validation (expires in 10 minutes)
         *sql <<
                 "INSERT INTO mb_oauth_states (id, state, pkce_verifier, entity_name, provider_id, redirect_uri, expires_at) "
-                "VALUES (:id, :state, :verifier, :entity, :provider, :redirect, datetime(:now, '+10 minutes'))",
+                "VALUES (:id, :state, :verifier, :entity, :provider, :redirect, :expires)",
                 soci::use(state_id), soci::use(state), soci::use(verifier),
-                soci::use(entity_name), soci::use(provider_id), soci::use(redirect_uri), soci::use(now);
+                soci::use(entity_name), soci::use(provider_id), soci::use(redirect_uri), soci::use(expires_at);
 
         // Build authorize URL using OIDC discovery if available
         std::string authorize_endpoint;
@@ -105,6 +135,14 @@ namespace mb {
                                       const std::string &provider_name,
                                       const std::string &code,
                                       const std::string &state) const {
+        return completeCallback(entity_name, provider_name, code, state, "");
+    }
+
+    json MbOAuthMgr::completeCallback(const std::string &entity_name,
+                                      const std::string &provider_name,
+                                      const std::string &code,
+                                      const std::string &state,
+                                      const std::string &link_user_id) const {
         const auto &sql = mbApp().db().session();
         auto now = getCurrentTimestampUTC();
 
@@ -141,6 +179,10 @@ namespace mb {
             throw std::runtime_error("OAuth provider not found");
         }
 
+        if (provider_row.get<std::string>(3) != provider_name) {
+            throw std::runtime_error("Provider mismatch in OAuth state");
+        }
+
         auto client_id = provider_row.get<std::string>(0);
         auto client_secret_enc = provider_row.get<std::string>(1);
         auto discovery_url = provider_row.get<std::string>(2);
@@ -156,10 +198,12 @@ namespace mb {
 
         // Get token endpoint
         std::string token_endpoint;
+        std::string jwks_uri;
         if (!discovery_url.empty()) {
             try {
                 auto oidc = discoverOIDC(discovery_url);
                 token_endpoint = oidc.value("token_endpoint", "");
+                jwks_uri = oidc.value("jwks_uri", "");
             } catch (...) {
             }
         }
@@ -176,7 +220,8 @@ namespace mb {
             }
         }
 
-        auto tokens = exchangeCode(token_endpoint, code, redirect_uri, client_id, client_secret, pkce_verifier);
+        auto tokens = exchangeCode(token_endpoint, code, redirect_uri, client_id, client_secret, pkce_verifier,
+                                   jwks_uri);
 
         std::string provider_user_id = tokens.value("sub", tokens.value("id", ""));
         std::string email = tokens.value("email", "");
@@ -193,11 +238,17 @@ namespace mb {
 
         if (sql->got_data()) {
             user_id = linked_row.get<std::string>(0);
-        } else if (!email.empty()) {
-            // Try to find existing user by email
+            if (!link_user_id.empty() && user_id != link_user_id)
+                throw MbException(409, "This OAuth account is already linked to another user.");
+        } else if (!link_user_id.empty() || !email.empty()) {
             const auto entity = mbApp().entity(entity_name);
-            auto opt_user = entity.queryFromCols(email, {"email"});
-            if (opt_user.has_value()) {
+            // Linking keeps the signed-in user; login looks for a user with this email.
+            const auto opt_user = link_user_id.empty() ? entity.queryFromCols(email, {"email"}) : std::nullopt;
+            if (!link_user_id.empty()) {
+                if (provider_user_id.empty())
+                    throw std::runtime_error("Cannot link OAuth account: provider returned no subject");
+                user_id = link_user_id;
+            } else if (opt_user.has_value()) {
                 user_id = opt_user.value()["id"].get<std::string>();
             } else {
                 // Create new user (OAuth-only, no password)
@@ -208,7 +259,7 @@ namespace mb {
                     new_user["avatar_url"] = tokens["picture"];
                 }
                 auto created = entity.create(new_user);
-                user_id = created["data"]["id"].get<std::string>();
+                user_id = created["id"].get<std::string>();
                 is_new_user = true;
             }
 
@@ -243,15 +294,26 @@ namespace mb {
         }
 
         const auto account_entity = mbApp().entity(entity_name);
+        if (!link_user_id.empty()) {
+            // The provider vouches only for its own address.
+            const auto target = account_entity.read(user_id);
+            std::string own = target.has_value() ? target->value("email", "") : "";
+            std::string claimed = email;
+            toLowerCase(own);
+            toLowerCase(claimed);
+            if (own.empty() || own != claimed)
+                provider_verified = false;
+        }
         if (provider_verified && account_entity.field("email_verified").has_value())
             [[maybe_unused]] auto _ = account_entity.update(user_id, {{"email_verified", true}});
-        else
+        else if (link_user_id.empty())
             mbApp().auth().notifyEmailVerification(entity_name, user_id);
 
         auto user_opt = account_entity.read(user_id);
         json user = user_opt.has_value() ? user_opt.value() : json::object();
         account_entity.omitHiddenFields(user);
-        mbApp().auth().rejectUnverifiedLogin(entity_name, user);
+        if (link_user_id.empty())
+            mbApp().auth().rejectUnverifiedLogin(entity_name, user);
 
         // Create session token
         auto token = mbApp().auth().createToken({{"id", user_id}, {"entity", entity_name}});
@@ -268,22 +330,21 @@ namespace mb {
                                    const std::string &provider_name,
                                    const std::string &code,
                                    const std::string &state) const {
-        auto result = handleCallback(entity_name, provider_name, code, state);
-        return result;
+        if (user_id.empty() || !mbApp().entity(entity_name).read(user_id).has_value())
+            throw MbException(404, "User not found");
+        return completeCallback(entity_name, provider_name, code, state, user_id);
     }
 
     bool MbOAuthMgr::unlinkAccount(const std::string &entity_name,
                                      const std::string &user_id,
                                      const std::string &provider_name) const {
         const auto &sql = mbApp().db().session();
-        *sql << "DELETE FROM mb_oauth_accounts "
+        soci::statement st = (sql->prepare << "DELETE FROM mb_oauth_accounts "
                 "WHERE entity_name = :entity AND user_id = :uid "
                 "AND provider_id = (SELECT id FROM mb_oauth_providers WHERE name = :name)",
-                soci::use(entity_name), soci::use(user_id), soci::use(provider_name);
-
-        int affected = 0;
-        *sql << "SELECT changes()", soci::into(affected);
-        return affected > 0;
+                soci::use(entity_name), soci::use(user_id), soci::use(provider_name));
+        st.execute(true);
+        return st.get_affected_rows() > 0;
     }
 
     json MbOAuthMgr::getLinkedAccounts(const std::string &entity_name,
@@ -403,10 +464,10 @@ namespace mb {
         }
 
         *sql << "DELETE FROM mb_entity_oauth_config WHERE provider_id = :id", soci::use(provider_id);
-        *sql << "DELETE FROM mb_oauth_providers WHERE id = :id AND is_preset = 0", soci::use(provider_id);
-        int affected = 0;
-        *sql << "SELECT changes()", soci::into(affected);
-        return affected > 0;
+        soci::statement st = (sql->prepare << "DELETE FROM mb_oauth_providers WHERE id = :id AND is_preset = 0",
+                soci::use(provider_id));
+        st.execute(true);
+        return st.get_affected_rows() > 0;
     }
 
     json MbOAuthMgr::listProviders() const {
@@ -457,27 +518,20 @@ namespace mb {
     bool MbOAuthMgr::disableProviderForEntity(const std::string &entity_name,
                                                 const std::string &provider_id) const {
         const auto &sql = mbApp().db().session();
-        *sql << "UPDATE mb_entity_oauth_config SET enabled = 0 "
+        soci::statement st = (sql->prepare << "UPDATE mb_entity_oauth_config SET enabled = 0 "
                 "WHERE entity_name = :entity AND provider_id = :pid",
-                soci::use(entity_name), soci::use(provider_id);
-        int affected = 0;
-        *sql << "SELECT changes()", soci::into(affected);
-        return affected > 0;
+                soci::use(entity_name), soci::use(provider_id));
+        st.execute(true);
+        return st.get_affected_rows() > 0;
     }
 
     json MbOAuthMgr::discoverOIDC(const std::string &discovery_url) {
-        // Use Drogon's HttpClient synchronously
-        const auto client = drogon::HttpClient::newHttpClient(discovery_url);
-        const auto req = drogon::HttpRequest::newHttpRequest();
-        req->setMethod(drogon::Get);
-
-        auto [result, resp] = client->sendRequest(req, 5.0);
-
-        if (result != drogon::ReqResult::Ok || !resp || resp->statusCode() != drogon::k200OK) {
+        const auto resp = sendToProvider(discovery_url, 5.0);
+        if (!resp.ok || resp.status != 200) {
             throw std::runtime_error("OIDC discovery request failed for " + discovery_url);
         }
 
-        return json::parse(std::string(resp->body()));
+        return json::parse(resp.body);
     }
 
     json MbOAuthMgr::exchangeCode(const std::string &token_endpoint,
@@ -485,13 +539,8 @@ namespace mb {
                                     const std::string &redirect_uri,
                                     const std::string &client_id,
                                     const std::string &client_secret,
-                                    const std::string &pkce_verifier) {
-        const auto client = drogon::HttpClient::newHttpClient(token_endpoint);
-        const auto req = drogon::HttpRequest::newHttpRequest();
-        req->setMethod(drogon::Post);
-        req->setContentTypeString("application/x-www-form-urlencoded");
-        req->addHeader("Accept", "application/json");
-
+                                    const std::string &pkce_verifier,
+                                    const std::string &discovered_jwks_uri) {
         const std::string body = "grant_type=authorization_code"
                                  "&code=" + drogon::utils::urlEncodeComponent(code) +
                                  "&redirect_uri=" + drogon::utils::urlEncodeComponent(redirect_uri) +
@@ -499,15 +548,13 @@ namespace mb {
                                  "&client_secret=" + drogon::utils::urlEncodeComponent(client_secret) +
                                  "&code_verifier=" + drogon::utils::urlEncodeComponent(pkce_verifier);
 
-        req->setBody(body);
+        const auto resp = sendToProvider(token_endpoint, 10.0, body);
 
-        auto [result, resp] = client->sendRequest(req, 10.0);
-
-        if (result != drogon::ReqResult::Ok || !resp) {
+        if (!resp.ok) {
             throw std::runtime_error("Token exchange request failed");
         }
 
-        auto token_data = json::parse(std::string(resp->body()));
+        auto token_data = json::parse(resp.body);
 
         if (token_data.contains("error")) {
             throw std::runtime_error(
@@ -529,9 +576,9 @@ namespace mb {
                     auto header = decoded.get_header_json();
                     auto kid = header.count("kid") ? header["kid"].get<std::string>() : std::string{};
 
-                    auto jwks_uri = std::string{};
+                    auto jwks_uri = discovered_jwks_uri;
                     auto parts = splitString(token_endpoint, "/token");
-                    if (!parts.empty()) {
+                    if (jwks_uri.empty() && !parts.empty()) {
                         auto base = parts[0];
                         auto oidc_url = base + "/.well-known/openid-configuration";
                         try {
@@ -544,16 +591,13 @@ namespace mb {
                         throw std::runtime_error("Cannot obtain JWKS URI for RS256 ID token verification");
                     }
 
-                    auto jwks_client = drogon::HttpClient::newHttpClient(jwks_uri);
-                    auto jwks_req = drogon::HttpRequest::newHttpRequest();
-                    jwks_req->setMethod(drogon::Get);
-                    auto [jwks_result, jwks_resp] = jwks_client->sendRequest(jwks_req, 5.0);
+                    const auto jwks_resp = sendToProvider(jwks_uri, 5.0);
 
-                    if (jwks_result != drogon::ReqResult::Ok || !jwks_resp) {
+                    if (!jwks_resp.ok) {
                         throw std::runtime_error("Failed to fetch JWKS for ID token verification");
                     }
 
-                    auto jwks = json::parse(std::string(jwks_resp->body()));
+                    auto jwks = json::parse(jwks_resp.body);
                     bool key_found = false;
                     for (const auto &key : jwks["keys"]) {
                         if (!kid.empty() && key.value("kid", "") != kid) continue;

@@ -27,7 +27,7 @@ The API is available at http://localhost:7070/api/v1/.
 ./mantisbase serve --port 8080 --host 0.0.0.0
 
 # PostgreSQL instead of SQLite (default)
-./mantisbase --db postgresql --db_url "dbname=mydb host=localhost user=postgres password=pass" serve
+./mantisbase --db postgresql --db-url "dbname=mydb host=localhost user=postgres password=pass" serve
 
 # Development mode (verbose logging)
 ./mantisbase --dev serve

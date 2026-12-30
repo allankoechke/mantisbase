@@ -455,15 +455,17 @@ TEST_F(IntegrationSSETest, SubscriberReceivesHydratedJsonPayload) {
         ASSERT_EQ(created->status, 201) << created->body;
         const auto id = nlohmann::json::parse(created->body)["data"]["id"].get<std::string>();
 
-        const auto sql = mantis().db().session();
-        std::string logged;
-        *sql << "SELECT COALESCE(old_data, '') || COALESCE(new_data, '') || COALESCE(changed_cols, '') "
-                "FROM mb_change_log WHERE entity = 'sse_json_docs' AND row_id = :id "
-                "ORDER BY id DESC LIMIT 1",
-                soci::use(id), soci::into(logged);
-        EXPECT_FALSE(logged.empty());
-        EXPECT_EQ(logged.find(marker), std::string::npos) << logged;
-        EXPECT_LT(logged.size(), blob.size());
+        if (mantis().dbType() == "sqlite3") {
+            const auto sql = mantis().db().session();
+            std::string logged;
+            *sql << "SELECT COALESCE(old_data, '') || COALESCE(new_data, '') || COALESCE(changed_cols, '') "
+                    "FROM mb_change_log WHERE entity = 'sse_json_docs' AND row_id = :id "
+                    "ORDER BY id DESC LIMIT 1",
+                    soci::use(id), soci::into(logged);
+            EXPECT_FALSE(logged.empty());
+            EXPECT_EQ(logged.find(marker), std::string::npos) << logged;
+            EXPECT_LT(logged.size(), blob.size());
+        }
     }
 
     ScopedSseConnection sse(port, "/api/v1/realtime?topics=sse_json_docs");
@@ -498,8 +500,11 @@ TEST_F(IntegrationSSETest, MalformedChangeLogJsonDoesNotStallWorker) {
 
     {
         const auto sql = mantis().db().session();
-        *sql << "INSERT INTO mb_change_log(type, entity, row_id, new_data) "
-                "VALUES ('INSERT', 'sse_bad_json', 'bad-row', '{not-json')";
+        if (mantis().dbType() == "postgresql")
+            *sql << "NOTIFY mb_db_changes, '{not-json'";
+        else
+            *sql << "INSERT INTO mb_change_log(type, entity, row_id, new_data) "
+                    "VALUES ('INSERT', 'sse_bad_json', 'bad-row', '{not-json')";
     }
     mantis().rt().notifyChange();
 
@@ -657,4 +662,70 @@ TEST_F(IntegrationSSETest, SSEConnectionCapReturns503) {
                                  "application/json");
     ASSERT_TRUE(restore != nullptr);
     EXPECT_EQ(restore->status, 200);
+}
+
+namespace {
+void rawSql(mb::MantisBase &app, const std::string &statement) {
+    const auto sql = app.db().session();
+    *sql << statement;
+}
+
+/// Backend pid of the realtime worker's LISTEN connection, or 0.
+int pgListenerPid(mb::MantisBase &app) {
+    const auto sql = app.db().session();
+    int pid = 0;
+    *sql << "SELECT COALESCE(MAX(pid), 0) FROM pg_stat_activity WHERE datname = current_database() "
+            "AND pid <> pg_backend_pid() AND (query = 'SELECT COUNT(*) FROM mb_change_log' "
+            "OR query = 'LISTEN mb_db_changes')", soci::into(pid);
+    return pid;
+}
+} // namespace
+
+TEST_F(IntegrationSSETest, PostgresNotifyDeliversWritesFromOutsideTheApi) {
+    if (mantis().dbType() != "postgresql")
+        GTEST_SKIP() << "LISTEN/NOTIFY is PostgreSQL only.";
+
+    ScopedSseConnection sse(port, "/api/v1/realtime?topics=sse_test_items");
+    ASSERT_TRUE(sse.waitForConnected());
+
+    // Raw SQL never calls notifyChange(), so only NOTIFY can deliver these.
+    rawSql(mantis(), "INSERT INTO sse_test_items (id, title, created, updated) "
+                     "VALUES ('pg-row', 'pg-inserted', now(), now())");
+    ASSERT_TRUE(sse.waitUntilContains("pg-inserted")) << sse.snapshot();
+    rawSql(mantis(), "UPDATE sse_test_items SET title = 'pg-updated' WHERE id = 'pg-row'");
+    ASSERT_TRUE(sse.waitUntilContains("pg-updated")) << sse.snapshot();
+    rawSql(mantis(), "DELETE FROM sse_test_items WHERE id = 'pg-row'");
+    ASSERT_TRUE(sse.waitUntilContains("delete")) << sse.snapshot();
+
+    // Larger than the 8000-byte NOTIFY limit.
+    rawSql(mantis(), "INSERT INTO sse_test_items (id, title, created, updated) "
+                     "VALUES ('pg-big', repeat('z', 12000) || 'pg-oversized-tail', now(), now())");
+    ASSERT_TRUE(sse.waitUntilContains("pg-oversized-tail")) << sse.snapshot().substr(0, 500);
+}
+
+TEST_F(IntegrationSSETest, PostgresWorkerReconnectsAfterConnectionLoss) {
+    if (mantis().dbType() != "postgresql")
+        GTEST_SKIP() << "LISTEN/NOTIFY is PostgreSQL only.";
+
+    ScopedSseConnection sse(port, "/api/v1/realtime?topics=sse_test_items");
+    ASSERT_TRUE(sse.waitForConnected());
+
+    const int before = pgListenerPid(mantis());
+    ASSERT_GT(before, 0);
+    rawSql(mantis(), std::format("SELECT pg_terminate_backend({})", before));
+
+    int after = 0;
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (std::chrono::steady_clock::now() < deadline) {
+        after = pgListenerPid(mantis());
+        if (after > 0 && after != before)
+            break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+    ASSERT_GT(after, 0);
+    ASSERT_NE(after, before);
+
+    rawSql(mantis(), "INSERT INTO sse_test_items (id, title, created, updated) "
+                     "VALUES ('pg-again', 'pg-after-reconnect', now(), now())");
+    ASSERT_TRUE(sse.waitUntilContains("pg-after-reconnect")) << sse.snapshot();
 }

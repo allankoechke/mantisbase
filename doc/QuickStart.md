@@ -178,7 +178,7 @@ mantisbase --dev serve
 
 # PostgreSQL database
 mantisbase --db postgresql \
-  --db_url "dbname=mantis host=localhost user=postgres password=pass" \
+  --db-url "dbname=mantis host=localhost user=postgres password=pass" \
   serve
 ```
 

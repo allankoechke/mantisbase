@@ -1,6 +1,6 @@
 #include "list_rule.h"
 
-#include "entity_query.h"
+#include "mantisbase/core/models/entity_query.h"
 #include "mantisbase/core/exceptions.h"
 #include "mantisbase/core/models/entity_schema_field.h"
 #include "mantisbase/mantisbase.h"

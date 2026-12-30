@@ -5,7 +5,7 @@
 #include "../../../include/mantisbase/core/exceptions.h"
 #include "../../../include/mantisbase/utils/utils.h"
 #include "../../../include/mantisbase/utils/uuidv7.h"
-#include "entity_query.h"
+#include "mantisbase/core/models/entity_query.h"
 #include "list_rule.h"
 #include "mantisbase/core/models/entity_expand.h"
 #include "mantisbase/utils/soci_wrappers.h"
