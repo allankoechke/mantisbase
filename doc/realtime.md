@@ -251,6 +251,18 @@ The `subscribed` acknowledgement lists granted topics and denied failures:
 }
 ```
 
+### Keeping a connection open
+
+A subscribed WebSocket connection is closed with code 1000 and reason `idle_timeout` after **10 minutes** without activity. Any text message or WebSocket protocol ping frame from the client, and any event delivered to it, restarts that timer. Pong frames that answer the server's own pings do not.
+
+To keep a quiet connection open, send a protocol ping or this message every few minutes:
+
+```json
+{ "type": "ping" }
+```
+
+The server replies with `{ "type": "pong" }`.
+
 ### Change events
 
 MbDatabase changes are delivered in the same format as SSE `change` events:

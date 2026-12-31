@@ -1781,6 +1781,8 @@ paths:
         When the WebSocket session cap is reached the socket is closed with code 1008.
 
         Connect-only sessions close after 60s; idle subscribed sessions after 10 minutes; expired auth closes with error.
+        Any client text message, client WebSocket ping frame, and delivered event reset the idle timer.
+        Send `{ "type": "ping" }` (reply `{ "type": "pong" }`) to keep a quiet connection open.
 
         Disabled when `MB_DISABLE_REALTIME_WS` is truthy.
       parameters:
