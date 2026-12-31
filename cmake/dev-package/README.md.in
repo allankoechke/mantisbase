@@ -3,7 +3,7 @@
 Prebuilt MantisBase shared library + headers for @MB_OS_PRETTY@.
 Static archives are not shipped in this package.
 
-> New here? Start with the [C++ Dev Package Guide](https://github.com/allankoechke/mantisbase/blob/master/doc/cpp-dev-package.md)
+> New here? Start with the [C++ Dev Package Guide](https://docs.mantisbase.com/latest/cpp-dev-package/)
 > for the full walkthrough (download, setup, CMake, troubleshooting).
 
 ## Layout
@@ -67,7 +67,7 @@ cp mantisbase.d.ts /path/to/scripts/
 
 ## Help
 
-- Documentation: https://allankoechke.github.io/mantisbase/
+- Documentation: https://docs.mantisbase.com/latest/
 - Discord: https://discord.gg/9437XTKRvN
 - GitHub Discussions: https://github.com/allankoechke/mantisbase/discussions
 - Issues: https://github.com/allankoechke/mantisbase/issues

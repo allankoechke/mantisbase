@@ -41,7 +41,11 @@ Project skills in `.cursor/skills/` guide AI-assisted backend building:
 - [Realtime](doc/realtime.md)
 - [System API](doc/sys.md)
 - [Authentication](doc/auth.md)
+- [API keys](doc/auth/api-keys.md)
 - [Access Rules](doc/rules.md)
+- [Rule expressions](doc/rules/expressions.md)
+- [JavaScript extensions](doc/scripting.md)
+- [Migrations](doc/scripting/migrations.md)
 - [HTTP SDKs](doc/sdk.md)
 
 For C++ core development, see [CONTRIBUTING.md](CONTRIBUTING.md).

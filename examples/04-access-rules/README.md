@@ -65,4 +65,5 @@ curl -X PATCH "$BASE_URL/api/v1/entities/posts/<id>" \
 
 ## Next steps
 
-- [Access Rules](../../doc/rules.md) — expression reference and evaluation order
+- [Access Rules](../../doc/rules.md) — evaluation order
+- [Rule expressions](../../doc/rules/expressions.md) — expression reference

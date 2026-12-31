@@ -1,8 +1,16 @@
-@page docs_embedding Embedding MantisBase
+---
+title: Embed MantisBase in C++
+description: Use MantisBase as a library inside your own C++ application.
+group: embed
+order: 380
+label: C++ embedding
+---
 
 MantisBase is designed as a lightweight C++ library that can be embedded directly into your desktop, mobile, or embedded application. This guide explains how to integrate MantisBase into your project and configure it.
 
 JavaScript scripts in the configured scripts directory still load when the server is embedded in C++. Python is a secondary embedding of the same engine; see the [Python Bindings](python.md) guide (`pip install mantisbase`). HTTP client SDKs talk to a running server; see [HTTP SDKs](sdk.md).
+
+The [C++ API Docs](cpp:index) list every public class and function.
 
 ---
 
@@ -63,9 +71,9 @@ target_link_libraries(your_app PRIVATE mantisbase)
 
 ## Application lifecycle
 
-`MantisBase::create()` returns a `std::unique_ptr<MantisBase>` that **you own**. There is no global `MantisBase::instance()` accessor. Hold the pointer in `main` (or your app object), pass `const MantisBase&` into your own code, and call `app->run()` to start the HTTP server.
+[`MantisBase::create()`](cpp:mb::MantisBase::create) returns a `std::unique_ptr<MantisBase>` that **you own**. There is no global `MantisBase::instance()` accessor. Hold the pointer in `main` (or your app object), pass `const MantisBase&` into your own code, and call [`app->run()`](cpp:mb::MantisBase::run) to start the HTTP server.
 
-Services that run inside MantisBase (`MbEntity`, `MbRouter`, `MbRequest`, `MbApiKeyMgr`, `MbOAuthMgr`, etc.) inherit `MbAppMixin` and expose `mbApp()` when you only have a request or service reference.
+Services that run inside MantisBase ([`MbEntity`](cpp:mb::MbEntity), [`MbRouter`](cpp:mb::MbRouter), [`MbRequest`](cpp:mb::MbRequest), [`MbApiKeyMgr`](cpp:mb::MbApiKeyMgr), [`MbOAuthMgr`](cpp:mb::MbOAuthMgr), etc.) inherit [`MbAppMixin`](cpp:mb::MbAppMixin) and expose `mbApp()` when you only have a request or service reference.
 
 ---
 
@@ -131,7 +139,7 @@ int main()
 
 ## Accessing services (DI)
 
-Reach auth, entities, and database APIs through your owned app instance:
+Reach auth ([`MbAuth`](cpp:mb::MbAuth)), entities, and database APIs through your owned [`MantisBase`](cpp:mb::MantisBase) instance:
 
 ```cpp
 auto app = mb::MantisBase::create(config);
@@ -204,7 +212,7 @@ All options are optional and will use sensible defaults if omitted.
 
 ## Adding Custom Routes
 
-You can add custom API endpoints using the router:
+You can add custom API endpoints using the router ([`MbRouter`](cpp:mb::MbRouter)). Each handler receives an [`MbRequest`](cpp:mb::MbRequest) and an [`MbResponse`](cpp:mb::MbResponse). Protect a route with middleware such as [`requireAdminAuth()`](cpp:mb::requireAdminAuth) or [`requireEntityAuth()`](cpp:mb::requireEntityAuth).
 
 ```cpp
 #include <mantisbase/mantisbase.h>
@@ -247,7 +255,7 @@ int main()
 
 ## Accessing MbDatabase
 
-You can access the database directly for custom operations:
+You can access the database directly through [`MbDatabase`](cpp:mb::MbDatabase) for custom operations:
 
 ```cpp
 #include <mantisbase/mantisbase.h>
@@ -278,7 +286,7 @@ int main()
 
 ## Working with Entities
 
-You can interact with entities programmatically:
+You can interact with entities programmatically through [`MbEntity`](cpp:mb::MbEntity):
 
 ```cpp
 #include <mantisbase/mantisbase.h>

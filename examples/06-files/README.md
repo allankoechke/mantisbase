@@ -40,3 +40,4 @@ GET /api/v1/files/documents/<filename>
 ## Next steps
 
 - [File Handling](../../doc/files.md)
+- [File storage and limits](../../doc/files/storage.md)

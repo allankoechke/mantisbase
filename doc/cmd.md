@@ -1,8 +1,14 @@
-﻿@page docs_cli Command Line Usage
+---
+title: Command line reference
+description: Every mantisbase command, option, and environment variable.
+group: ops
+order: 310
+label: Command line
+---
 
 MantisBase has a comprehensive CLI built on `argparse` for server management, admin accounts, JavaScript migrations, and schema operations. Extensions load from the scripts directory (`main.mb.js`). Python embedding can point at those same directories.
 
-# mantisbase CLI Reference
+## Usage
 
 ```bash
 mantisbase [global options] <subcommand> [subcommand options]
@@ -49,15 +55,15 @@ mantisbase serve [--host=<host>] [--port=<port>] [--pool-size=<int>] [--skip-adm
 | `--skip-admin-setup` | Skip first-boot admin browser setup | off |
 | `--metrics` | Expose `GET /api/v1/metrics` | off |
 
-`MB_SKIP_ADMIN_SETUP=1` also skips admin setup (even without the flag). `MB_METRICS=1` exposes the metrics endpoint (even without `--metrics`). The endpoint stays **404** while both are off. See [System API — Metrics](sys.md#metrics). `MB_DEMO=1` turns on the dashboard's [demo mode](api.md#demo-mode).
+`MB_SKIP_ADMIN_SETUP=1` also skips admin setup (even without the flag). `MB_METRICS=1` exposes the metrics endpoint (even without `--metrics`). The endpoint stays **404** while both are off. See [System API — Metrics](sys/monitoring.md#metrics). `MB_DEMO=1` turns on the dashboard's [demo mode](api/dashboard.md#demo-mode).
 
 | Env variable | Description |
 |--------------|-------------|
 | `MB_CORS_ORIGINS` | Comma-separated browser origins allowed for cross-origin API requests with credentials. Merged with `corsAllowedOrigins` from app settings. Requires a server restart to pick up changes (unlike PATCH settings). Example: `http://localhost:3000,https://app.example.com` |
 
-See [System API — CORS](sys.md#cross-origin-resource-sharing-cors) for runtime updates via settings PATCH.
+See [System API — CORS](sys/settings.md#cross-origin-resource-sharing-cors) for runtime updates via settings PATCH.
 
-SMTP credentials are not an environment variable. Set them in the admin dashboard at `/mb/settings`, with `PATCH /api/v1/sys/settings/config`, or from a startup script with `app.settings().set("smtp", ...)`. The mailer picks up the change immediately. See [System API — SMTP](sys.md#smtp).
+SMTP credentials are not an environment variable. Set them in the admin dashboard at `/mb/settings`, with `PATCH /api/v1/sys/settings/config`, or from a startup script with `app.settings().set("smtp", ...)`. The mailer picks up the change immediately. See [System API — SMTP](sys/settings.md#smtp).
 
 **Example:**
 
@@ -332,5 +338,3 @@ mantisbase update --pre --check --json
 * [Embedding MantisBase](embedding.md)
 * [REST API Reference](api.md)
 * [Authentication API](auth.md)
-
----

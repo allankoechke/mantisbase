@@ -76,3 +76,6 @@ Prefer `auth` + `entity` over `custom` when only filtering by auth table.
 ## Docs
 
 - [Access Rules](../../doc/rules.md)
+- [Rule expressions](../../doc/rules/expressions.md)
+- [Rule examples](../../doc/rules/examples.md)
+- [Troubleshooting](../../doc/rules/troubleshooting.md)

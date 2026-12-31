@@ -169,7 +169,7 @@ Set `MB_JWT_SECRET` in production for secure token signing. See the [CLI Referen
 | [HTTP SDKs](doc/sdk.md) | JavaScript, Python, Go, and C++ clients for the REST API |
 | [Embedding](doc/embedding.md) | Use MantisBase as a C++ library |
 
-Full API docs: [docs.mantisbase.dev](https://allankoechke.github.io/mantisbase/)
+Full API docs: [docs.mantisbase.com](https://docs.mantisbase.com/latest/)
 
 ---
 

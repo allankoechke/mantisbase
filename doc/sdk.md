@@ -1,4 +1,10 @@
-@page docs_sdk HTTP Client SDKs
+---
+title: HTTP client SDKs
+description: Call a MantisBase server from JavaScript, Python, Go, and C++.
+group: sdk
+order: 300
+label: Overview
+---
 
 Hand-written HTTP clients for apps that talk to a running MantisBase server over `/api/v1/`. The machine-readable contract is [`openapi.yaml`](openapi.yaml).
 

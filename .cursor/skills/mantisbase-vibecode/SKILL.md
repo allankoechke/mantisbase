@@ -63,4 +63,6 @@ List query: `limit`, `after`, `filter`, `sort`, `fields`, `expand`. JS scripts c
 - [Query and batch](../../doc/query.md)
 - [Realtime](../../doc/realtime.md)
 - [Scripting](../../doc/scripting.md)
+- [Script routes](../../doc/scripting/routes.md)
+- [Migrations](../../doc/scripting/migrations.md)
 - [Python](../../doc/python.md)

@@ -71,7 +71,7 @@ Authorization: Bearer <token>
 
 ## API keys
 
-Machine-to-machine auth via admin sys routes. See [auth.md — API Keys](../../doc/auth.md).
+Machine-to-machine auth via admin sys routes. See [API keys](../../doc/auth/api-keys.md).
 
 ## Security
 
@@ -86,3 +86,6 @@ Machine-to-machine auth via admin sys routes. See [auth.md — API Keys](../../d
 ## Docs
 
 - [Authentication API](../../doc/auth.md)
+- [Sign-in and tokens](../../doc/auth/sign-in.md)
+- [API keys](../../doc/auth/api-keys.md)
+- [OAuth](../../doc/auth/oauth.md)

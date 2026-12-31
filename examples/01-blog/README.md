@@ -47,5 +47,5 @@ export USER_TOKEN=<token_from_auth_example_or_login>
 
 ## Next steps
 
-- [Authentication API](../../doc/auth.md) — get a user token for writes
+- [Sign-in and tokens](../../doc/auth/sign-in.md) — get a user token for writes
 - [Access Rules](../../doc/rules.md) — customize the `rules` block in `schemas/posts.json`

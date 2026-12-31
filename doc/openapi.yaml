@@ -18,7 +18,7 @@ info:
     **CORS:** credentialed cross-origin browser access is allowed only for origins listed in
     `corsAllowedOrigins` (settings) and/or the `MB_CORS_ORIGINS` environment variable
     (comma-separated, merged at runtime). See `AppSettings.corsAllowedOrigins` and
-    [doc/sys.md](sys.md#cross-origin-resource-sharing-cors).
+    [doc/sys.md](sys/settings.md#cross-origin-resource-sharing-cors).
 
     **Response envelope:** most JSON endpoints return `{ "status", "data", "error" }`.
     The health check is an exception (`{ "status": "OK" }` or `{ "status": "unavailable", "reason": "…" }`).
@@ -2395,7 +2395,7 @@ paths:
                             example: you@example.com
                           subject:
                             type: string
-                            example: MantisBase: Hey, it works!
+                            example: "MantisBase: Hey, it works!"
                           message:
                             type: string
                             example: If you are seeing this, the SMTP Settings are OK!

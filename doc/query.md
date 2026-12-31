@@ -1,4 +1,10 @@
-@page docs_query Query and batch
+---
+title: Query and batch
+description: Filter, sort, page through, and expand records, and write many records at once.
+group: concepts
+order: 50
+label: Query and batch
+---
 
 List pagination, filters, sort, field projection, expand, and batch CRUD.
 
@@ -16,6 +22,10 @@ MbEntity list endpoints use cursor-based pagination. The default order is record
 | `expand` | — | Comma-separated foreign-key field names to load related records (depth 1). Also valid on `GET /api/v1/entities/<entity>/:id`. |
 
 **Example:**
+
+<!-- tabs -->
+
+**curl**
 
 ```bash
 # First page
@@ -38,6 +48,129 @@ curl "http://localhost:7070/api/v1/entities/posts?sort=created:desc&fields=id,ti
 curl "http://localhost:7070/api/v1/entities/posts/<id>?expand=author"
 curl "http://localhost:7070/api/v1/entities/posts?expand=author"
 ```
+
+**JavaScript**
+
+```js
+// First page
+let page = await mb.entity("posts").list({ limit: 20 });
+
+// Next page (using cursor from previous response)
+page = await mb.entity("posts").list({ limit: 20, after: "<cursor>" });
+
+// Filtered list
+page = await mb.entity("posts").list({ filter: { status: "active" } });
+
+// Range and membership filters
+page = await mb.entity("posts").list({ filter: { price: { gte: 10, lt: 20 } } });
+
+page = await mb.entity("posts").list({ filter: { status: { in: ["active", "draft"] } } });
+
+// Sort and project columns
+page = await mb.entity("posts").list({ sort: "created:desc", fields: "id,title" });
+
+// Expand a foreign-key field on get or list
+const record = await mb.entity("posts").getOne("<id>", { expand: "author" });
+
+page = await mb.entity("posts").list({ expand: "author" });
+```
+
+**Python**
+
+```python
+# First page
+page = mb.entity("posts").get_list(limit=20)
+
+# Next page (using cursor from previous response)
+page = mb.entity("posts").get_list(limit=20, after="<cursor>")
+
+# Filtered list
+page = mb.entity("posts").get_list(filter={"status": "active"})
+
+# Range and membership filters
+page = mb.entity("posts").get_list(filter={"price": {"gte": 10, "lt": 20}})
+
+page = mb.entity("posts").get_list(filter={"status": {"in": ["active", "draft"]}})
+
+# Sort and project columns
+page = mb.entity("posts").get_list(sort="created:desc", fields="id,title")
+
+# Expand a foreign-key field on get or list
+record = mb.entity("posts").get_one("<id>", expand="author")
+
+page = mb.entity("posts").get_list(expand="author")
+```
+
+**Go**
+
+```go
+// First page
+page, err := c.List(ctx, "posts", mb.ListOptions{Limit: 20})
+
+// Next page (using cursor from previous response)
+page, err = c.List(ctx, "posts", mb.ListOptions{Limit: 20, After: "<cursor>"})
+
+// Filtered list
+page, err = c.List(ctx, "posts", mb.ListOptions{Filter: map[string]any{"status": "active"}})
+
+// Range and membership filters
+page, err = c.List(ctx, "posts", mb.ListOptions{Filter: map[string]any{"price": map[string]any{"gte": 10, "lt": 20}}})
+
+page, err = c.List(ctx, "posts", mb.ListOptions{Filter: map[string]any{"status": map[string]any{"in": []string{"active", "draft"}}}})
+
+// Sort and project columns
+page, err = c.List(ctx, "posts", mb.ListOptions{Sort: "created:desc", Fields: "id,title"})
+
+// Expand a foreign-key field on get or list
+var record map[string]any
+err = c.Send(ctx, "GET", "/entities/posts/<id>", url.Values{"expand": {"author"}}, nil, &record, false)
+
+page, err = c.List(ctx, "posts", mb.ListOptions{Expand: "author"})
+```
+
+**C++**
+
+```cpp
+// First page
+mantisbase::sdk::ListOptions opts;
+opts.limit = 20;
+auto page = mb.list("posts", opts);
+
+// Next page (using cursor from previous response)
+opts = {};
+opts.limit = 20;
+opts.after = "<cursor>";
+page = mb.list("posts", opts);
+
+// Filtered list
+opts = {};
+opts.filter = {{"status", "active"}};
+page = mb.list("posts", opts);
+
+// Range and membership filters
+opts = {};
+opts.filter = {{"price", {{"gte", 10}, {"lt", 20}}}};
+page = mb.list("posts", opts);
+
+opts = {};
+opts.filter = {{"status", {{"in", nlohmann::json::array({"active", "draft"})}}}};
+page = mb.list("posts", opts);
+
+// Sort and project columns
+opts = {};
+opts.sort = "created:desc";
+opts.fields = "id,title";
+page = mb.list("posts", opts);
+
+// Expand a foreign-key field on get or list
+auto record = mb.send("GET", "/entities/posts/<id>?expand=author");
+
+opts = {};
+opts.expand = "author";
+page = mb.list("posts", opts);
+```
+
+<!-- /tabs -->
 
 **Response:**
 
@@ -65,6 +198,10 @@ The body is a JSON array of at most 100 items. Create items are record objects. 
 
 Successful batch calls return `{ items, ok, failed }`. Each item has its own `status`. The HTTP status is **201** or **200** when every item succeeds, **207** when some items fail after validation, and **400** when the body is invalid. File fields are not accepted; use the single-record multipart endpoints.
 
+<!-- tabs -->
+
+**curl**
+
 ```bash
 curl -X PATCH http://localhost:7070/api/v1/batch/entities/posts \
   -H "Authorization: Bearer <token>" \
@@ -76,6 +213,36 @@ curl -X DELETE http://localhost:7070/api/v1/batch/entities/posts \
   -H "Content-Type: application/json" \
   -d '["<id>"]'
 ```
+
+**JavaScript**
+
+```js
+let result = await mb.entity("posts").batchUpdate([{ id: "<id>", title: "Updated" }]);
+result = await mb.entity("posts").batchDelete(["<id>"]);
+```
+
+**Python**
+
+```python
+result = mb.entity("posts").batch_update([{"id": "<id>", "title": "Updated"}])
+result = mb.entity("posts").batch_delete(["<id>"])
+```
+
+**Go**
+
+```go
+result, err := c.BatchUpdate(ctx, "posts", []map[string]any{{"id": "<id>", "title": "Updated"}})
+result, err = c.BatchDelete(ctx, "posts", []string{"<id>"})
+```
+
+**C++**
+
+```cpp
+auto result = mb.batchUpdate("posts", nlohmann::json::array({{{"id", "<id>"}, {"title", "Updated"}}}));
+result = mb.batchDelete("posts", nlohmann::json::array({"<id>"}));
+```
+
+<!-- /tabs -->
 
 ### Sort, filter operators, and field projection
 
@@ -109,5 +276,3 @@ Each expand field is loaded with one `WHERE <referenced field> IN (...)` query f
 The related entity's access rules still apply. A single-record GET uses the related `get` rule. A list uses the related `list` and `get` rules. Rules that read `@record` are checked against each related row. If the caller cannot read the related row, the response keeps the original id and does not include the related fields.
 
 Unknown expand names, names that are not foreign keys, and empty tokens return **400**.
-
----

@@ -1,0 +1,50 @@
+/*
+ * Shared MantisBase design tokens.
+ * The same file lives in the mantisbase-site repo (src/styles/tokens.css).
+ * Keep both copies identical.
+ */
+:root {
+  --mb-font-sans: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --mb-font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --mb-brand: #3758f9;
+  --mb-brand-strong: #2843d6;
+  --mb-mint: #13c296;
+
+  --mb-radius-sm: 0.4rem;
+  --mb-radius: 0.65rem;
+  --mb-radius-lg: 1rem;
+}
+
+:root,
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --mb-bg: #0b0e16;
+  --mb-bg-raised: #11151f;
+  --mb-bg-sunken: #080a10;
+  --mb-surface: #161b28;
+  --mb-border: #232a3a;
+  --mb-border-strong: #343d52;
+  --mb-text: #eef1f8;
+  --mb-text-muted: #b4bccf;
+  --mb-text-faint: #8a93a8;
+  --mb-accent: #8ea2ff;
+  --mb-accent-soft: #1a2350;
+  --mb-shadow: 0 12px 40px rgb(0 0 0 / 0.45);
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --mb-bg: #ffffff;
+  --mb-bg-raised: #f7f8fc;
+  --mb-bg-sunken: #f1f3f9;
+  --mb-surface: #ffffff;
+  --mb-border: #e3e7f0;
+  --mb-border-strong: #c9d0df;
+  --mb-text: #111827;
+  --mb-text-muted: #3f4a5e;
+  --mb-text-faint: #5f6b80;
+  --mb-accent: #2c49e0;
+  --mb-accent-soft: #e8edff;
+  --mb-shadow: 0 12px 40px rgb(17 24 39 / 0.12);
+}

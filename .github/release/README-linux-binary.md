@@ -33,7 +33,7 @@ The API is available at http://localhost:7070/api/v1/.
 ./mantisbase --dev serve
 ```
 
-Set `MB_JWT_SECRET` in production. See the [CLI Reference](https://github.com/allankoechke/mantisbase/blob/master/doc/cmd.md).
+Set `MB_JWT_SECRET` in production. See the [CLI Reference](https://docs.mantisbase.com/latest/cmd/).
 
 ## JavaScript scripting
 
@@ -44,7 +44,7 @@ mkdir -p ./scripts
 cp mantisbase.d.ts ./scripts/
 ```
 
-`mantisbase.d.ts` (included in this archive) gives you editor autocompletion for the whole script API: `app.router().get/post(...)`, `app.db().query(...)`, middlewares, `utils`, and request/response objects. See the [Scripting Guide](https://github.com/allankoechke/mantisbase/blob/master/doc/scripting.md).
+`mantisbase.d.ts` (included in this archive) gives you editor autocompletion for the whole script API: `app.router().get/post(...)`, `app.db().query(...)`, middlewares, `utils`, and request/response objects. See the [Scripting Guide](https://docs.mantisbase.com/latest/scripting/).
 
 ## Runtime dependencies (Linux)
 
@@ -53,12 +53,12 @@ This binary bundles most dependencies. If you use PostgreSQL, ensure client libr
 ## Other install options
 
 - **Docker:** `docker run -p 7070:8080 allankoech/mantisbase`
-- **Build from source:** https://github.com/allankoechke/mantisbase/blob/master/doc/installation.md
+- **Build from source:** https://docs.mantisbase.com/latest/installation/
 
 ## Get help
 
-- Quick Start: https://github.com/allankoechke/mantisbase/blob/master/doc/QuickStart.md
-- Documentation: https://allankoechke.github.io/mantisbase/
+- Quick Start: https://docs.mantisbase.com/latest/quickstart/
+- Documentation: https://docs.mantisbase.com/latest/
 - Discord: https://discord.gg/9437XTKRvN
 - GitHub Discussions: https://github.com/allankoechke/mantisbase/discussions
 - Issues: https://github.com/allankoechke/mantisbase/issues
