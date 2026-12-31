@@ -587,3 +587,20 @@ app.router().get("/api/v1/test/scripting/hooks/hold", function (req, res) {
 app.router().get("/api/v1/test/scripting/hooks", function (req, res) {
     res.json(200, { events: hookEvents });
 });
+
+// Kept across requests. The handle must stay valid after the request that
+// created it has finished and its thread has exited.
+var keptEntity = null;
+
+app.router().get("/api/v1/test/scripting/entity-keep", function (req, res) {
+    keptEntity = app.entity("js_keep_notes");
+    res.json(200, { name: keptEntity.name });
+});
+
+app.router().get("/api/v1/test/scripting/entity-kept", function (req, res) {
+    if (!keptEntity) {
+        res.json(500, { error: "no kept entity" });
+        return;
+    }
+    res.json(200, { name: keptEntity.name, id: keptEntity.id });
+});

@@ -4,6 +4,9 @@
 #include "../../include/mantisbase/core/database.h"
 #include "../../include/mantisbase/core/files.h"
 #include "../../include/mantisbase/core/http.h"
+#ifdef MB_SCRIPTING_ENABLED
+#include "../../include/mantisbase/scripting/scripting_engine.h"
+#endif
 #include "../../include/mantisbase/core/kv_store.h"
 
 #include <cmrc/cmrc.hpp>
@@ -280,7 +283,20 @@ namespace mb {
             drogon::app().quit(); // Stop running drogon app
             m_running.store(false); // Reset running flag
             m_entityMap.clear(); // Clear entity map
+#ifdef MB_SCRIPTING_ENABLED
+            // Route handlers own DukValues. The hook thread and any in-flight
+            // script call must finish before those values are destroyed, and
+            // the destruction itself has to hold the script lock.
+            if (auto *engine = mbApp().scripting()) {
+                engine->stopWorkers();
+                engine->stopRecordHooks();
+                engine->withLock([&] { m_routeRegistry.clear(); });
+            } else {
+                m_routeRegistry.clear();
+            }
+#else
             m_routeRegistry.clear(); // Clear all routes registered
+#endif
             logger().info("Server", "HTTP Server Stopped.");
         }
     }

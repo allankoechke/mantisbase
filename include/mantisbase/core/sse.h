@@ -50,6 +50,10 @@ namespace mb {
         drogon::ResponseStreamPtr m_stream;
         trantor::TcpConnectionPtr m_conn;
         mutable std::mutex m_topicsMutex;
+        // Guards m_stream, m_lastActivity, and m_conn. Cleanup and outbound
+        // delivery both close the stream, and ResponseStream::close is not safe
+        // to call twice at once.
+        mutable std::mutex m_mutex;
 
         std::atomic<bool> m_isActive;
         std::chrono::steady_clock::time_point m_lastActivity;

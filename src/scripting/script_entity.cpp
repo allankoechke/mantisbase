@@ -49,7 +49,8 @@ namespace mb {
 
     template<typename Fn>
     auto MbScriptEntity::unlocked(Fn &&fn) const {
-        // Handles belong to the thread that created them, which may exit meanwhile.
+        // Copy before releasing the script lock: another call may collect this
+        // handle while the database work is still running.
         const MbScriptEntity handle = *this;
         return withoutScriptLock([&]() -> decltype(auto) {
             auto target = handle.entity();
