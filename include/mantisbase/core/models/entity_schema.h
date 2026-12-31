@@ -281,6 +281,8 @@ namespace mb {
 
         /**
          * @brief Get default SQL value for a field type.
+         *
+         * Valid date defaults are written as UTC `YYYY-MM-DD HH:MM:SS`.
          * @param type Field type string
          * @param v JSON value (optional)
          * @return Default SQL value string

@@ -191,6 +191,8 @@ Supported types: `string`, `int`, `double`, `bool`, `date`, `json`, `file`, `pas
 
 A `date` field stores a UTC timestamp with one-second precision and returns it as `YYYY-MM-DD HH:MM:SS`. Writes accept that form, `YYYY-MM-DD`, `YYYY-MM-DDTHH:MM`, and `YYYY-MM-DDTHH:MM:SS`, with `T` or a space between the date and time. A trailing `Z` or numeric offset such as `+03:00` converts the value to UTC, and a value without one is read as UTC. Date-only values use `00:00:00`, and fractional seconds are dropped. An empty string or `null` clears an optional field. Invalid dates return **400**. [Date filters](query.md) read values the same way.
 
+A `default_value` in a date field's `constraints` accepts the same formats and is saved in the UTC form. For example, `"default_value": "2026-01-02T03:04:05+03:00"` becomes `"2026-01-02 00:04:05"`. An invalid default returns **400**.
+
 A `file` field stores one filename. Set `"multiple": true` to store a JSON array. See [File Handling](files.md).
 
 Use `"unique": true` on a field. `is_unique` is not a schema key.

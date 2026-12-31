@@ -722,6 +722,12 @@ namespace mb {
             if (!v.is_string())
                 throw std::invalid_argument("Expected a string default value for type `date`.");
             std::string raw = v.get<std::string>();
+            // Schema writes reject invalid date defaults. One saved by an older
+            // version is kept as is, so the table can still be rebuilt.
+            try {
+                raw = tmToStr(parseEntityDateTime(raw));
+            } catch (const MbException &) {
+            }
             std::string escaped;
             escaped.reserve(raw.size() + 2);
             for (char c : raw) {

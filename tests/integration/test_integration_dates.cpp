@@ -136,3 +136,122 @@ TEST_F(IntegrationDatesTest, EmptyStringClearsValue) {
     ASSERT_TRUE(cleared.contains("due"));
     EXPECT_TRUE(cleared["due"].is_null());
 }
+
+class IntegrationDateDefaultsTest : public IntegrationDatesTest {
+protected:
+    const std::string schemaPath = "/api/v1/schemas/date_defaults";
+
+    void TearDown() override {
+        TestHelpers::cleanupTestEntity(*client, "date_defaults", adminToken);
+        IntegrationDatesTest::TearDown();
+    }
+
+    static json dateField(const std::string &name, const json &fallback, const std::string &type = "date") {
+        return {{"name", name}, {"type", type}, {"constraints", {{"default_value", fallback}}}};
+    }
+
+    std::unique_ptr<TestHttp::Response> createSchema(const json &fields) {
+        const json schema = {{"name", "date_defaults"}, {"type", "base"}, {"fields", fields}};
+        return client->Post("/api/v1/schemas", headers, schema.dump(), "application/json");
+    }
+
+    std::unique_ptr<TestHttp::Response> patchField(const json &field) {
+        const json patch = {{"fields", json::array({field})}};
+        return client->Patch(schemaPath, headers, patch.dump(), "application/json");
+    }
+
+    json storedField(const std::string &name) {
+        const auto schema = data(client->Get(schemaPath, headers), 200);
+        for (const auto &field: schema["schema"]["fields"]) {
+            if (field["name"] == name) return field;
+        }
+        ADD_FAILURE() << "missing field " << name;
+        return json::object();
+    }
+
+    json storedDefault(const std::string &name) { return storedField(name)["constraints"]["default_value"]; }
+
+    json setDefault(const std::string &name, const json &fallback) {
+        return {{"id", storedField(name)["id"]}, {"constraints", {{"default_value", fallback}}}};
+    }
+
+    json rowWithDefaults() {
+        return data(client->Post("/api/v1/entities/date_defaults", headers, "{}", "application/json"), 201);
+    }
+};
+
+TEST_F(IntegrationDateDefaultsTest, DefaultsAreStoredAsUtc) {
+    data(createSchema(json::array({dateField("due", "2026-01-02T03:04:05+03:00"),
+                                   dateField("label", "2026-05-06T07:08:09Z", "string")})), 201);
+    EXPECT_EQ(storedDefault("due"), "2026-01-02 00:04:05");
+    EXPECT_EQ(rowWithDefaults().value("due", ""), "2026-01-02 00:04:05");
+
+    data(patchField(dateField("added", "2026-03-04")), 200);
+    EXPECT_EQ(storedDefault("added"), "2026-03-04 00:00:00");
+    EXPECT_EQ(rowWithDefaults().value("added", ""), "2026-03-04 00:00:00");
+
+    data(patchField(setDefault("due", "2026-01-02T22:00:00-05:00")), 200);
+    EXPECT_EQ(storedDefault("due"), "2026-01-03 03:00:00");
+    EXPECT_EQ(rowWithDefaults().value("due", ""), "2026-01-03 03:00:00");
+
+    data(patchField({{"id", storedField("label")["id"]}, {"type", "date"}}), 200);
+    EXPECT_EQ(storedDefault("label"), "2026-05-06 07:08:09");
+    EXPECT_EQ(rowWithDefaults().value("label", ""), "2026-05-06 07:08:09");
+
+    data(patchField(setDefault("due", nullptr)), 200);
+    EXPECT_TRUE(rowWithDefaults()["due"].is_null());
+}
+
+TEST_F(IntegrationDateDefaultsTest, InvalidDefaultsAreRejected) {
+    for (const json &value: std::vector<json>{"not a date", "2026-02-30", "", 42}) {
+        SCOPED_TRACE(value.dump());
+        auto res = createSchema(json::array({dateField("due", value)}));
+        ASSERT_TRUE(res != nullptr);
+        EXPECT_EQ(res->status, 400) << res->body;
+        EXPECT_NE(res->body.find("`due`"), std::string::npos) << res->body;
+    }
+
+    data(createSchema(json::array({dateField("due", "2026-01-02"), dateField("label", "soon", "string")})), 201);
+    data(patchField(setDefault("due", "tomorrow")), 400);
+    data(patchField(dateField("added", "tomorrow")), 400);
+    data(patchField({{"id", storedField("label")["id"]}, {"type", "date"}}), 400);
+    EXPECT_EQ(storedDefault("due"), "2026-01-02 00:00:00");
+    EXPECT_EQ(storedField("label")["type"], "string");
+}
+
+TEST_F(IntegrationDateDefaultsTest, LegacyInvalidDefaultDoesNotBlockOtherChanges) {
+    auto created = data(createSchema(json::array({dateField("due", "2026-01-02"),
+                                                  {{"name", "title"}, {"type", "string"}}})), 201);
+    auto stored = created["schema"];
+    for (auto &field: stored["fields"]) {
+        if (field["name"] == "due") field["constraints"]["default_value"] = "legacy";
+    }
+    const auto id = created["id"].get<std::string>();
+    {
+        const auto sql = mantis().db().session();
+        *sql << "UPDATE mb_tables SET schema = :schema WHERE id = :id", soci::use(stored), soci::use(id);
+    }
+
+    // Changing another default rebuilds the table on SQLite.
+    data(patchField(setDefault("title", "untitled")), 200);
+    auto renamed = setDefault("due", "legacy");
+    renamed["name"] = "deadline";
+    data(patchField(renamed), 200);
+    EXPECT_EQ(storedDefault("deadline"), "legacy");
+
+    data(patchField(setDefault("deadline", "still wrong")), 400);
+    data(patchField(setDefault("deadline", "2026-07-08")), 200);
+    EXPECT_EQ(rowWithDefaults().value("deadline", ""), "2026-07-08 00:00:00");
+}
+
+TEST_F(IntegrationDatesTest, ReadsLegacySqliteDatetimeColumn) {
+    if (mantis().dbType() != "sqlite3") GTEST_SKIP() << "SQLite only";
+    const auto sql = mantis().db().session();
+    *sql << "CREATE TEMP TABLE legacy_dates (due datetime)";
+    *sql << "INSERT INTO legacy_dates VALUES ('2026-01-02 03:04:05')";
+    soci::row row;
+    *sql << "SELECT due FROM legacy_dates", soci::into(row);
+    *sql << "DROP TABLE legacy_dates";
+    ASSERT_EQ(row.get_properties(0).get_data_type(), soci::dt_date);
+    EXPECT_EQ(mb::dbDateToString("sqlite3", row, 0), "2026-01-02 03:04:05");
+}

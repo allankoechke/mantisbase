@@ -3187,6 +3187,7 @@ components:
               `type` is one of string, int, double, bool, date, json, file, password, secret.
               A `date` field is stored and returned as UTC `YYYY-MM-DD HH:MM:SS`. Writes accept
               `YYYY-MM-DD` and `YYYY-MM-DDTHH:MM[:SS]` with an optional `Z` or numeric offset.
+              A date `constraints.default_value` takes the same formats and is saved in UTC.
               A `file` field stores one filename unless `"multiple": true`, in which case it stores
               a JSON array of filenames. Optional file keys: `maxSelect`, `mimeTypes`, `maxSize`, `protected`.
               `password` is hashed and omitted from responses. `secret` is encrypted at rest and

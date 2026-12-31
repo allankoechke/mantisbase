@@ -184,7 +184,9 @@ namespace mb
 
     std::string dbDateToString(const std::string& db_type, const soci::row& row, const int index)
     {
-        if (db_type == "sqlite3")
+        // Date columns added to an existing SQLite table by older versions were
+        // declared as datetime, which SOCI reads as std::tm.
+        if (db_type == "sqlite3" && row.get_properties(index).get_data_type() != soci::dt_date)
         {
             // Treat date as a string by default
             return row.get<std::string>(index);
