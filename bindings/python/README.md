@@ -10,9 +10,7 @@ Wheels are published for CPython 3.10–3.14 on Linux (x86-64 and aarch64), Wind
 
 Pre-release tags are published with a PEP 440 marker: `v0.5.0-alpha.1` is `0.5.0a1`, `v0.5.0-beta.1` is `0.5.0b1`, and `v0.5.0-rc.1` is `0.5.0rc1`. Install one with `pip install mantisbase==0.5.0b1`. `pip install mantisbase` still selects the newest stable release.
 
-Full API reference: <https://allankoechke.github.io/mantisbase/docs_python.html>
-
-Source for that page: <https://github.com/allankoechke/mantisbase/blob/master/doc/python.md>
+Full API reference: <https://docs.mantisbase.com/latest/python/>
 
 ```python
 import mantisbase
@@ -40,7 +38,7 @@ app.start()
 
 Pass `secret_key` (or set `MB_JWT_SECRET`) before `start()` in production. Without a signing key, and without `dev=True`, the process exits.
 
-The bindings cover routing and middleware, request and response helpers, SQL queries and transactions, entity CRUD, schema management, JWT sessions, API keys, OAuth, files, settings, logs, realtime fan-out, mail, and the small `mantisbase.utils` helpers. Method names and arguments are listed in the [Python bindings guide](https://allankoechke.github.io/mantisbase/docs_python.html).
+The bindings cover routing and middleware, request and response helpers, SQL queries and transactions, entity CRUD, schema management, JWT sessions, API keys, OAuth, files, settings, logs, realtime fan-out, mail, and the small `mantisbase.utils` helpers. Method names and arguments are listed in the [Python bindings guide](https://docs.mantisbase.com/latest/python/).
 
 `help(mantisbase.App.start)` shows the signature nanobind writes into `__doc__`. The wheel ships `mantisbase.pyi` beside the extension, so editors and type checkers see `port`, `data_dir`, and the other constructor arguments, plus the rest of the public methods. At runtime `App(...)` is still `**kwargs`, and unknown keywords are ignored. The guide is the reference for behavior past those signatures.
 
