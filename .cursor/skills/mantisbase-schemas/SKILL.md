@@ -38,6 +38,8 @@ description: >-
 
 `string`, `int`, `double`, `bool`, `date`, `json`, `file`, `password`, `secret`
 
+A `date` field is stored as UTC `YYYY-MM-DD HH:MM:SS`. It accepts ISO 8601 values with `Z` or an offset, and invalid dates return 400.
+
 A `file` field stores one filename. Set `"multiple": true` to store a JSON array of filenames. Optional file keys: `maxSelect`, `mimeTypes`, `maxSize`, `protected`.
 
 ```json

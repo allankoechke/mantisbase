@@ -96,7 +96,7 @@ Unknown fields or operators return **400**. `like` is limited to string and sing
 
 View entities have no schema fields. `filter`, `sort`, and `fields` use the columns returned by the view. Column types come from the database. An unknown view column still returns **400**. `expand` stays unavailable because a view has no foreign-key fields.
 
-Date filters accept `YYYY-MM-DD`, `YYYY-MM-DDTHH:MM:SS`, a trailing `Z`, or a numeric offset such as `+03:00`. Date-only values use `00:00:00`. The canonical stored form is UTC `YYYY-MM-DD HH:MM:SS`.
+Date filters accept `YYYY-MM-DD`, `YYYY-MM-DDTHH:MM`, `YYYY-MM-DDTHH:MM:SS`, a space instead of `T`, a trailing `Z`, or a numeric offset such as `+03:00`. Date-only values use `00:00:00`. Writes parse dates the same way, so filtering on the value you wrote finds that record. The canonical stored form is UTC `YYYY-MM-DD HH:MM:SS`.
 
 `fields=id,title` returns only those columns. `id` is always included. Without `expand`, the list and get queries select those columns instead of every column. Password and hidden fields stay omitted even when named. Unknown field names return **400**.
 

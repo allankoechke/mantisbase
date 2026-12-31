@@ -196,6 +196,62 @@ namespace mb {
             return !field.constraints().contains("default_value") || field.constraints()["default_value"].is_null();
         }
 
+        /// Canonical UTC form of a date default, or nullopt when it is not a valid date.
+        std::optional<std::string> canonicalDateDefault(const json &value) {
+            if (!value.is_string())
+                return std::nullopt;
+            try {
+                const auto tm = parseEntityDateTime(value.get<std::string>());
+                // Unlike tmToStr(), keep four year digits so the result parses again.
+                return std::format("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", tm.tm_year + 1900, tm.tm_mon + 1,
+                                   tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec);
+            } catch (const MbException &) {
+                return std::nullopt;
+            }
+        }
+
+        /// Store new or changed date defaults in the UTC form records use.
+        /// Unchanged defaults from older schemas are left as they are.
+        void normalizeDateDefaults(MbEntitySchema &next, MbEntitySchema *previous = nullptr,
+                                   const json &patch = json::object()) {
+            if (next.type() == "view")
+                return;
+
+            std::unordered_map<std::string, std::string> renamed_from;
+            if (previous && patch.contains("fields") && patch["fields"].is_array()) {
+                for (const auto &field: patch["fields"]) {
+                    if (!field.is_object() || !field.contains("id") || !field["id"].is_string() ||
+                        !field.contains("name") || !field["name"].is_string())
+                        continue;
+                    const auto id = field["id"].get<std::string>();
+                    if (previous->hasFieldById(id))
+                        renamed_from[field["name"].get<std::string>()] = previous->fieldById(id).name();
+                }
+            }
+
+            for (const auto &field: next.fields()) {
+                if (field.type() != "date" || defaultIsNull(field))
+                    continue;
+                if (previous) {
+                    const auto mapped = renamed_from.find(field.name());
+                    const auto old_name = mapped != renamed_from.end() ? mapped->second : field.name();
+                    if (previous->hasField(old_name)) {
+                        const auto &old_field = previous->field(old_name);
+                        if (old_field.type() == "date" && defaultsMatch(old_field, field))
+                            continue;
+                    }
+                }
+
+                const auto canonical = canonicalDateDefault(field.constraint("default_value"));
+                if (!canonical) {
+                    throw MbException(400, std::format(
+                        "Invalid date/time default for field `{}`. Expected `YYYY-MM-DD` or `YYYY-MM-DD HH:MM:SS`.",
+                        field.name()));
+                }
+                next.field(field.name()).setConstraints({{"default_value", *canonical}});
+            }
+        }
+
         struct SqliteRebuildPlan {
             bool rebuild = false;
             /// New column name -> source column name. Missing keys are new columns.
@@ -270,6 +326,9 @@ namespace mb {
                 if (!defaultsMatch(old_field, field))
                     plan.rebuild = true;
                 if (sqliteAffinity(old_field) != sqliteAffinity(field))
+                    plan.rebuild = true;
+                // The stored text default has to be rewritten in canonical form.
+                if (field.type() == "date" && old_field.type() != "date" && !defaultIsNull(field))
                     plan.rebuild = true;
             }
 
@@ -589,15 +648,17 @@ namespace mb {
         };
     }
 
-    nlohmann::json MbEntitySchema::createTable(const MbEntitySchema &new_table) {
+    nlohmann::json MbEntitySchema::createTable(const MbEntitySchema &requested_table) {
         // MbDatabase session & transaction instance
-        SchemaTx tx(new_table.mbApp());
+        SchemaTx tx(requested_table.mbApp());
         const auto sql = tx.sql;
 
         try {
-            if (const auto err = new_table.validate(); err.has_value())
+            if (const auto err = requested_table.validate(); err.has_value())
                 throw MbException(400, err.value());
-            validateRuleExpressions(new_table);
+            validateRuleExpressions(requested_table);
+            MbEntitySchema new_table{requested_table};
+            normalizeDateDefaults(new_table);
 
             const auto id = new_table.id();
             const auto schema = new_table.toJSON();
@@ -701,6 +762,7 @@ namespace mb {
             if (auto err = new_entity.validate(); err.has_value())
                 throw MbException(400, err.value());
             validateRuleExpressions(new_entity, &old_entity);
+            normalizeDateDefaults(new_entity, &old_entity, new_schema);
 
             // SQLite triggers still name the old columns, so drop them before
             // ALTER/rebuild and recreate them after the schema is saved.
@@ -877,8 +939,9 @@ namespace mb {
                 else {
                     MbEntitySchemaField new_field(entity_field_schema);
 
-                    // Create item
-                    std::string query = db_type == "postgresql"
+                    // Create item. SQLite date columns need the `text` type that
+                    // CREATE TABLE uses, so reads return a string.
+                    std::string query = db_type == "postgresql" || new_field.type() == "date"
                         ? std::format("ALTER TABLE {} ADD COLUMN {} {}", sqlIdentifier(old_entity.name()),
                                       sqlIdentifier(new_field.name()),
                                       getFieldType(new_field.type(), sql, new_field.intPrecision()))
