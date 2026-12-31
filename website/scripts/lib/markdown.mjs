@@ -84,7 +84,7 @@ export function headings(text) {
   return result;
 }
 
-const LINK_RE = /(!?)\[((?:[^\[\]`]|`[^`]*`|\[[^\]]*\])*)\]\(((?:[^()\s]|\([^()]*\)|@ref [^)]*)+)(\s+"[^"]*")?\)/g;
+const LINK_RE = /(!?)\[((?:[^\[\]`]|`[^`]*`|\[[^\]]*\])*)\]\(((?:[^()\s]|\([^()]*\)|@ref [^()\s][^)]*)+)(\s+"[^"]*")?\)/g;
 
 /** Rewrite inline Markdown links and images outside code. */
 export function mapLinks(text, fn) {
