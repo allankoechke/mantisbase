@@ -121,6 +121,8 @@ mb.enableEntityOAuth({{"entity_name", "users"}, {"provider_id", "<provider_uuid>
 
 ## C++ API
 
+Embedded apps manage OAuth through [`MbOAuthMgr`](cpp:mb::MbOAuthMgr).
+
 ```cpp
 auto app = MantisBase::create();
 auto& oauth = app->auth().oauth();

@@ -10,6 +10,8 @@ Use MantisBase as a prebuilt C++ library in your own application — no submodul
 
 > Building from source or embedding via submodule instead? See the [Embedding Guide](embedding.md). For the server binary or Docker, see the [Installation Guide](installation.md).
 
+The [C++ API Docs](cpp:index) describe the classes in these headers, starting with [`MantisBase`](cpp:mb::MantisBase).
+
 ---
 
 ## What you get

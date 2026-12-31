@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import config from '../../site.config.mjs';
 import { describe, homePage, indexPages, loadGuides, rewriteLinks, tidyBody, urlFor } from './content.mjs';
+import { buildCpp, decorateCpp, lookupSymbol } from './cpp.mjs';
 import { dtsPages } from './dts.mjs';
 import { escapeHtml, stringifyFrontmatter } from './markdown.mjs';
 import { buildSidebar } from './nav.mjs';
@@ -14,7 +15,7 @@ import { renderTabs } from './tabs.mjs';
 const read = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null);
 
 /** Collect and prepare every page for one version. */
-export async function collect({ root, base, version, kind = 'dev', lenient }) {
+export async function collect({ root, base, version, kind = 'dev', lenient, withCpp = true }) {
   const site = { root, base, version, kind, lenient, problems: [], assets: new Map(), extras: {}, cards: [], extraFiles: [] };
   site.problem = (msg) => site.problems.push(msg);
   const pages = loadGuides(root);
@@ -41,6 +42,21 @@ export async function collect({ root, base, version, kind = 'dev', lenient }) {
     site.addGroup('scripting', 'API reference', dtsPages(dts, { base }));
   }
 
+  if (withCpp && fs.existsSync(path.join(root, 'include'))) {
+    site.cpp = buildCpp(root, version);
+    site.cards.push({ title: 'C++ API Docs', description: 'Reference for every public C++ class and function.', href: `${base}cpp-api/` });
+  }
+  site.resolveExtra = (href, label, page) => {
+    if (!href.startsWith('cpp:')) return undefined;
+    if (!site.cpp) return { raw: label };
+    const symbol = href.slice(4);
+    if (symbol === '' || symbol === 'index') return `${base}cpp-api/`;
+    const hit = lookupSymbol(site.cpp.symbols, symbol);
+    if (hit) return `${base}cpp-api/${hit}`;
+    site.problem(`${page.file}: unknown C++ symbol "${symbol}"`);
+    return { raw: label };
+  };
+
   const ctx = { root, base, lenient, problem: site.problem, assets: site.assets, moved, resolveExtra: site.resolveExtra, ...indexPages(pages) };
   for (const p of pages) {
     if (p.source === 'openapi.yaml') p.body = rewriteLinks(p, { ...ctx, lenient: true, problem: (m) => console.warn(`warning: ${m}`) });
@@ -54,6 +70,16 @@ export async function collect({ root, base, version, kind = 'dev', lenient }) {
 export function render(site, { out, versions = [], dev = false, port } = {}) {
   const { base, version, kind, pages } = site;
   const sidebar = buildSidebar(pages, site.extras);
+  if (site.cpp) {
+    sidebar.push({
+      label: 'C++ API Docs',
+      items: [
+        { label: 'Overview', link: '/cpp-api/index.html' },
+        { label: 'All classes', link: '/cpp-api/annotated.html' },
+        { label: 'Header files', link: '/cpp-api/files.html' },
+      ],
+    });
+  }
   const all = [...pages, homePage(pages, { base, version, extraCards: site.cards })];
 
   reset(CONTENT);
@@ -69,11 +95,17 @@ export function render(site, { out, versions = [], dev = false, port } = {}) {
   const has = (s) => site.slugs.includes(s);
   const nav = [{ label: 'Docs', href: urlFor(base, has('quickstart') ? 'quickstart' : '') }];
   if (has('sdk')) nav.push({ label: 'SDKs', href: urlFor(base, 'sdk') });
+  if (site.cpp) nav.push({ label: 'C++ API', href: `${base}cpp-api/` });
   nav.push({ label: 'Demo', href: config.links.demo });
+  if (site.cpp) decorateCpp(site.cpp.html, { base, version, kind, nav, versions });
 
   write(MANIFEST, JSON.stringify({ base, version, kind, sidebar, nav, versions }));
-  if (dev) return astro('dev', port ? ['--port', port] : []);
+  if (dev) {
+    if (site.cpp) copy(site.cpp.html, path.join(PUBLIC, 'cpp-api'));
+    return astro('dev', port ? ['--port', port] : []);
+  }
   astro('build', ['--outDir', path.resolve(out), '--force']);
+  if (site.cpp) copy(site.cpp.html, path.join(out, 'cpp-api'));
 }
 
 function astro(cmd, extra) {

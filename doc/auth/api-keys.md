@@ -164,6 +164,8 @@ Admin routes require admin JWT authentication.
 
 ## C++ API
 
+Embedded apps manage keys through [`MbApiKeyMgr`](cpp:mb::MbApiKeyMgr).
+
 ```cpp
 auto app = MantisBase::create();
 auto& keys = app->auth().apiKey();
