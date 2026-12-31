@@ -109,7 +109,10 @@ export function rewriteLinks(page, ctx) {
     }
     if (/^(https?:|mailto:|tel:|\/\/)/i.test(href)) return undefined;
     if (/^[a-z][a-z0-9+.-]*:/i.test(href)) return broken(href, label, 'unknown link type');
-    if (page.generated && href.startsWith('/')) return undefined;
+    // SDK pages and other generators already write site addresses such as /latest/sdk/python/.
+    // Keep rewriting /cmd.md and other guide paths from older docs.
+    const sitePath = href.split('#')[0];
+    if (href.startsWith('/') && !/\.mdx?$/i.test(sitePath) && !IMAGE_RE.test(sitePath)) return undefined;
 
     const [rawPath, rawAnchor] = href.split('#');
     let anchor = rawAnchor;
