@@ -57,7 +57,7 @@ const norm = (s) => s.toLowerCase().replace(/[`*]/g, '').trim();
 
 function trimSection(lines) {
   let text = lines.join('\n').trim();
-  text = text.replace(/(\n\s*---\s*)+$/, '').replace(/^(---\s*\n)+/, '');
+  text = text.replace(/(?:\n[ \t]*---[ \t]*)+$/, '').replace(/^(---\s*\n)+/, '');
   return text.trim();
 }
 
