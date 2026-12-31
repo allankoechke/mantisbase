@@ -43,5 +43,5 @@ export function slugify(s) {
 }
 
 export function join(...parts) {
-  return parts.flat().filter(Boolean).join('\n\n') + '\n';
+  return parts.flat(Infinity).filter(Boolean).map((p) => String(p).trim()).join('\n\n') + '\n';
 }

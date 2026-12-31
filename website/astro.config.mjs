@@ -27,6 +27,7 @@ export default defineConfig({
         SiteTitle: './src/components/SiteTitle.astro',
         SocialIcons: './src/components/TopNav.astro',
         MobileMenuFooter: './src/components/MobileMenuFooter.astro',
+        Banner: './src/components/Banner.astro',
         MarkdownContent: './src/components/MarkdownContent.astro',
       },
       expressiveCode: { themes: ['github-dark-default', 'github-light-default'], styleOverrides: { borderRadius: '0.6rem' } },

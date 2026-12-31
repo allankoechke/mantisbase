@@ -2,6 +2,7 @@
 import config from '../../site.config.mjs';
 import manifest from '../generated/manifest.json';
 import logo from '../../brand/logo.svg';
+import VersionSwitcher from './VersionSwitcher.astro';
 ---
 
 <div class="mb-title">
@@ -10,6 +11,7 @@ import logo from '../../brand/logo.svg';
     <span>{config.title}</span>
   </a>
   <a href={manifest.base} class="mb-docs-link">Docs</a>
+  <VersionSwitcher />
 </div>
 
 <style>
@@ -41,8 +43,13 @@ import logo from '../../brand/logo.svg';
   .mb-docs-link:hover {
     color: var(--mb-text);
   }
-  @media (max-width: 30rem) {
+  @media (max-width: 50rem) {
     .mb-docs-link {
+      display: none;
+    }
+  }
+  @media (max-width: 26rem) {
+    .mb-title:has(select) .mb-brand span {
       display: none;
     }
   }

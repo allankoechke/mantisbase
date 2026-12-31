@@ -180,7 +180,7 @@ export function openapiPages(source, { base = '/', repair = false } = {}) {
   for (const g of groups.values()) {
     if (!g.ops.length) continue;
     const slug = `${ROOT}/${slugify(g.name)}`;
-    const body = join(prose(g.description), g.ops.map(renderOp));
+    const body = join(prose(g.description), ...g.ops.map(renderOp));
     pages.push({ slug, title: `${g.name} endpoints`, label: g.name, description: g.description ?? `${g.name} endpoints of the REST API.`, body });
     const anchors = headings(body).filter((h) => h.level === 2);
     index.push(`### [${g.name}](${url(slug)})`);
