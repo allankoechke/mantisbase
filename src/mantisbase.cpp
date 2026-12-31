@@ -9,7 +9,6 @@
 #include "../include/mantisbase/scripting/scripting_engine.h"
 #include "../include/mantisbase/scripting/migration_schemas.h"
 #include "../include/mantisbase/scripting/script_entity.h"
-#include <deque>
 #endif
 
 #include <cmrc/cmrc.hpp>
@@ -815,11 +814,12 @@ namespace mb {
         return m_migrationSchemas.get();
     }
 
-    MbScriptEntity *MantisBase::duk_entity(const std::string &entity_name) const {
+    std::shared_ptr<MbScriptEntity> MantisBase::duk_entity(const std::string &entity_name) const {
         (void) entity(entity_name);
-        thread_local std::deque<MbScriptEntity> handles;
-        handles.emplace_back(*this, entity_name);
-        return &handles.back();
+        // dukglue keeps the wrapper, and the methods it calls, keyed by this
+        // address. A thread-local handle died with the request thread while the
+        // wrapper could still be reached from a later call.
+        return std::make_shared<MbScriptEntity>(*this, entity_name);
     }
 
     void MantisBase::loadScriptJs(const std::string &relativePath) const {

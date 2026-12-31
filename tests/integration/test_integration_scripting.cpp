@@ -462,6 +462,16 @@ TEST_F(IntegrationScriptingTest, RecordHooksRunQueuedAfterCommit) {
     EXPECT_EQ(events[1].value("id", ""), id);
 }
 
+TEST_F(IntegrationScriptingTest, EntityHandleSurvivesTheRequestThatCreatedIt) {
+    (void) ensureEntity("js_keep_notes");
+    const auto stored = getJson("/entity-keep");
+    EXPECT_EQ(stored.value("name", ""), "js_keep_notes");
+
+    const auto kept = getJson("/entity-kept");
+    EXPECT_EQ(kept.value("name", ""), "js_keep_notes");
+    EXPECT_FALSE(kept.value("id", "").empty());
+}
+
 TEST_F(IntegrationScriptingTest, ThrowingHookKeepsCommittedRecord) {
     auto notes = ensureEntity("js_hook_notes");
     const auto id = notes.create({{"title", "throw"}}).at("id").get<std::string>();

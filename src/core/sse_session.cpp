@@ -27,6 +27,7 @@ bool mb::MbSSESession::sendEvent(const std::string &eventType, const json &data)
 }
 
 bool mb::MbSSESession::sendRaw(const std::string &frame) {
+    std::lock_guard lock(m_mutex);
     if (!m_isActive || !m_stream)
         return false;
 
@@ -35,7 +36,7 @@ bool mb::MbSSESession::sendRaw(const std::string &frame) {
         return false;
     }
 
-    updateActivity();
+    m_lastActivity = std::chrono::steady_clock::now();
     return true;
 }
 
@@ -90,6 +91,7 @@ mb::json mb::MbSSESession::formatEvent(const json &change_event) const {
 }
 
 void mb::MbSSESession::updateActivity() {
+    std::lock_guard lock(m_mutex);
     m_lastActivity = std::chrono::steady_clock::now();
 }
 
@@ -98,11 +100,15 @@ void mb::MbSSESession::updateTopics(const std::set<std::string> &topics) {
     m_topics = topics;
 }
 
-std::chrono::steady_clock::time_point mb::MbSSESession::getLastActivity() const { return m_lastActivity; }
+std::chrono::steady_clock::time_point mb::MbSSESession::getLastActivity() const {
+    std::lock_guard lock(m_mutex);
+    return m_lastActivity;
+}
 
 std::chrono::steady_clock::time_point mb::MbSSESession::getConnectedAt() const { return m_connectedAt; }
 
 void mb::MbSSESession::close() {
+    std::lock_guard lock(m_mutex);
     m_isActive = false;
     if (m_stream) {
         m_stream->close();
@@ -134,9 +140,11 @@ void mb::MbSSESession::setAuthSnapshot(mb::RealtimeAuthSnapshot auth) {
 }
 
 void mb::MbSSESession::attachConnection(trantor::TcpConnectionPtr conn) {
+    std::lock_guard lock(m_mutex);
     m_conn = std::move(conn);
 }
 
 bool mb::MbSSESession::connectionClosed() const {
+    std::lock_guard lock(m_mutex);
     return m_conn && m_conn->disconnected();
 }

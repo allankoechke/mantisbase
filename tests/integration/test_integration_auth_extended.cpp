@@ -357,7 +357,8 @@ TEST_F(IntegrationAuthExtendedTest, AdminListsAndCreatesUserApiKeys) {
     auto selfList = client->Get("/api/v1/auth/test_users/api-keys?user_id=" + userId, userHeaders);
     ASSERT_TRUE(selfList != nullptr);
     ASSERT_EQ(selfList->status, 200);
-    for (const auto &key: parseBody(*selfList)["data"]) {
+    const auto selfKeys = parseBody(*selfList)["data"];
+    for (const auto &key: selfKeys) {
         EXPECT_EQ(key["user_id"].get<std::string>(), userId);
     }
 

@@ -47,6 +47,7 @@ file(GLOB TEST_FILES
         unit/test_snowflake.cpp
         unit/test_name_ids.cpp
         unit/test_realtime_session.cpp
+        unit/test_sse_session.cpp
         unit/test_realtime_hub.cpp
         unit/test_change_log.cpp
         unit/test_email.cpp

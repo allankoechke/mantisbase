@@ -402,7 +402,8 @@ namespace mb
         [[nodiscard]] MbRealtimeDB *duk_rt() const;
         [[nodiscard]] MbMailer *duk_mailer() const;
         [[nodiscard]] MbMigrationSchemas *duk_schemas() const;
-        [[nodiscard]] MbScriptEntity *duk_entity(const std::string &entity_name) const;
+        /** Heap handle owned by the JavaScript wrapper until that object is collected. */
+        [[nodiscard]] std::shared_ptr<MbScriptEntity> duk_entity(const std::string &entity_name) const;
         [[nodiscard]] MbScriptingEngine *scripting() const { return m_scripting.get(); }
 #endif
 
