@@ -1,8 +1,16 @@
-@page docs_cpp_dev C++ Dev Package
+---
+title: C++ dev package
+description: Link against prebuilt MantisBase libraries and headers.
+group: embed
+order: 390
+label: C++ dev package
+---
 
 Use MantisBase as a prebuilt C++ library in your own application — no submodule, no waiting on a full source build. This guide covers downloading the package, wiring it into your build, and running your app.
 
 > Building from source or embedding via submodule instead? See the [Embedding Guide](embedding.md). For the server binary or Docker, see the [Installation Guide](installation.md).
+
+The [C++ API Docs](cpp:index) describe the classes in these headers, starting with [`MantisBase`](cpp:mb::MantisBase).
 
 ---
 

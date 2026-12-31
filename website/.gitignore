@@ -1,0 +1,8 @@
+node_modules/
+dist/
+dist-current/
+.astro/
+.cache/
+public/
+src/content/docs/
+src/generated/

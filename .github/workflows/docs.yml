@@ -4,75 +4,102 @@ on:
   push:
     tags:
       - 'v*'
+  repository_dispatch:
+    types: [sdk-updated]
   workflow_dispatch:
-    inputs:
-      ref:
-        description: 'Branch or tag to build docs from (default: default branch)'
-        required: false
-        type: string
+  schedule:
+    - cron: '20 4 * * *'
 
 permissions:
   contents: write
 
+concurrency:
+  group: docs-publish
+  cancel-in-progress: false
+
 jobs:
-  upload-docs:
-    # vX.Y.Z-alpha.N / -beta.N / -rc.N must not replace the published site.
-    # Manual runs still publish, unless the chosen ref is one of those tags.
-    if: >-
-      (
-        github.event_name == 'workflow_dispatch'
-        && !contains(github.event.inputs.ref, '-alpha.')
-        && !contains(github.event.inputs.ref, '-beta.')
-        && !contains(github.event.inputs.ref, '-rc.')
-      )
-      || (
-        github.event_name == 'push'
-        && !contains(github.ref_name, '-alpha.')
-        && !contains(github.ref_name, '-beta.')
-        && !contains(github.ref_name, '-rc.')
-      )
+  publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
+      # Build scripts always come from the default branch. Page content comes from the tags.
       - uses: actions/checkout@v5
         with:
-          submodules: recursive
-          fetch-depth: 1
-          ref: ${{ github.event.inputs.ref || github.ref }}
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          fetch-tags: true
 
-      - name: Install Doxygen (Ubuntu)
-        run: sudo apt-get update && sudo apt-get install -y doxygen graphviz uuid-dev
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: website/package-lock.json
 
-      - name: Configure CMake
-        run: cmake -B build -DMB_BUILD_DOCS=ON -S .
+      - uses: actions/setup-go@v5
+        with:
+          go-version: 'stable'
 
-      - name: Build Doxygen Docs
-        run: cmake --build build --target mantisbase-docs
+      - name: Install Doxygen
+        run: sudo apt-get update && sudo apt-get install -y doxygen
 
-      - name: Switch to pages branch and sync docs
-        env:
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Fetch published docs
+        run: git fetch origin gh-pages || true
+
+      - name: Stop when a daily check finds no SDK change
+        id: sdk
+        if: github.event_name == 'schedule'
         run: |
-          git config --global user.name "github-actions"
-          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          if git show origin/gh-pages:docs/_sdk-state.json > "$RUNNER_TEMP/sdk-state.json" 2>/dev/null; then
+            if node website/scripts/sdk-changed.mjs "$RUNNER_TEMP/sdk-state.json"; then
+              echo "changed=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "changed=false" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
 
-          # Fetch and checkout the 'gh-pages' branch (or create if missing)
+      - name: Install docs dependencies
+        if: github.event_name != 'schedule' || steps.sdk.outputs.changed == 'true'
+        working-directory: website
+        run: npm ci
+
+      - name: Build every docs version
+        if: github.event_name != 'schedule' || steps.sdk.outputs.changed == 'true'
+        working-directory: website
+        env:
+          MB_DOCS_SDK_FALLBACK: ${{ runner.temp }}/sdk-fallback
+        run: |
+          if git rev-parse --verify origin/gh-pages >/dev/null 2>&1; then
+            mkdir -p "$MB_DOCS_SDK_FALLBACK"
+            git archive origin/gh-pages docs/_sdk | tar -x -C "$MB_DOCS_SDK_FALLBACK" --strip-components=2 || true
+          fi
+          npm test
+          npm run build:all -- --out "$RUNNER_TEMP/site"
+          npm run check -- --dir "$RUNNER_TEMP/site" --warn
+
+      - name: Publish to gh-pages
+        if: github.event_name != 'schedule' || steps.sdk.outputs.changed == 'true'
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
           git fetch origin gh-pages || true
-          git switch gh-pages || git checkout --orphan gh-pages
-
-          # Copy CNAME record before deleting the directory (if present)
-          cp docs/CNAME build/docs/html/ 2>/dev/null || true
-
-          # Clean and copy new docs
+          if git rev-parse --verify origin/gh-pages >/dev/null 2>&1; then
+            git switch -C gh-pages origin/gh-pages
+          else
+            git switch --orphan gh-pages
+          fi
+          cname=""
+          if [ -f docs/CNAME ]; then cname=$(cat docs/CNAME); fi
           rm -rf docs
           mkdir -p docs
-          cp -r build/docs/html/* docs/
-
-          # Commit and push
+          cp -a "$RUNNER_TEMP/site/." docs/
+          if [ -n "$cname" ]; then printf '%s\n' "$cname" > docs/CNAME; fi
+          touch docs/.nojekyll
           git add docs
-
           if git diff --cached --quiet; then
-            echo "No changes to commit."
+            echo "No changes to publish."
           else
-            git commit -m "CI: Update Doxygen Docs"
+            git commit -m "docs: publish the versioned documentation site"
             git push origin gh-pages
           fi

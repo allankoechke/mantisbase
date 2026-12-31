@@ -1,0 +1,32 @@
+---
+import SocialIcons from '@astrojs/starlight/components/SocialIcons.astro';
+import manifest from '../generated/manifest.json';
+---
+
+<nav class="mb-topnav" aria-label="Main">
+  {manifest.nav.map((item) => <a href={item.href}>{item.label}</a>)}
+</nav>
+<SocialIcons />
+
+<style>
+  .mb-topnav {
+    display: flex;
+    gap: 1.1rem;
+    margin-inline-end: 0.5rem;
+  }
+  .mb-topnav a {
+    color: var(--mb-text-muted);
+    font-size: 0.9rem;
+    font-weight: 500;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .mb-topnav a:hover {
+    color: var(--mb-text);
+  }
+  @media (min-width: 50rem) and (max-width: 64rem) {
+    .mb-topnav {
+      display: none;
+    }
+  }
+</style>

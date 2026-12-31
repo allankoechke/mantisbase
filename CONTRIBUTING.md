@@ -75,7 +75,9 @@ Place test routes in `tests/scripting/main.mb.js` (loaded automatically via `scr
 | `MB_BUILD_SHARED_LIB` | OFF | Also produce a shared `libmantisbase` alongside the static library |
 | `MB_SCRIPTING_ENABLED` | ON | Enable JavaScript extensions via Duktape |
 | `MB_BUILD_BINDINGS` | OFF | Build the Python bindings (`bindings/python`); requires a shared library |
-| `MB_BUILD_DOCS` | ON | Generate Doxygen documentation |
+| `MB_BUILD_DOCS` | ON | Generate the C++ API docs with Doxygen. The published site is built from `website/` |
+
+To preview the docs site, run `npm install` and `npm run dev` in `website/`. See [website/README.md](website/README.md).
 | `MB_BUILD_WITH_ASAN` | ON | AddressSanitizer on Linux debug builds |
 
 ## Project layout
@@ -161,7 +163,7 @@ Search [existing issues](https://github.com/allankoechke/mantisbase/issues) firs
 - [Discord](https://discord.gg/9437XTKRvN) — chat and community discussion
 - [GitHub Discussions](https://github.com/allankoechke/mantisbase/discussions) — questions and ideas
 - [GitHub Issues](https://github.com/allankoechke/mantisbase/issues) — bugs and feature requests
-- [Documentation](https://allankoechke.github.io/mantisbase/) — guides and API reference
+- [Documentation](https://docs.mantisbase.com/latest/) — guides and API reference
 
 ## License
 

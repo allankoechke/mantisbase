@@ -2,9 +2,10 @@
 find_package(Doxygen)
 if(DOXYGEN_FOUND)
     include(FetchContent)
+    # Keep this version in sync with website/scripts/lib/cpp.mjs.
     FetchContent_Declare(
             doxygen-awesome-css
-            URL https://github.com/jothepro/doxygen-awesome-css/archive/refs/heads/main.zip
+            URL https://github.com/jothepro/doxygen-awesome-css/archive/refs/tags/v2.5.0.tar.gz
             DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     )
     FetchContent_MakeAvailable(doxygen-awesome-css)
@@ -16,24 +17,21 @@ if(DOXYGEN_FOUND)
     # Generate the Doxyfile
     set(DOXYFILE_IN ${CMAKE_CURRENT_SOURCE_DIR}/doc/Doxyfile.in)
     set(DOXYFILE_OUT ${CMAKE_CURRENT_BINARY_DIR}/Doxyfile)
-    set(DOXY_MAINPAGE ${CMAKE_SOURCE_DIR}/doc/QuickStart.md)
-    set(DOXYGEN_LOGO ${CMAKE_SOURCE_DIR}/assets/mantisbase.png)
+    set(DOXY_VERSION v${PROJECT_VERSION})
+    set(DOXY_OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/docs)
+    set(DOXY_THEME_DIR ${CMAKE_CURRENT_SOURCE_DIR}/website/doxygen)
+    set(DOXY_MAINPAGE ${DOXY_THEME_DIR}/mainpage.md)
+    set(DOXY_TAGFILE "")
+    file(MAKE_DIRECTORY ${DOXY_OUTPUT})
 
     configure_file(${DOXYFILE_IN} ${DOXYFILE_OUT} @ONLY)
 
     add_custom_target(mantisbase-docs
-            COMMAND ${DOXYGEN_EXECUTABLE} ${DOXYGEN_OUT}
+            COMMAND ${DOXYGEN_EXECUTABLE} ${DOXYFILE_OUT}
             WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
-            COMMENT "Generating API documentation with Doxygen"
+            COMMENT "Generating C++ API documentation with Doxygen"
             VERBATIM
-    )
-
-    add_custom_command(TARGET mantisbase-docs POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_directory
-            ${CMAKE_SOURCE_DIR}/assets
-            ${CMAKE_CURRENT_BINARY_DIR}/docs/html/assets
     )
 else()
     message("-- Doxygen not installed, skipping building docs")
 endif()
-

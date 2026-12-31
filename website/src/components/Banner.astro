@@ -1,0 +1,39 @@
+---
+import Default from '@astrojs/starlight/components/Banner.astro';
+import { current, linkTo } from '../lib/versions';
+
+const latest = current.versions.find((v) => v.kind === 'latest');
+const show = latest && (current.kind === 'older' || current.kind === 'prerelease');
+const href = latest ? linkTo(Astro.locals.starlightRoute.id, latest) : '';
+---
+
+{show && (
+  <div class:list={['mb-banner', current.kind]} role="note" data-pagefind-ignore>
+    {current.kind === 'older'
+      ? `You are reading the docs for ${current.version}, an older release.`
+      : `You are reading the docs for ${current.version}, a pre-release that may still change.`}
+    {' '}<a href={href}>Go to the latest stable docs ({latest.tag})</a>
+  </div>
+)}
+<Default />
+
+<style>
+  .mb-banner {
+    padding: 0.6rem 1rem;
+    text-align: center;
+    font-size: 0.9rem;
+    line-height: 1.5;
+    text-wrap: balance;
+    color: var(--sl-color-orange-high);
+    background: var(--sl-color-orange-low);
+  }
+  .mb-banner.prerelease {
+    color: var(--sl-color-purple-high);
+    background: var(--sl-color-purple-low);
+  }
+  a {
+    color: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+  }
+</style>
