@@ -1,0 +1,49 @@
+---
+import config from '../../site.config.mjs';
+import manifest from '../generated/manifest.json';
+import logo from '../../brand/logo.svg';
+---
+
+<div class="mb-title">
+  <a href={config.links.home} class="mb-brand" translate="no">
+    <img src={logo.src} alt="" width="28" height="28" />
+    <span>{config.title}</span>
+  </a>
+  <a href={manifest.base} class="mb-docs-link">Docs</a>
+</div>
+
+<style>
+  .mb-title {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-width: 0;
+  }
+  .mb-brand {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    color: var(--mb-text);
+    font-weight: 650;
+    font-size: 1.05rem;
+    letter-spacing: -0.02em;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .mb-docs-link {
+    color: var(--mb-text-faint);
+    font-size: 0.95rem;
+    text-decoration: none;
+    padding-inline-start: 0.6rem;
+    border-inline-start: 1px solid var(--mb-border-strong);
+    line-height: 1.2;
+  }
+  .mb-docs-link:hover {
+    color: var(--mb-text);
+  }
+  @media (max-width: 30rem) {
+    .mb-docs-link {
+      display: none;
+    }
+  }
+</style>

@@ -1,0 +1,27 @@
+---
+import Default from '@astrojs/starlight/components/MobileMenuFooter.astro';
+import manifest from '../generated/manifest.json';
+---
+
+<nav class="mb-mobile-nav" aria-label="Main">
+  {manifest.nav.map((item) => <a href={item.href}>{item.label}</a>)}
+</nav>
+<div class="mb-mobile-footer"><Default /></div>
+
+<style>
+  .mb-mobile-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.25rem;
+    padding-block: 1rem 0.5rem;
+    border-top: 1px solid var(--mb-border);
+  }
+  .mb-mobile-nav a {
+    color: var(--mb-text);
+    font-weight: 500;
+    text-decoration: none;
+  }
+  .mb-mobile-footer :global(.mb-topnav) {
+    display: none;
+  }
+</style>

@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.astro/
+.cache/
+public/
+src/content/docs/
+src/generated/
