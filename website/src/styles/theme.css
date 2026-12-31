@@ -136,6 +136,26 @@ h3 {
   display: none;
 }
 
+.mb-endpoint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.mb-method {
+  padding: 0.1rem 0.5rem;
+  border-radius: var(--mb-radius-sm);
+  font: 700 0.75rem/1.6 var(--mb-font-mono);
+  color: var(--mb-method, var(--mb-accent));
+  background: color-mix(in srgb, var(--mb-method, var(--mb-accent)) 15%, transparent);
+}
+.mb-method-get { --mb-method: #0f9d78; }
+.mb-method-post { --mb-method: var(--mb-accent); }
+.mb-method-put,
+.mb-method-patch { --mb-method: #c77d0a; }
+.mb-method-delete { --mb-method: #e0455a; }
+
 .mb-cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));

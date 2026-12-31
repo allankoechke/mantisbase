@@ -2395,7 +2395,7 @@ paths:
                             example: you@example.com
                           subject:
                             type: string
-                            example: MantisBase: Hey, it works!
+                            example: "MantisBase: Hey, it works!"
                           message:
                             type: string
                             example: If you are seeing this, the SMTP Settings are OK!

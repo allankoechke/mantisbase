@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import config from '../site.config.mjs';
@@ -7,6 +8,8 @@ import { describe, homePage, indexPages, loadGuides, rewriteLinks, tidyBody, url
 import { stringifyFrontmatter } from './lib/markdown.mjs';
 import { buildSidebar } from './lib/nav.mjs';
 import { splitLegacyPages } from './lib/split.mjs';
+import { openapiPages } from './lib/openapi.mjs';
+import { dtsPages } from './lib/dts.mjs';
 import { renderTabs } from './lib/tabs.mjs';
 import { CONTENT, copy, MANIFEST, PUBLIC, REPO, reset, WEBSITE, write } from './lib/paths.mjs';
 
@@ -27,10 +30,32 @@ async function prepare({ root, base, version, lenient }) {
   const moved = splitLegacyPages(pages);
   for (const p of pages) p.body = tidyBody(p.body);
 
-  const ctx = { root, base, lenient, problem, assets: new Map(), moved, ...indexPages(pages) };
-  for (const p of pages) p.body = renderTabs(rewriteLinks(p, ctx), (m) => problem(`${p.file}: ${m}`));
+  const assets = new Map();
+  const extras = {};
+  const addGroup = (group, label, generated) => {
+    if (!generated.length) return;
+    pages.push(...generated);
+    (extras[group] ??= []).push({ label, collapsed: true, items: generated.map((p) => ({ slug: p.slug, label: p.label })) });
+  };
+  const read = (rel) => (fs.existsSync(path.join(root, rel)) ? fs.readFileSync(path.join(root, rel), 'utf8') : null);
+  const spec = read('doc/openapi.yaml');
+  if (spec) {
+    assets.set('openapi.yaml', path.join(root, 'doc/openapi.yaml'));
+    addGroup('rest', 'Endpoint reference', openapiPages(spec, { base, repair: lenient }));
+  }
+  const dts = read('mantisbase.d.ts');
+  if (dts) {
+    assets.set('mantisbase.d.ts', path.join(root, 'mantisbase.d.ts'));
+    addGroup('scripting', 'API reference', dtsPages(dts, { base }));
+  }
 
-  const sidebar = buildSidebar(pages);
+  const ctx = { root, base, lenient, problem, assets, moved, ...indexPages(pages) };
+  for (const p of pages) {
+    if (p.source === 'openapi.yaml') p.body = rewriteLinks(p, { ...ctx, lenient: true, problem: (m) => console.warn(`warning: ${m}`) });
+    else if (!p.generated) p.body = renderTabs(rewriteLinks(p, ctx), (m) => problem(`${p.file}: ${m}`));
+  }
+
+  const sidebar = buildSidebar(pages, extras);
   pages.push(homePage(pages, { base, version }));
 
   reset(CONTENT);

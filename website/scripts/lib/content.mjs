@@ -109,6 +109,7 @@ export function rewriteLinks(page, ctx) {
     }
     if (/^(https?:|mailto:|tel:|\/\/)/i.test(href)) return undefined;
     if (/^[a-z][a-z0-9+.-]*:/i.test(href)) return broken(href, label, 'unknown link type');
+    if (page.generated && href.startsWith('/')) return undefined;
 
     const [rawPath, rawAnchor] = href.split('#');
     let anchor = rawAnchor;
