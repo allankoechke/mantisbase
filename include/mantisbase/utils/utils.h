@@ -386,10 +386,11 @@ namespace mb {
     /**
      * @brief Parse an entity date/time filter or write value into UTC `std::tm`.
      *
-     * Accepts `YYYY-MM-DD`, `YYYY-MM-DDTHH:MM:SS`, a space instead of `T`,
-     * optional fractional seconds, and a trailing `Z` or numeric offset.
-     * Date-only values use `00:00:00`. Throws `MbException(400)` when the
-     * value cannot be parsed.
+     * Accepts `YYYY-MM-DD`, `YYYY-MM-DDTHH:MM`, `YYYY-MM-DDTHH:MM:SS`, a space
+     * instead of `T`, optional fractional seconds, and a trailing `Z` or numeric
+     * offset. Date-only values use `00:00:00` and fractional seconds are dropped.
+     * Throws `MbException(400)` when the value cannot be parsed or is not a real
+     * calendar date.
      */
     MANTISBASE_API std::tm parseEntityDateTime(const std::string &value);
 

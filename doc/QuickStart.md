@@ -84,7 +84,7 @@ curl -X POST http://localhost:7070/api/v1/schemas \
       "list": {"mode": "public", "expr": ""},
       "get": {"mode": "public", "expr": ""},
       "add": {"mode": "auth", "expr": ""},
-      "update": {"mode": "custom", "expr": "auth.id == req.body.author_id"},
+      "update": {"mode": "custom", "expr": "@auth.user.email_verified == true"},
       "delete": {"mode": "", "expr": ""}
     }
   }'
@@ -148,7 +148,7 @@ Each entity defines per-operation access rules:
 | `"public"` | Open to everyone |
 | `"auth"` | Any authenticated user; optional `entity` filter restricts auth entity |
 | `""` (empty) | Admin only |
-| `"custom"` | JavaScript expression — e.g. `auth.id == req.body.author_id` |
+| `"custom"` | mbs expression — e.g. `@auth.id == @req.body.author_id` |
 
 See [Access Rules](rules.md) for details.
 
@@ -178,7 +178,7 @@ mantisbase --dev serve
 
 # PostgreSQL database
 mantisbase --db postgresql \
-  --db_url "dbname=mantis host=localhost user=postgres password=pass" \
+  --db-url "dbname=mantis host=localhost user=postgres password=pass" \
   serve
 ```
 
@@ -192,9 +192,9 @@ Set `MB_JWT_SECRET` in production. See [CLI Reference](cmd.md) for all options.
 2. [Authentication API](auth.md) — MbAuth endpoints, API keys, OAuth
 3. [Access Rules](rules.md) — Permission system
 4. [File Handling](files.md) — Upload, serve, and delete files
-5. [Embedding Guide](embedding.md) — Use MantisBase as a C++ library
-6. [Scripting Guide](scripting.md) — JavaScript extensions for custom routes
-7. [Python Bindings](python.md) — Embed the server and call it from Python
+5. [Scripting Guide](scripting.md) — First-class JavaScript extensions and migrations
+6. [Embedding Guide](embedding.md) — Use MantisBase as a C++ library
+7. [Python Bindings](python.md) — Secondary embedding; Python can also load the JS scripts
 8. [Docker Guide](docker.md) — Container deployment
 
 ---
@@ -212,6 +212,6 @@ Set `MB_JWT_SECRET` in production. See [CLI Reference](cmd.md) for all options.
 - [Access Rules](rules.md) — Permission system guide
 - [Embedding Guide](embedding.md) — Use as a C++ library
 - [File Handling](files.md) — File upload and serving
-- [Scripting Guide](scripting.md) — JavaScript extensions
+- [Scripting Guide](scripting.md) — First-class JavaScript extensions and migrations
 - [Python Bindings](python.md) — `pip install mantisbase`
 - [Docker Guide](docker.md) — Running in containers

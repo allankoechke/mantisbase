@@ -4,9 +4,11 @@
 #include "../include/mantisbase/core/models/entity_schema.h"
 #include "../include/mantisbase/core/models/access_rules.h"
 #include "../include/mantisbase/core/api_keys.h"
+#include "../include/mantisbase/core/api_key_permissions.h"
 #include "../include/mantisbase/core/expr_evaluator.h"
 #include "../include/mantisbase/core/metrics.h"
 #include "../include/mantisbase/utils/crypto_utils.h"
+#include "models/list_rule.h"
 #include <unordered_map>
 #include <deque>
 #include <chrono>
@@ -71,10 +73,33 @@ namespace mb {
             return auth;
         }
 
+        // Stored row for `@record`, or null. Handlers trim ids the same way.
+        json loadRuleRecord(const MbEntity &entity, const std::string &raw_id) {
+            const auto id = trim(raw_id);
+            if (id.empty()) return nullptr;
+            auto record = entity.read(id);
+            return record.has_value() ? std::move(*record) : json(nullptr);
+        }
+
+        // Items of a batch request, or an empty array when the handler will reject the body.
+        json batchRuleItems(const MbRequest &req) {
+            const auto &[parsed, err] = req.bodyAsJson();
+            json items = json::array();
+            if (!err.empty()) return items;
+            if (parsed.is_array()) {
+                items = parsed;
+            } else if (parsed.is_object() && parsed.contains("records") && parsed["records"].is_array()) {
+                items = parsed["records"];
+            } else if (parsed.is_object() && parsed.contains("ids") && parsed["ids"].is_array()) {
+                items = parsed["ids"];
+            }
+            return static_cast<int>(items.size()) <= MAX_BATCH_SIZE ? items : json::array();
+        }
+
         MbHandlerResponse checkEntityAccess(MbRequest &req, const MbResponse &res, const std::string &entity_name,
-                                            const std::string &trace_msg) {
+                                            const std::string &trace_msg, const bool filters_rows = false) {
             try {
-                const auto entity = req.mbApp().entity(entity_name);
+                const auto entity = req.mbApp().entityPtr(entity_name);
                 const auto &auth = req.get<json>("auth", json::object());
                 const auto method = req.method();
 
@@ -92,52 +117,80 @@ namespace mb {
 
                 const MbAccessRule rule = method == "GET"
                                             ? (req.hasPathParam("id")
-                                                   ? entity.getRule()
-                                                   : entity.listRule())
+                                                   ? entity->getRule()
+                                                   : entity->listRule())
                                             : method == "POST"
-                                                  ? entity.addRule()
+                                                  ? entity->addRule()
                                                   : method == "PATCH"
-                                                        ? entity.updateRule()
-                                                        : entity.deleteRule();
+                                                        ? entity->updateRule()
+                                                        : entity->deleteRule();
 
                 if (req.isAdminAuth()) {
                     return MbHandlerResponse::Unhandled;
                 }
 
                 const auto &verification = req.get<json>("verification", json::object());
-                const MbAccessEvalContext ctx{.auth = auth, .verification = verification, .req = &req};
-                auto result = evaluateAccessRule(rule, ctx);
+                const bool reads_record = ruleReadsRecord(rule);
+
+                // Form fields are written like JSON fields, so the rule has to see them.
+                std::optional<json> form_body;
+                if (rule.mode() == "custom" && req.isMultipartFormData()) {
+                    try {
+                        req.parseFormDataToEntity(*entity);
+                        form_body = req.jsonBody();
+                    } catch (const std::exception &) {
+                        // The route handler rejects the malformed form.
+                    }
+                }
+
+                const auto evaluate = [&](const json *record, const json *body) {
+                    return evaluateAccessRule(rule, {
+                                                  .auth = auth, .verification = verification, .req = &req,
+                                                  .record = record, .body = body
+                                              });
+                };
+
+                auto result = MbAccessEvalResult::DenyForbidden;
                 const bool batch_route = req.path().rfind("/api/v1/batch/entities/", 0) == 0;
-                if (batch_route && rule.mode() == "custom" && !req.isAdminAuth()) {
-                    const auto &[parsed, err] = req.bodyAsJson();
-                    json items = json::array();
-                    if (err.empty() && parsed.is_array()) {
-                        items = parsed;
-                    } else if (err.empty() && parsed.is_object() && parsed.contains("records") &&
-                               parsed["records"].is_array()) {
-                        items = parsed["records"];
-                    } else if (err.empty() && parsed.is_object() && parsed.contains("ids") &&
-                               parsed["ids"].is_array()) {
-                        items = parsed["ids"];
-                    }
-                    if (!items.empty() && static_cast<int>(items.size()) <= MAX_BATCH_SIZE) {
-                        result = MbAccessEvalResult::Allow;
-                        for (const auto &item: items) {
-                            json body = json::object();
-                            if (item.is_object()) {
-                                body = item;
-                            } else if (item.is_string()) {
-                                body = {{"id", item.get<std::string>()}};
-                            }
-                            const auto vars = buildAccessExprVars(
-                                auth, req.remoteAddr(), static_cast<int>(req.remotePort()),
-                                req.localAddr(), static_cast<int>(req.localPort()), body);
-                            if (!Expr::eval(rule.expr(), vars)) {
-                                result = MbAccessEvalResult::DenyForbidden;
-                                break;
-                            }
+                const auto items = batch_route && rule.mode() == "custom" ? batchRuleItems(req) : json::array();
+                if (!items.empty()) {
+                    result = MbAccessEvalResult::Allow;
+                    for (const auto &item: items) {
+                        const json body = item.is_string() ? json{{"id", item}} : item.is_object() ? item : json::object();
+                        json record;
+                        if (reads_record && method != "POST") {
+                            const auto id = body.contains("id") && body["id"].is_string()
+                                                ? body["id"].get<std::string>()
+                                                : std::string{};
+                            record = loadRuleRecord(*entity, id);
+                            // The handler reports missing rows for each item.
+                            if (record.is_null() && !req.isGuestAuth()) continue;
                         }
+                        result = evaluate(&record, &body);
+                        if (result != MbAccessEvalResult::Allow) break;
                     }
+                } else if (reads_record && method == "GET" && !req.hasPathParam("id")) {
+                    result = filters_rows
+                                 ? evaluateListAccess(*entity, rule,
+                                                      {.auth = auth, .verification = verification, .req = &req})
+                                 : deniedResult(auth);
+                } else if (reads_record && method != "POST" && !batch_route) {
+                    const auto id = req.hasPathParam("id") ? trim(req.pathParamValue("id")) : std::string{};
+                    const auto record = loadRuleRecord(*entity, id);
+                    if (!record.is_null()) {
+                        result = evaluate(&record, form_body ? &*form_body : nullptr);
+                    } else if (id.empty() || req.isGuestAuth()) {
+                        result = deniedResult(auth);
+                    } else {
+                        res.sendJSON(404, {
+                                         {"data", json::object()},
+                                         {"status", 404},
+                                         {"error", "Resource not found!"}
+                                     });
+                        return MbHandlerResponse::Handled;
+                    }
+                } else {
+                    result = evaluate(nullptr, form_body ? &*form_body : nullptr);
                 }
                 if (result == MbAccessEvalResult::Allow) {
                     return MbHandlerResponse::Unhandled;
@@ -198,23 +251,34 @@ namespace mb {
 
                         if (key_info.has_value()) {
                             auto &info = key_info.value();
-                            auth["type"] = "user";
-                            auth["id"] = info["user_id"];
-                            auth["entity"] = info["entity_name"];
-                            auth["auth_method"] = "api_key";
+                            const auto entity_name = info["entity_name"].get<std::string>();
+                            const auto user_id = info["user_id"].get<std::string>();
+                            if (!req.mbApp().auth().apiKey().ownerExists(entity_name, user_id)) {
+                                req.set("auth", auth);
+                                req.set("verification", json::object());
+                                return MbHandlerResponse::Unhandled;
+                            }
 
-                            // Hydrate user record
+                            auth["type"] = entity_name == "mb_admins" ? "admin" : "user";
+                            auth["id"] = user_id;
+                            auth["entity"] = entity_name;
+                            auth["auth_method"] = "api_key";
+                            auth["permissions"] = info.value("permissions", json::array());
+
                             try {
-                                auto entity_name = info["entity_name"].get<std::string>();
-                                auth["type"] = entity_name == "mb_admins" ? "admin" : "user";
-                                auto user_id = info["user_id"].get<std::string>();
-                                const auto user_entity = req.mbApp().entity(entity_name);
-                                if (auto user = user_entity.read(user_id); user.has_value()) {
+                                const auto user_entity = req.mbApp().entityPtr(entity_name);
+                                if (auto user = user_entity->read(user_id); user.has_value()) {
                                     auto u = user.value();
-                                    user_entity.omitHiddenFields(u);
+                                    user_entity->omitHiddenFields(u);
                                     auth["user"] = u;
                                 }
                             } catch (...) {
+                            }
+
+                            if (auth["user"].is_null() || !auth["user"].is_object()) {
+                                req.set("auth", auth);
+                                req.set("verification", json::object());
+                                return MbHandlerResponse::Unhandled;
                             }
 
                             req.set("auth", auth);
@@ -240,6 +304,27 @@ namespace mb {
                 std::cout << "Failed to get access token: " << e.what() << std::endl;
                 throw MbException(500, "An internal error occurred.");
             }
+        };
+    }
+
+    MbMiddlewareFn enforceApiKeyPermissions() {
+        return [](MbRequest &req, const MbResponse &res) {
+            const auto auth = req.get<json>("auth", json::object());
+            if (!auth.contains("auth_method") || !auth["auth_method"].is_string() ||
+                auth["auth_method"].get<std::string>() != "api_key") {
+                return MbHandlerResponse::Unhandled;
+            }
+
+            const auto permissions = auth.value("permissions", json::array());
+            if (const auto denied = apiKeyRequestDenied(permissions, req.method(), req.path())) {
+                res.sendJSON(403, {
+                                 {"status", 403},
+                                 {"data", json::object()},
+                                 {"error", *denied}
+                             });
+                return MbHandlerResponse::Handled;
+            }
+            return MbHandlerResponse::Unhandled;
         };
     }
 
@@ -277,8 +362,8 @@ namespace mb {
                 auth["auth_method"] = "jwt";
 
                 try {
-                    const auto user_entity = req.mbApp().entity(user_table);
-                    if (const auto user = user_entity.read(user_id); user.has_value()) {
+                    const auto user_entity = req.mbApp().entityPtr(user_table);
+                    if (const auto user = user_entity->read(user_id); user.has_value()) {
                         auth["user"] = user.value();
                     }
                 } catch (...) {
@@ -341,8 +426,8 @@ namespace mb {
                 return MbHandlerResponse::Handled;
             }
 
-            const auto entity = req.mbApp().entity(entity_name);
-            if (entity.isSystem() || !entity.hasApi() || entity.type() != "auth") {
+            const auto entity = req.mbApp().entityPtr(entity_name);
+            if (entity->isSystem() || !entity->hasApi() || entity->type() != "auth") {
                 res.sendJSON(404, entityRouteNotFoundResponse(req.method(), req.path()));
                 return MbHandlerResponse::Handled;
             }
@@ -364,8 +449,8 @@ namespace mb {
                 return MbHandlerResponse::Handled;
             }
 
-            const auto entity = req.mbApp().entity(entity_name);
-            if (entity.isSystem() || !entity.hasApi()) {
+            const auto entity = req.mbApp().entityPtr(entity_name);
+            if (entity->isSystem() || !entity->hasApi()) {
                 res.sendJSON(404, entityRouteNotFoundResponse(req.method(), req.path()));
                 return MbHandlerResponse::Handled;
             }
@@ -377,8 +462,8 @@ namespace mb {
     MbMiddlewareFn rejectViewMutations() {
         return [](const MbRequest &req, const MbResponse &res) {
             const auto entity_name = trim(req.pathParamValue("entity_name"));
-            const auto entity = req.mbApp().entity(entity_name);
-            if (entity.type() == "view") {
+            const auto entity = req.mbApp().entityPtr(entity_name);
+            if (entity->type() == "view") {
                 res.sendJSON(400, {
                                  {"status", 400},
                                  {"data", json::object()},
@@ -391,11 +476,11 @@ namespace mb {
         };
     }
 
-    MbMiddlewareFn hasEntityAccess() {
+    MbMiddlewareFn hasEntityAccess(const bool filters_rows) {
         std::string msg = MB_FUNC();
-        return [msg](MbRequest &req, const MbResponse &res) {
+        return [msg, filters_rows](MbRequest &req, const MbResponse &res) {
             const auto entity_name = trim(req.pathParamValue("entity_name"));
-            return checkEntityAccess(req, res, entity_name, msg);
+            return checkEntityAccess(req, res, entity_name, msg, filters_rows);
         };
     }
 

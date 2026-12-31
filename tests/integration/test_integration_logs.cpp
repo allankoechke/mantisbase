@@ -3,6 +3,7 @@
 #include "../common/test_config.h"
 #include "../common/test_http_client.h"
 #include "../../include/mantisbase/utils/utils.h"
+#include "../../include/mantisbase/core/logger/log_database.h"
 
 #include <gtest/gtest.h>
 #include <soci/soci.h>
@@ -147,4 +148,26 @@ TEST_F(IntegrationLogsTest, MessageColumnIsNotIndexed) {
 
     EXPECT_EQ(message_idx, 0);
     EXPECT_EQ(level_idx, 1);
+}
+
+TEST_F(IntegrationLogsTest, RetentionDeletesOnlyExpiredLogs) {
+    const auto marker = "retain-" + mb::generateShortId(10);
+    mantis().logger().warn("Test", marker + "-old", "details");
+    mantis().logger().warn("Test", marker + "-new", "details");
+    ASSERT_TRUE(mantis().logger().flush());
+
+    {
+        const auto path = (std::filesystem::path(mantis().dataDir()) / "mantis_logs.db").string();
+        soci::session sql(soci::sqlite3, std::format("db={} timeout=5", path));
+        const std::string old_message = marker + "-old";
+        sql << "UPDATE mb_logs SET created_at = created_at - 3 * 86400 WHERE message = :m", soci::use(old_message);
+    }
+
+    mantis().logger().logsDb().deleteOldLogs(5);
+    EXPECT_EQ(fetchLogs("level=warn&search=" + marker)["data"]["items"].size(), 2u);
+
+    mantis().logger().logsDb().deleteOldLogs(2);
+    const auto items = fetchLogs("level=warn&search=" + marker)["data"]["items"];
+    ASSERT_EQ(items.size(), 1u);
+    EXPECT_EQ(items[0]["message"], marker + "-new");
 }

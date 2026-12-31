@@ -5,11 +5,14 @@
 #include "../../../include/mantisbase/core/exceptions.h"
 #include "../../../include/mantisbase/utils/utils.h"
 #include "../../../include/mantisbase/utils/uuidv7.h"
-#include "entity_query.h"
+#include "mantisbase/core/models/entity_query.h"
+#include "list_rule.h"
 #include "mantisbase/core/models/entity_expand.h"
 #include "mantisbase/utils/soci_wrappers.h"
 #include "mantisbase/utils/field_crypto.h"
 #include "mantisbase/core/realtime.h"
+#include "mantisbase/core/auth.h"
+#include "mantisbase/core/api_keys.h"
 
 #include <sstream>
 
@@ -179,7 +182,7 @@ namespace mb {
         throw MbException(500, "Failed to create record after id collision retries.");
     }
 
-    EntityListPage MbEntity::listPage(const json &opts) const {
+    EntityListPage MbEntity::listPage(const json &opts, const MbListRuleFilter *rule) const {
         const auto &sql = mbApp().db().session();
         int limit = 50;
         std::string after;
@@ -206,6 +209,11 @@ namespace mb {
 
         soci::values binds;
         auto where_clause = buildFilterWhere(*this, filter_obj, binds);
+        if (rule != nullptr) {
+            const auto visible = buildListRuleWhere(*this, rule->expr, rule->vars, binds);
+            if (visible.never) return {};
+            where_clause = combineWhere(where_clause, visible.where);
+        }
 
         if (!after.empty()) {
             std::string keyset;
@@ -213,9 +221,17 @@ namespace mb {
                 keyset = sqlIdentifier("id") + (sort.front().desc ? " < :after" : " > :after");
                 binds.set("after", after);
             } else {
+                // The cursor row must be visible too, or its sort values could be probed.
                 soci::row cursor_row;
-                *sql << std::format("SELECT * FROM {} WHERE id = :id", sqlIdentifier(name())), soci::use(after),
-                        soci::into(cursor_row);
+                soci::values cursor_binds;
+                std::string cursor_where = " WHERE id = :cursor";
+                if (rule != nullptr) {
+                    cursor_where = combineWhere(
+                        cursor_where, buildListRuleWhere(*this, rule->expr, rule->vars, cursor_binds).where);
+                }
+                cursor_binds.set("cursor", after);
+                *sql << std::format("SELECT {} FROM {}{}", buildCursorSelectSql(sort), sqlIdentifier(name()), cursor_where),
+                        soci::use(cursor_binds), soci::into(cursor_row);
                 if (!sql->got_data()) {
                     throw MbException(400, "Invalid cursor.");
                 }
@@ -225,8 +241,8 @@ namespace mb {
             where_clause = combineWhere(where_clause, keyset);
         }
 
-        std::string query = "SELECT * FROM " + sqlIdentifier(name()) + where_clause + buildOrderBySql(sort) +
-                            " LIMIT :limit";
+        std::string query = "SELECT " + buildEntitySelectSql(*this, projected, expand_fields) + " FROM " + sqlIdentifier(name()) +
+                            where_clause + buildOrderBySql(sort) + " LIMIT :limit";
         binds.set("limit", fetch_limit);
 
         const soci::rowset<soci::row> rs = (sql->prepare << query, soci::use(binds));
@@ -266,8 +282,14 @@ namespace mb {
         // Get a soci::session from the pool
         const auto sql = mbApp().db().session();
 
+        const auto expand = expandFromOpts(opts);
+        const auto expand_fields = expand.empty() ? std::vector<std::string>{} : parseExpandParam(*this, expand);
+        const auto projected = parseFieldsOpt(*this, opts);
+
         soci::row r; // To hold read data
-        *sql << std::format("SELECT * FROM {} WHERE id = :id", sqlIdentifier(name())), soci::use(id), soci::into(r);
+        *sql << std::format("SELECT {} FROM {} WHERE id = :id", buildEntitySelectSql(*this, projected, expand_fields),
+                            sqlIdentifier(name())),
+                soci::use(id), soci::into(r);
 
         // If no data was found, return a std::nullopt
         if (!sql->got_data()) return std::nullopt; // 404
@@ -277,9 +299,6 @@ namespace mb {
 
         const bool keep_password = optsFlag(opts, "keep_passwords");
         redactSensitiveFields(record, keep_password, optsFlag(opts, "decrypt_secrets"));
-        const auto expand = expandFromOpts(opts);
-        const auto expand_fields = expand.empty() ? std::vector<std::string>{} : parseExpandParam(*this, expand);
-        const auto projected = parseFieldsOpt(*this, opts);
         if (!expand_fields.empty()) {
             Records expanded{record};
             expandEntityRecordsTrusted(mbApp(), *this, expanded, expand);
@@ -482,6 +501,10 @@ namespace mb {
         // Remove from DB
         *sql << std::format("DELETE FROM {} WHERE id = :id", sqlIdentifier(name())), soci::use(id);
         tr.commit();
+
+        if (type() == "auth" || name() == "mb_admins") {
+            mbApp().auth().apiKey().revokeOwner(name(), id);
+        }
 
         // Wake the realtime worker to deliver the change immediately.
         mbApp().rt().notifyChange();

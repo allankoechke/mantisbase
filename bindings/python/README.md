@@ -1,6 +1,6 @@
 # mantisbase (Python)
 
-Python bindings for [MantisBase](https://github.com/allankoechke/mantisbase), a C++20 backend-as-a-service. Import it and drive the server, database, auth, files, and realtime API from Python.
+Python bindings for [MantisBase](https://github.com/allankoechke/mantisbase), a C++20 backend-as-a-service. This is the secondary embedding path: import the package and drive the server, database, auth, files, and realtime API from Python. JavaScript stays first-class for in-process extensions and migrations; set `scripts_dir` if the Python app should load those same scripts.
 
 ```bash
 pip install mantisbase

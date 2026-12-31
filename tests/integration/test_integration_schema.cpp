@@ -270,6 +270,44 @@ TEST_F(IntegrationSchemaTest, UpdateSchema) {
     EXPECT_GT(response["data"]["schema"]["fields"].size(), 2);
 }
 
+TEST_F(IntegrationSchemaTest, HeldEntitySurvivesSchemaUpdate) {
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+    const nlohmann::json schema = {
+        {"name", "test_schema_update"},
+        {"type", "base"},
+        {"fields", nlohmann::json::array({
+            {{"name", "title"}, {"type", "string"}, {"required", true}}
+        })}
+    };
+    auto created = client->Post("/api/v1/schemas", headers, schema.dump(), "application/json");
+    ASSERT_TRUE(created != nullptr);
+    ASSERT_EQ(created->status, 201) << created->body;
+
+    const auto held = mantis().entityPtr("test_schema_update");
+    ASSERT_TRUE(held != nullptr);
+    const auto held_fields = held->fields().size();
+
+    auto row = client->Post("/api/v1/entities/test_schema_update", headers,
+                            nlohmann::json{{"title", "Kept"}}.dump(), "application/json");
+    ASSERT_TRUE(row != nullptr);
+    ASSERT_EQ(row->status, 201) << row->body;
+
+    const nlohmann::json updates = {
+        {"fields", nlohmann::json::array({
+            {{"name", "note"}, {"type", "string"}}
+        })}
+    };
+    auto patched = client->Patch("/api/v1/schemas/test_schema_update", headers, updates.dump(), "application/json");
+    ASSERT_TRUE(patched != nullptr);
+    ASSERT_EQ(patched->status, 200) << patched->body;
+
+    EXPECT_EQ(held->fields().size(), held_fields);
+    const auto listed = held->list();
+    ASSERT_EQ(listed.size(), 1u);
+    EXPECT_EQ(listed.front()["title"], "Kept");
+    EXPECT_GT(mantis().entity("test_schema_update").fields().size(), held_fields);
+}
+
 TEST_F(IntegrationSchemaTest, DeleteSchema) {
     const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
 
@@ -352,11 +390,17 @@ TEST_F(IntegrationSchemaTest, ViewEntityCreateListRejectAndDelete) {
         {"name", "test_view_posts"},
         {"type", "view"},
         {"rules", TestHelpers::publicAccessRules()},
-        {"view_query", "SELECT id, title FROM test_view_base WHERE published = 1"}
+        {"view_query", "SELECT id, title, published FROM test_view_base WHERE published = 1"}
     };
     auto viewRes = client->Post("/api/v1/schemas", headers, view.dump(), "application/json");
     ASSERT_TRUE(viewRes != nullptr);
     ASSERT_EQ(viewRes->status, 201);
+
+    auto createHidden = client->Post("/api/v1/entities/test_view_base", headers,
+                                     nlohmann::json({{"title", "Hidden"}, {"published", false}}).dump(),
+                                     "application/json");
+    ASSERT_TRUE(createHidden != nullptr);
+    ASSERT_EQ(createHidden->status, 201);
 
     auto listRes = client->Get("/api/v1/entities/test_view_posts", headers);
     ASSERT_TRUE(listRes != nullptr);
@@ -365,6 +409,27 @@ TEST_F(IntegrationSchemaTest, ViewEntityCreateListRejectAndDelete) {
     ASSERT_TRUE(listBody.contains("data") && listBody["data"].contains("items"));
     ASSERT_TRUE(listBody["data"]["items"].is_array());
     EXPECT_GE(listBody["data"]["items"].size(), 1);
+
+    auto filtered = client->Get(R"(/api/v1/entities/test_view_posts?filter={"title":"Hello"})", headers);
+    ASSERT_TRUE(filtered != nullptr);
+    ASSERT_EQ(filtered->status, 200) << filtered->body;
+    auto filteredBody = nlohmann::json::parse(filtered->body);
+    ASSERT_TRUE(filteredBody["data"]["items"].is_array());
+    ASSERT_EQ(filteredBody["data"]["items"].size(), 1u);
+    EXPECT_EQ(filteredBody["data"]["items"][0]["title"], "Hello");
+
+    auto sorted = client->Get("/api/v1/entities/test_view_posts?sort=title:desc&fields=title", headers);
+    ASSERT_TRUE(sorted != nullptr);
+    ASSERT_EQ(sorted->status, 200) << sorted->body;
+    auto sortedBody = nlohmann::json::parse(sorted->body);
+    ASSERT_EQ(sortedBody["data"]["items"].size(), 1u);
+    EXPECT_TRUE(sortedBody["data"]["items"][0].contains("id"));
+    EXPECT_EQ(sortedBody["data"]["items"][0]["title"], "Hello");
+    EXPECT_FALSE(sortedBody["data"]["items"][0].contains("published"));
+
+    auto unknown = client->Get(R"(/api/v1/entities/test_view_posts?filter={"missing":"x"})", headers);
+    ASSERT_TRUE(unknown != nullptr);
+    EXPECT_EQ(unknown->status, 400) << unknown->body;
 
     auto deleteRow = client->Delete("/api/v1/entities/test_view_posts/some-id", headers);
     ASSERT_TRUE(deleteRow != nullptr);
@@ -390,9 +455,9 @@ TEST_F(IntegrationSchemaTest, SchemaWithAccessRules) {
             "rules", {
                 {"list", {{"mode", "public"}}},
                 {"get", {{"mode", "auth"}}},
-                {"add", {{"mode", "custom"}, {"expr", "auth.id != null"}}},
+                {"add", {{"mode", "custom"}, {"expr", "@auth.id != null"}}},
                 {"update", {{"mode", ""}}},
-                {"delete", {{"mode", "custom"}, {"expr", "auth.entity == 'mb_admins'"}}},
+                {"delete", {{"mode", "custom"}, {"expr", "@auth.entity == 'mb_admins'"}}},
             },
         },
         {
@@ -411,9 +476,92 @@ TEST_F(IntegrationSchemaTest, SchemaWithAccessRules) {
     auto response = nlohmann::json::parse(res->body);
     EXPECT_EQ(response["data"]["schema"]["rules"]["list"]["mode"], "public");
     EXPECT_EQ(response["data"]["schema"]["rules"]["add"]["mode"], "custom");
-    EXPECT_EQ(response["data"]["schema"]["rules"]["add"]["expr"], "auth.id != null");
+    EXPECT_EQ(response["data"]["schema"]["rules"]["add"]["expr"], "@auth.id != null");
 
     client->Delete("/api/v1/schemas/test_schema_rules", headers);
+}
+
+TEST_F(IntegrationSchemaTest, InvalidRuleExpressionsAreRejected) {
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+    const auto custom = [](const std::string &expr) {
+        return nlohmann::json{{"mode", "custom"}, {"expr", expr}};
+    };
+    nlohmann::json schema = {
+        {"name", "test_schema_rules"},
+        {"type", "base"},
+        {"rules", {{"add", custom("auth.id != null")}}},
+        {"fields", nlohmann::json::array({{{"name", "title"}, {"type", "string"}}})}
+    };
+
+    auto res = client->Post("/api/v1/schemas", headers, schema.dump(), "application/json");
+    ASSERT_TRUE(res != nullptr);
+    EXPECT_EQ(res->status, 400) << res->body;
+
+    schema["rules"]["add"] = custom("@auth.id != null");
+    res = client->Post("/api/v1/schemas", headers, schema.dump(), "application/json");
+    ASSERT_TRUE(res != nullptr);
+    ASSERT_EQ(res->status, 201) << res->body;
+    const auto created = nlohmann::json::parse(res->body)["data"];
+
+    const nlohmann::json bad = {{"rules", {{"update", custom("@auth.idd == 'x'")}}}};
+    res = client->Patch("/api/v1/schemas/test_schema_rules", headers, bad.dump(), "application/json");
+    ASSERT_TRUE(res != nullptr);
+    EXPECT_EQ(res->status, 400) << res->body;
+
+    // A legacy expression already in storage still loads and survives unrelated updates.
+    nlohmann::json stored = created["schema"];
+    stored["rules"]["list"] = custom("auth.id != null");
+    const auto id = created["id"].get<std::string>();
+    {
+        const auto sql = mantis().db().session();
+        *sql << "UPDATE mb_tables SET schema = :schema WHERE id = :id", soci::use(stored), soci::use(id);
+    }
+
+    res = client->Get("/api/v1/schemas/test_schema_rules", headers);
+    ASSERT_TRUE(res != nullptr);
+    EXPECT_EQ(res->status, 200) << res->body;
+
+    const nlohmann::json unrelated = {
+        {"rules", {{"list", custom("auth.id != null")}, {"get", custom("@record.title == 'x'")}}}
+    };
+    res = client->Patch("/api/v1/schemas/test_schema_rules", headers, unrelated.dump(), "application/json");
+    ASSERT_TRUE(res != nullptr);
+    EXPECT_EQ(res->status, 200) << res->body;
+
+    const nlohmann::json changed = {{"rules", {{"list", custom("auth.id == null")}}}};
+    res = client->Patch("/api/v1/schemas/test_schema_rules", headers, changed.dump(), "application/json");
+    ASSERT_TRUE(res != nullptr);
+    EXPECT_EQ(res->status, 400) << res->body;
+
+    client->Delete("/api/v1/schemas/test_schema_rules", headers);
+}
+
+TEST_F(IntegrationSchemaTest, RuleCheckEndpoint) {
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+    const nlohmann::json body = {
+        {"expr", "auth.id != null"},
+        {"record", true},
+        {"fields", nlohmann::json::array({{{"name", "title"}, {"type", "string"}}})}
+    };
+
+    auto guest = client->Post("/api/v1/rules/check", body.dump(), "application/json");
+    ASSERT_TRUE(guest != nullptr);
+    EXPECT_EQ(guest->status, 401) << guest->body;
+
+    auto res = client->Post("/api/v1/rules/check", headers, body.dump(), "application/json");
+    ASSERT_TRUE(res != nullptr);
+    ASSERT_EQ(res->status, 200) << res->body;
+    const auto data = nlohmann::json::parse(res->body)["data"];
+    EXPECT_FALSE(data["valid"].get<bool>());
+    ASSERT_FALSE(data["diagnostics"].empty());
+    EXPECT_EQ(data["diagnostics"][0]["code"], "bare-identifier");
+    EXPECT_EQ(data["diagnostics"][0]["fix"]["replacement"], "@auth");
+    EXPECT_FALSE(data["catalog"].empty());
+    EXPECT_EQ(data["schema"]["record"]["fields"]["title"], "string");
+
+    res = client->Post("/api/v1/rules/check", headers, nlohmann::json{{"expr", 1}}.dump(), "application/json");
+    ASSERT_TRUE(res != nullptr);
+    EXPECT_EQ(res->status, 400) << res->body;
 }
 
 namespace {
@@ -714,6 +862,145 @@ TEST_F(IntegrationSchemaTest, ValidIndexIsCreatedAndListed) {
     }
 }
 
+namespace {
+
+std::string sqliteIndexSql(mb::MantisBase &app, const std::string &name) {
+    const auto sql = app.db().session();
+    std::string ddl;
+    *sql << "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = :name",
+            soci::use(name), soci::into(ddl);
+    if (!sql->got_data())
+        return {};
+    std::ranges::transform(ddl, ddl.begin(), [](const unsigned char c) { return std::tolower(c); });
+    return ddl;
+}
+
+nlohmann::json indexSchema(const std::string &name) {
+    return {
+        {"name", name},
+        {"type", "base"},
+        {"rules", TestHelpers::publicAccessRules()},
+        {"fields", nlohmann::json::array({
+            {{"name", "code"}, {"type", "string"}},
+            {{"name", "rank"}, {"type", "int"}}
+        })}
+    };
+}
+
+} // namespace
+
+TEST_F(IntegrationSchemaTest, PatchAppliesIndexChanges) {
+    if (mantis().dbType() != "sqlite3")
+        GTEST_SKIP() << "Inspects sqlite_master.";
+
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+    auto created = client->Post("/api/v1/schemas", headers, indexSchema("idx_patch").dump(), "application/json");
+    ASSERT_TRUE(created != nullptr);
+    ASSERT_EQ(created->status, 201) << created->body;
+
+    const auto patch = [&](const nlohmann::json &body, const std::string &entity = "idx_patch") {
+        return client->Patch("/api/v1/schemas/" + entity, headers, body.dump(), "application/json");
+    };
+
+    auto added = patch({{"indexes", nlohmann::json::array({
+        {{"name", "idx_patch_code"}, {"columns", nlohmann::json::array({"code"})}}
+    })}});
+    ASSERT_EQ(added->status, 200) << added->body;
+    EXPECT_NE(sqliteIndexSql(mantis(), "idx_patch_code").find("(code)"), std::string::npos);
+
+    auto changed = patch({{"indexes", nlohmann::json::array({
+        {{"name", "idx_patch_code"}, {"unique", true}, {"columns", nlohmann::json::array({"rank", "code"})}}
+    })}});
+    ASSERT_EQ(changed->status, 200) << changed->body;
+    const auto ddl = sqliteIndexSql(mantis(), "idx_patch_code");
+    EXPECT_NE(ddl.find("unique"), std::string::npos) << ddl;
+    EXPECT_NE(ddl.find("(rank, code)"), std::string::npos) << ddl;
+
+    const auto code_id = schemaFieldId(nlohmann::json::parse(changed->body), "code");
+    auto renamed = patch({{"name", "idx_patch2"}, {"fields", nlohmann::json::array({
+        {{"id", code_id}, {"name", "slug"}}
+    })}});
+    ASSERT_EQ(renamed->status, 200) << renamed->body;
+    const auto body = nlohmann::json::parse(renamed->body);
+    EXPECT_EQ(body["data"]["schema"]["indexes"][0]["columns"][1], "slug");
+    EXPECT_NE(sqliteIndexSql(mantis(), "idx_patch_code").find("slug"), std::string::npos);
+
+    const auto slug_id = schemaFieldId(body, "slug");
+    auto blocked = patch({{"fields", nlohmann::json::array({{{"id", slug_id}, {"op", "delete"}}})}}, "idx_patch2");
+    EXPECT_EQ(blocked->status, 400) << blocked->body;
+
+    auto removed = patch({{"fields", nlohmann::json::array({{{"id", slug_id}, {"op", "delete"}}})},
+                          {"indexes", nlohmann::json::array()}}, "idx_patch2");
+    ASSERT_EQ(removed->status, 200) << removed->body;
+    EXPECT_TRUE(sqliteIndexSql(mantis(), "idx_patch_code").empty());
+}
+
+TEST_F(IntegrationSchemaTest, PatchRejectsInvalidIndexes) {
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+    auto created = client->Post("/api/v1/schemas", headers, indexSchema("idx_reject").dump(), "application/json");
+    ASSERT_TRUE(created != nullptr);
+    ASSERT_EQ(created->status, 201) << created->body;
+
+    const auto patch = [&](const nlohmann::json &indexes) {
+        return client->Patch("/api/v1/schemas/idx_reject", headers,
+                             nlohmann::json{{"indexes", indexes}}.dump(), "application/json");
+    };
+    const nlohmann::json index = {{"name", "idx_reject_code"}, {"columns", nlohmann::json::array({"code"})}};
+
+    auto duplicate = patch(nlohmann::json::array({index, index}));
+    EXPECT_EQ(duplicate->status, 400) << duplicate->body;
+    EXPECT_NE(duplicate->body.find("more than once"), std::string::npos) << duplicate->body;
+
+    auto unknown = patch(nlohmann::json::array({
+        {{"name", "idx_reject_missing"}, {"columns", nlohmann::json::array({"missing"})}}
+    }));
+    EXPECT_EQ(unknown->status, 400) << unknown->body;
+    EXPECT_NE(unknown->body.find("missing"), std::string::npos) << unknown->body;
+
+    auto malformed = patch(nlohmann::json::array({{{"name", "idx_reject_bad"}}}));
+    EXPECT_EQ(malformed->status, 400) << malformed->body;
+
+    for (int i = 0; i < 2; ++i) {
+        ASSERT_EQ(client->Post("/api/v1/entities/idx_reject", headers,
+                               nlohmann::json{{"code", "same"}}.dump(), "application/json")->status, 201);
+    }
+    auto unique = index;
+    unique["unique"] = true;
+    auto conflict = patch(nlohmann::json::array({unique}));
+    EXPECT_EQ(conflict->status, 400) << conflict->body;
+    EXPECT_NE(conflict->body.find("idx_reject_code"), std::string::npos) << conflict->body;
+
+    auto current = client->Get("/api/v1/schemas/idx_reject", headers);
+    ASSERT_EQ(current->status, 200) << current->body;
+    EXPECT_FALSE(nlohmann::json::parse(current->body)["data"]["schema"].contains("indexes"));
+}
+
+TEST_F(IntegrationSchemaTest, SqliteRebuildAppliesIndexChanges) {
+    if (mantis().dbType() != "sqlite3")
+        GTEST_SKIP() << "SQLite rebuilds tables for constraint changes.";
+
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+    auto schema = indexSchema("idx_rebuild");
+    schema["indexes"] = nlohmann::json::array({
+        {{"name", "idx_rebuild_old"}, {"columns", nlohmann::json::array({"code"})}}
+    });
+    auto created = client->Post("/api/v1/schemas", headers, schema.dump(), "application/json");
+    ASSERT_TRUE(created != nullptr);
+    ASSERT_EQ(created->status, 201) << created->body;
+
+    const auto rank_id = schemaFieldId(nlohmann::json::parse(created->body), "rank");
+    const nlohmann::json patch = {
+        {"fields", nlohmann::json::array({{{"id", rank_id}, {"required", true}}})},
+        {"indexes", nlohmann::json::array({
+            {{"name", "idx_rebuild_new"}, {"columns", nlohmann::json::array({"rank"})}}
+        })}
+    };
+    auto updated = client->Patch("/api/v1/schemas/idx_rebuild", headers, patch.dump(), "application/json");
+    ASSERT_EQ(updated->status, 200) << updated->body;
+    EXPECT_TRUE(sqliteIndexSql(mantis(), "idx_rebuild_old").empty());
+    EXPECT_FALSE(sqliteIndexSql(mantis(), "idx_rebuild_new").empty());
+}
+
 class IntegrationMigrateTest : public MbServerFixture {
 protected:
     void SetUp() override {
@@ -878,4 +1165,210 @@ TEST_F(IntegrationMigrateTest, RestoreSkipsExistingEntities) {
     // Verify the entity is still accessible (wasn't corrupted)
     auto get_res = client->Get("/api/v1/schemas/migrate_test_a", headers);
     EXPECT_EQ(get_res->status, 200);
+}
+
+/// Schema changes that must behave the same on SQLite and PostgreSQL.
+class IntegrationSchemaChangeTest : public MbServerFixture {
+protected:
+    using json = nlohmann::json;
+
+    void SetUp() override {
+        MbServerFixture::SetUp();
+        client = std::make_unique<TestHttp::Client>("127.0.0.1", getPort());
+        adminToken = TestHelpers::createTestAdminToken(*client, mantis());
+        ASSERT_FALSE(adminToken.empty());
+        admin = {{"Authorization", "Bearer " + adminToken}};
+    }
+
+    void TearDown() override {
+        for (const auto *name: {"chg_items", "chg_renamed", "chg_parent"})
+            TestHelpers::cleanupTestEntity(*client, name, adminToken);
+        MbServerFixture::TearDown();
+    }
+
+    int record(const std::unique_ptr<TestHttp::Response> &res) {
+        body = res->body;
+        return res->status;
+    }
+
+    json data() const { return json::parse(body)["data"]; }
+
+    int get(const std::string &path) { return record(client->Get("/api/v1/" + path, admin)); }
+
+    int post(const std::string &path, const json &payload) {
+        return record(client->Post("/api/v1/" + path, admin, payload.dump(), "application/json"));
+    }
+
+    int patch(const std::string &path, const json &payload) {
+        return record(client->Patch("/api/v1/" + path, admin, payload.dump(), "application/json"));
+    }
+
+    void createSchema(const json &fields, const std::string &name = "chg_items") {
+        ASSERT_EQ(post("schemas", {{"name", name}, {"type", "base"}, {"fields", fields}}), 201) << body;
+    }
+
+    std::string createRow(const json &row, const std::string &name = "chg_items") {
+        EXPECT_EQ(post("entities/" + name, row), 201) << body;
+        return data().value("id", "");
+    }
+
+    json readRow(const std::string &id, const std::string &name = "chg_items") {
+        EXPECT_EQ(get("entities/" + name + "/" + id), 200) << body;
+        return data();
+    }
+
+    std::string fieldId(const std::string &field, const std::string &name = "chg_items") {
+        EXPECT_EQ(get("schemas/" + name), 200) << body;
+        return schemaFieldId(json::parse(body), field);
+    }
+
+    int patchField(const std::string &field, json change, const std::string &name = "chg_items") {
+        change["id"] = fieldId(field, name);
+        EXPECT_FALSE(change["id"].get<std::string>().empty()) << field;
+        return patch("schemas/" + name, {{"fields", json::array({change})}});
+    }
+
+    int addField(const json &field) {
+        return patch("schemas/chg_items", {{"fields", json::array({field})}});
+    }
+
+    /// True when the database itself accepts the statement.
+    bool sqlAccepts(const std::string &statement) {
+        try {
+            const auto sql = mantis().db().session();
+            *sql << statement;
+            return true;
+        } catch (const soci::soci_error &) {
+            return false;
+        }
+    }
+
+    /// Inserts a row that relies on column defaults.
+    bool rawInsert(const std::string &id) {
+        return sqlAccepts("INSERT INTO chg_items (id, created, updated) VALUES ('" + id +
+                          "', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)");
+    }
+
+    static json defaultOf(const json &value) { return {{"default_value", value}}; }
+
+    std::unique_ptr<TestHttp::Client> client;
+    std::string adminToken, body;
+    TestHttp::Headers admin;
+};
+
+TEST_F(IntegrationSchemaChangeTest, RenameTableAndColumnKeepsRows) {
+    createSchema(json::array({{{"name", "title"}, {"type", "string"}}}));
+    const auto id = createRow({{"title", "kept"}});
+
+    ASSERT_EQ(patchField("title", {{"name", "headline"}}), 200) << body;
+    EXPECT_FALSE(fieldId("headline").empty());
+    EXPECT_TRUE(fieldId("title").empty());
+    auto row = readRow(id);
+    EXPECT_EQ(row["headline"], "kept");
+    EXPECT_FALSE(row.contains("title"));
+
+    ASSERT_EQ(patch("schemas/chg_items", {{"name", "chg_renamed"}}), 200) << body;
+    EXPECT_EQ(data()["schema"]["name"], "chg_renamed");
+    EXPECT_EQ(get("schemas/chg_items"), 404) << body;
+    EXPECT_EQ(get("entities/chg_items"), 404) << body;
+    EXPECT_EQ(readRow(id, "chg_renamed")["headline"], "kept");
+
+    const auto second = createRow({{"headline", "after rename"}}, "chg_renamed");
+    EXPECT_EQ(readRow(second, "chg_renamed")["headline"], "after rename");
+}
+
+TEST_F(IntegrationSchemaChangeTest, AddAndDropColumns) {
+    createSchema(json::array({{{"name", "title"}, {"type", "string"}}}));
+    const auto id = createRow({{"title", "kept"}});
+
+    ASSERT_EQ(addField({{"name", "note"}, {"type", "string"}}), 200) << body;
+    ASSERT_EQ(addField({{"name", "rank"}, {"type", "int"}, {"required", true},
+                        {"constraints", defaultOf(7)}}), 200) << body;
+    auto row = readRow(id);
+    EXPECT_EQ(row["title"], "kept");
+    EXPECT_TRUE(row["note"].is_null());
+    EXPECT_EQ(row["rank"], 7);
+
+    ASSERT_EQ(patch("entities/chg_items/" + id, {{"note", "filled"}}), 200) << body;
+    EXPECT_EQ(readRow(id)["note"], "filled");
+
+    // Existing rows have no value for a new required column.
+    EXPECT_EQ(addField({{"name", "must"}, {"type", "string"}, {"required", true}}), 400) << body;
+    EXPECT_TRUE(fieldId("must").empty());
+
+    ASSERT_EQ(patchField("note", {{"op", "delete"}}), 200) << body;
+    EXPECT_TRUE(fieldId("note").empty());
+    row = readRow(id);
+    EXPECT_FALSE(row.contains("note"));
+    EXPECT_EQ(row["rank"], 7);
+    EXPECT_FALSE(sqlAccepts("SELECT note FROM chg_items"));
+}
+
+TEST_F(IntegrationSchemaChangeTest, ConstraintChangesReachTheDatabase) {
+    createSchema(json::array({{{"name", "code"}, {"type", "string"}}}));
+    createRow({{"code", "a"}});
+    createRow({{"code", "b"}});
+
+    ASSERT_EQ(patchField("code", {{"unique", true}}), 200) << body;
+    EXPECT_FALSE(sqlAccepts("UPDATE chg_items SET code = 'same'"));
+    // Dropping the constraint must still work after a rename.
+    ASSERT_EQ(patchField("code", {{"name", "slug"}}), 200) << body;
+    EXPECT_FALSE(sqlAccepts("UPDATE chg_items SET slug = 'same'"));
+    ASSERT_EQ(patchField("slug", {{"unique", false}}), 200) << body;
+    EXPECT_TRUE(sqlAccepts("UPDATE chg_items SET slug = 'same'"));
+
+    EXPECT_EQ(patchField("slug", {{"unique", true}}), 400) << body;
+    EXPECT_NE(body.find("slug"), std::string::npos) << body;
+
+    ASSERT_EQ(patchField("slug", {{"required", true}}), 200) << body;
+    EXPECT_FALSE(sqlAccepts("UPDATE chg_items SET slug = NULL"));
+    ASSERT_EQ(patchField("slug", {{"required", false}}), 200) << body;
+    EXPECT_TRUE(sqlAccepts("UPDATE chg_items SET slug = NULL"));
+    EXPECT_EQ(patchField("slug", {{"required", true}}), 400) << body;
+
+    ASSERT_EQ(patchField("slug", {{"constraints", defaultOf("fallback")}}), 200) << body;
+    ASSERT_TRUE(rawInsert("raw1"));
+    EXPECT_EQ(readRow("raw1")["slug"], "fallback");
+    ASSERT_EQ(patchField("slug", {{"constraints", defaultOf(nullptr)}}), 200) << body;
+    ASSERT_TRUE(rawInsert("raw2"));
+    EXPECT_TRUE(readRow("raw2")["slug"].is_null());
+}
+
+TEST_F(IntegrationSchemaChangeTest, TypeChangesWidenAndRejectNarrowing) {
+    createSchema(json::array({{{"name", "amount"}, {"type", "int"}, {"constraints", defaultOf(3)}}}));
+    const auto id = createRow({{"amount", 42}});
+
+    ASSERT_EQ(patchField("amount", {{"type", "double"}}), 200) << body;
+    EXPECT_DOUBLE_EQ(readRow(id)["amount"].get<double>(), 42.0);
+    ASSERT_TRUE(rawInsert("raw1"));
+    EXPECT_DOUBLE_EQ(readRow("raw1")["amount"].get<double>(), 3.0);
+
+    EXPECT_EQ(patchField("amount", {{"type", "int"}}), 400) << body;
+    EXPECT_NE(body.find("amount"), std::string::npos) << body;
+
+    ASSERT_EQ(patchField("amount", {{"type", "string"}, {"constraints", defaultOf(nullptr)}}), 200) << body;
+    // SQLite renders a REAL as "42.0".
+    EXPECT_DOUBLE_EQ(std::stod(readRow(id)["amount"].get<std::string>()), 42.0);
+}
+
+TEST_F(IntegrationSchemaChangeTest, ForeignKeyChanges) {
+    createSchema(json::array({{{"name", "title"}, {"type", "string"}}}), "chg_parent");
+    const auto parent = createRow({{"title", "p"}}, "chg_parent");
+    createSchema(json::array({{{"name", "owner"}, {"type", "string"}}}));
+    const auto id = createRow({{"owner", parent}});
+    const json fk = {{"entity", "chg_parent"}, {"field", "id"}};
+
+    ASSERT_EQ(patchField("owner", {{"foreign_key", fk}}), 200) << body;
+    EXPECT_FALSE(sqlAccepts("UPDATE chg_items SET owner = 'missing'"));
+    ASSERT_EQ(patchField("owner", {{"foreign_key", nullptr}}), 200) << body;
+    EXPECT_TRUE(sqlAccepts("UPDATE chg_items SET owner = 'missing'"));
+
+    ASSERT_EQ(addField({{"name", "parent_id"}, {"type", "string"}, {"foreign_key", fk}}), 200) << body;
+    EXPECT_FALSE(sqlAccepts("UPDATE chg_items SET parent_id = 'missing'"));
+    ASSERT_EQ(patch("entities/chg_items/" + id, {{"parent_id", parent}}), 200) << body;
+
+    // Renaming a table that carries a foreign key keeps the constraint.
+    ASSERT_EQ(patch("schemas/chg_items", {{"name", "chg_renamed"}}), 200) << body;
+    EXPECT_EQ(readRow(id, "chg_renamed")["parent_id"], parent);
+    EXPECT_FALSE(sqlAccepts("UPDATE chg_renamed SET parent_id = 'missing'"));
 }

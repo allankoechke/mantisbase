@@ -488,7 +488,7 @@ class BindingsTest(unittest.TestCase):
             self.app.auth.create_token({"id": "user-1"})
 
         created = self.app.auth.api_keys.create_admin(
-            "admin-1", "ci", permissions=["read"]
+            "admin-1", "ci", permissions=["auth:self"]
         )
         self.assertTrue(created["key"].startswith("mb_sk_"))
         listed = self.app.auth.api_keys.list_admin()

@@ -12,3 +12,67 @@ permissions:
 jobs:
   build:
     uses: ./.github/workflows/build-matrix.yml
+
+  postgres:
+    name: Test with PostgreSQL (linux-x86_64)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: mantis
+          POSTGRES_PASSWORD: mantis
+          POSTGRES_DB: mantis_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U mantis -d mantis_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libpq-dev uuid-dev ninja-build
+
+      # Same key and CMake flags as the linux-x86_64 matrix job, so both
+      # share cached objects. Read-only to avoid racing that job's upload.
+      - name: Setup compiler cache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: linux-x86_64-gcc-Release-v1
+          max-size: 2G
+          save: false
+
+      - name: Configure CMake
+        run: |
+          cmake -B ${{ github.workspace }}/build \
+            -G Ninja \
+            -DCMAKE_C_COMPILER=gcc \
+            -DCMAKE_CXX_COMPILER=g++ \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DMB_BUILD_TESTS=ON \
+            -DMB_BUILD_DOCS=OFF \
+            -DMB_BUILD_SHARED_LIB=ON \
+            -DMB_BUILD_BINDINGS=ON \
+            -S ${{ github.workspace }}
+
+      - name: Build
+        run: cmake --build build --config Release --target mantisbase_app mantisbase_tests
+
+      - name: Test against PostgreSQL
+        working-directory: build
+        env:
+          MB_TEST_POSTGRES_URL: host=127.0.0.1 port=5432 dbname=mantis_test user=mantis password=mantis
+        run: ctest --build-config Release --output-on-failure --timeout 1200

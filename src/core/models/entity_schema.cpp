@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <unordered_set>
 #include <utility>
 
 namespace mb {
@@ -377,7 +378,12 @@ namespace mb {
                             400, "Field `op` expected `remove` or `delete` value but found `" + op + "`");
                     }
 
+                    const auto old_name = f.name();
                     f.updateWith(field);
+                    if (old_name != f.name() && !new_data.contains("indexes")) {
+                        for (auto &idx: m_indexes)
+                            std::ranges::replace(idx.columns, old_name, f.name());
+                    }
                 } else if (!name.empty() && hasField(name)) {
                     // try updating via name
                     auto &f = MbEntitySchema::field(name);
@@ -404,6 +410,9 @@ namespace mb {
             && !new_data.at("view_query").get<std::string>().empty()) {
             setViewQuery(new_data.at("view_query").get<std::string>());
         }
+
+        if (new_data.contains("indexes") && !new_data["indexes"].is_array())
+            throw MbException(400, "Expected `indexes` to be an array.");
 
         if (new_data.contains("indexes") && new_data["indexes"].is_array()) {
             m_indexes.clear();
@@ -561,7 +570,9 @@ namespace mb {
     std::string MbEntitySchema::toDDL() const {
         if (m_type == "view") {
             std::ostringstream ddl;
-            ddl << "CREATE VIEW IF NOT EXISTS " << m_name << " AS " << m_viewSqlQuery;
+            // PostgreSQL has no IF NOT EXISTS for views; createTable() already rejects duplicates.
+            ddl << (mbApp().dbType() == "postgresql" ? "CREATE VIEW " : "CREATE VIEW IF NOT EXISTS ")
+                << m_name << " AS " << m_viewSqlQuery;
             return ddl.str();
         }
 
@@ -711,6 +722,12 @@ namespace mb {
             if (!v.is_string())
                 throw std::invalid_argument("Expected a string default value for type `date`.");
             std::string raw = v.get<std::string>();
+            // Schema writes reject invalid date defaults. One saved by an older
+            // version is kept as is, so the table can still be rebuilt.
+            try {
+                raw = tmToStr(parseEntityDateTime(raw));
+            } catch (const MbException &) {
+            }
             std::string escaped;
             escaped.reserve(raw.size() + 2);
             for (char c : raw) {
@@ -866,13 +883,27 @@ namespace mb {
             }
         }
 
+        if (table_schema.type() == "view" && !table_schema.indexes().empty())
+            return "View entities cannot have indexes.";
+
+        std::unordered_set<std::string> index_names;
         for (const auto &idx: table_schema.indexes()) {
             try {
                 sqlIdentifier(idx.name);
+                auto lowered = idx.name;
+                toLowerCase(lowered);
+                if (!index_names.insert(lowered).second)
+                    return std::format("Index name `{}` is used more than once.", idx.name);
                 if (idx.columns.empty())
                     return std::format("Index `{}` must name at least one column.", idx.name);
-                for (const auto &column: idx.columns)
+                std::unordered_set<std::string> columns;
+                for (const auto &column: idx.columns) {
                     sqlIdentifier(column);
+                    if (!table_schema.hasField(column))
+                        return std::format("Index `{}` uses unknown column `{}`.", idx.name, column);
+                    if (!columns.insert(column).second)
+                        return std::format("Index `{}` lists column `{}` more than once.", idx.name, column);
+                }
             } catch (const MbException &e) {
                 return e.what();
             }

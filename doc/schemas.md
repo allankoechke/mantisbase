@@ -31,11 +31,11 @@ curl -X POST http://localhost:7070/api/v1/schemas \
       {"name": "author_id", "type": "string", "required": true}
     ],
     "rules": {
-      "list": {"mode": "public", "expr": "auth.id != \"\""},
+      "list": {"mode": "public", "expr": ""},
       "get": {"mode": "auth", "entity": "users"},
-      "add": {"mode": "auth"},
+      "add": {"mode": "custom", "expr": "@auth.id == @req.body.author_id"},
       "update": {"mode": "auth", "entity": "users,students"},
-      "delete": {"mode": "custom", "expr": "auth.entity == \"mb_admins\""}
+      "delete": {"mode": "custom", "expr": "@auth.entity == \"editors\""}
     }
   }'
 ```
@@ -74,7 +74,7 @@ curl -X POST http://localhost:7070/api/v1/schemas \
       "list": {"mode": "auth", "expr": ""},
       "get": {"mode": "auth", "expr": ""},
       "add": {"mode": "public", "expr": ""},
-      "update": {"mode": "custom", "expr": "auth.id == req.body.id"},
+      "update": {"mode": "custom", "expr": "@auth.entity == 'users' && @auth.user.email_verified == true"},
       "delete": {"mode": "", "expr": ""}
     },
     "auth": {"password": true, "otp": false, "oauth": false, "requireEmailVerification": false}
@@ -153,6 +153,8 @@ Invalid view queries are rejected with a **400** error. If the query passes thes
 
 View entities are read-only: row create/update/delete returns **400** (`Views are read-only`). Deleting the schema drops the underlying SQL view.
 
+List, filter, sort, and field projection work on the columns the view returns. See [Query and batch](query.md).
+
 ### Updating Schemas
 
 When updating a schema, you can add, update, or remove fields:
@@ -187,6 +189,10 @@ On SQLite, changes to `required`, `unique`, `primary_key`, foreign keys, or colu
 
 Supported types: `string`, `int`, `double`, `bool`, `date`, `json`, `file`, `password`, and `secret`.
 
+A `date` field stores a UTC timestamp with one-second precision and returns it as `YYYY-MM-DD HH:MM:SS`. Writes accept that form, `YYYY-MM-DD`, `YYYY-MM-DDTHH:MM`, and `YYYY-MM-DDTHH:MM:SS`, with `T` or a space between the date and time. A trailing `Z` or numeric offset such as `+03:00` converts the value to UTC, and a value without one is read as UTC. Date-only values use `00:00:00`, and fractional seconds are dropped. An empty string or `null` clears an optional field. Invalid dates return **400**. [Date filters](query.md) read values the same way.
+
+A `default_value` in a date field's `constraints` accepts the same formats and is saved in the UTC form. For example, `"default_value": "2026-01-02T03:04:05+03:00"` becomes `"2026-01-02 00:04:05"`. An invalid default returns **400**.
+
 A `file` field stores one filename. Set `"multiple": true` to store a JSON array. See [File Handling](files.md).
 
 Use `"unique": true` on a field. `is_unique` is not a schema key.
@@ -198,6 +204,14 @@ Pass an `indexes` array of `{name, columns, unique}` objects. Index `name` and `
 ```json
 {"name": "posts", "type": "base", "indexes": [{"name": "posts_title", "columns": ["title"]}]}
 ```
+
+`PATCH /api/v1/schemas/:name` replaces the whole `indexes` array and applies the difference to the database in the same transaction. Removed and changed indexes are dropped before field changes, and new or changed indexes are created after field and table renames. Send `{"indexes": []}` to remove every index.
+
+- Index names must be unique, and every column must be a field of the entity.
+- Renaming a field also renames it in the entity's indexes unless the same request sends `indexes`.
+- Deleting an indexed field fails unless the same request sends an `indexes` array without that column.
+- A unique index over rows with duplicate values returns 400 and leaves the schema unchanged.
+- View entities cannot have indexes.
 
 ### Foreign Key Relationships
 

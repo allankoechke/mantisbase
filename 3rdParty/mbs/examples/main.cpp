@@ -1,23 +1,30 @@
 #include <iostream>
 #include <mbs/script.hpp>
+#include <mbs/sql.hpp>
 
 #include <nlohmann/json.hpp>
 
-using mbs::EvalErr;
-using mbs::EvalOk;
-using mbs::eval_true;
-using mbs::eval_val;
-using mbs::test;
 using nlohmann::json;
 
 int main() {
-    const std::string src = "1+1+@pi";
-    json ctx = json::object();
-    ctx["pi"] = 3.14;
-    const auto r = eval_val(src, ctx);
-    std::cout << "Res: " << std::holds_alternative<EvalOk>(r) << std::endl;
-    std::cout << "Res: " << std::get<EvalOk>(r).value << std::endl;
-    std::cout << "@pi = " << std::get<EvalOk>(eval_val("@pi", ctx)).value << std::endl;
-    std::cout << "@pi = " << eval_true("@pi", ctx).value << std::endl;
-    return 0;
+  const json ctx = {{"pi", 3.14}, {"auth", {{"id", "u1"}, {"roles", {"reader", "editor"}}}}};
+
+  auto r = mbs::eval_val("1 + 1 + @pi", ctx);
+  std::cout << "1 + 1 + @pi = " << std::get<mbs::EvalOk>(r).value << "\n";
+
+  mbs::Options options;
+  options.strict = true;
+  mbs::Script script(options);
+  auto rule = script.compile("@auth.id != null && @auth.roles.any(r => r == 'editor')");
+  std::cout << rule.source() << " = " << std::boolalpha << script.eval_true(rule, ctx).value << "\n";
+
+  for (const auto& d : script.check("auth.id == 'u1'")) {
+    std::cout << d.code << ": " << d.message << "\n";
+  }
+
+  mbs::SqlOptions sql;
+  sql.columns = {{"r.price", "price"}};
+  auto q = std::get<mbs::SqlQuery>(mbs::to_sql("@r.price > 10", sql));
+  std::cout << "WHERE " << q.where << "\n";
+  return 0;
 }

@@ -7,7 +7,7 @@ description: >-
 
 # MantisBase Vibecoding
 
-MantisBase is a self-hosted C++ BaaS: define JSON schemas → get instant REST APIs, JWT auth, SSE and WebSocket realtime, batch writes, and file uploads.
+MantisBase is a self-hosted C++ BaaS: define JSON schemas → get instant REST APIs, JWT auth, SSE and WebSocket realtime, batch writes, and file uploads. Extend the running server and write migrations in JavaScript. Python embedding is secondary and can load those same scripts.
 
 ## Workflow
 
@@ -62,3 +62,5 @@ List query: `limit`, `after`, `filter`, `sort`, `fields`, `expand`. JS scripts c
 - [API Reference](../../doc/api.md)
 - [Query and batch](../../doc/query.md)
 - [Realtime](../../doc/realtime.md)
+- [Scripting](../../doc/scripting.md)
+- [Python](../../doc/python.md)

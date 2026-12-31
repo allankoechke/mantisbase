@@ -804,7 +804,7 @@ TEST_F(IntegrationAuthTest, EmailVerifiedFlagGatesLoginWhenRequired) {
             {"fields", nlohmann::json::array({{{"name", "id"}, {"type", "string"}}})}
         };
         *sql << "INSERT INTO mb_tables (id, schema, created, updated) "
-                "VALUES ('legacy_schema', :schema, datetime('now'), datetime('now'))",
+                "VALUES ('legacy_schema', :schema, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
                 soci::use(legacy_schema);
     }
     ASSERT_TRUE(mantis().db().createSysTables());

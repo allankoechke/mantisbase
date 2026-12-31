@@ -35,6 +35,12 @@ namespace mb {
         bool has_more = false;
     };
 
+    /** Custom list rule that limits a page to the rows its caller may see. */
+    struct MANTISBASE_API MbListRuleFilter {
+        std::string expr;    ///< Rule expression that reads `@record`
+        nlohmann::json vars; ///< Values of `@auth` and `@req`
+    };
+
     /// Upper bound on the number of records returned by a single list() page.
     /// Requests larger than this are clamped so one request cannot force an
     /// unbounded query or response allocation.
@@ -150,6 +156,15 @@ namespace mb {
         [[nodiscard]] std::optional<json> field(const std::string& field_name) const;
 
         /**
+         * @brief Resolve a column that list queries may filter, sort, or project.
+         *
+         * Base and auth entities use schema fields. View entities have no schema
+         * fields, so this returns the live view columns with types inferred from
+         * the database.
+         */
+        [[nodiscard]] std::optional<json> queryField(const std::string& field_name) const;
+
+        /**
          * @brief Check if field exists by name.
          * @param field_name Field name to check
          * @return Optional field JSON if exists, nullopt otherwise
@@ -225,9 +240,11 @@ namespace mb {
          * - `decrypt_secrets` — when true, return decrypted `secret` values.
          *
          * @param opts Optional list parameters
+         * @param rule Optional list rule applied to every row in the query
          * @return Page of records and whether more rows exist
          */
-        [[nodiscard]] EntityListPage listPage(const json &opts = json::object()) const;
+        [[nodiscard]] EntityListPage listPage(const json &opts = json::object(),
+                                              const MbListRuleFilter *rule = nullptr) const;
 
         /**
          * @brief List records (items only; see @ref listPage for pagination metadata).
@@ -385,12 +402,15 @@ namespace mb {
         /// the pointed-to schema is safe to read concurrently from multiple
         /// threads.
         std::shared_ptr<const nlohmann::json> m_schema;
+        /// View column defs loaded on first query. Shared so copies of one
+        /// request reuse the same introspection.
+        mutable std::shared_ptr<const std::vector<nlohmann::json>> m_view_columns;
     };
 } // mb
 
 // Included after MbEntity is complete. mantis.h pulls in router.h, which
-// stores MbEntity by value. Including it above leaves MbEntity incomplete
-// on libstdc++ from GCC 11 (the CI compiler).
+// stores shared MbEntity instances. Including it above leaves MbEntity
+// incomplete on libstdc++ from GCC 11 (the CI compiler).
 #include <mantisbase/mantis.h>
 
 #endif //MANTISBASE_ENTITY_H

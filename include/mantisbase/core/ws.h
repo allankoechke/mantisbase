@@ -17,6 +17,7 @@
 #define MANTISBASE_WS_H
 
 #include <chrono>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <set>
@@ -42,7 +43,7 @@ namespace mb {
     class MANTISBASE_API MbWSMgr {
     public:
         explicit MbWSMgr(const MantisBase&);
-        ~MbWSMgr() = default;
+        ~MbWSMgr();
 
         /** Register a new connection and its session snapshot. Closes with 1008 if at capacity. */
         void addConnection(const drogon::WebSocketConnectionPtr &conn,
@@ -79,10 +80,20 @@ namespace mb {
 
         void updateSession(const drogon::WebSocketConnectionPtr &conn, const RealtimeWsSession &session);
 
+        /** Bump last-activity for a connection, postponing its idle timeout. */
+        void updateActivity(const drogon::WebSocketConnectionPtr &conn);
+
     private:
+        /** Lets queued outbound frames reach the manager; cleared when it is destroyed. */
+        struct OutboundLink {
+            std::mutex mutex;
+            MbWSMgr *mgr{nullptr};
+        };
+
         std::mutex m_mutex;
         std::unordered_map<drogon::WebSocketConnectionPtr, RealtimeWsSession> m_sessions;
         const MantisBase& m_app;
+        std::shared_ptr<OutboundLink> m_link;
     };
 
     /**

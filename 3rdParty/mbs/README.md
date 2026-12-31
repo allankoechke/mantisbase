@@ -1,10 +1,6 @@
 # mbs-script
 
-**mbs** is a small, safe expression language for C++ applications. You write a single expression as a string; the engine evaluates it against a JSON context object and returns a JSON value. It is designed for configuration rules, feature flags, templating conditions, and similar use cases where you need logic without embedding a full scripting runtime.
-
-This document covers both **how to use the language** (for newcomers) and **how to embed it in C++**.
-
----
+**mbs** is a small, embeddable expression language for C++ applications. You write a single expression as a string; the engine evaluates it against a JSON context and returns a JSON value. It is designed for access rules, filters, configuration rules and feature flags.
 
 ## Build
 
@@ -13,599 +9,262 @@ Requirements: CMake 3.16+, C++17 compiler.
 ```bash
 cmake -B build -S .
 cmake --build build --config Release
-cd build && ctest -C Release --output-on-failure
-```
-
-| Target | Description |
-|--------|-------------|
-| `mbs` | Static library |
-| `mbs-example` | Sample program ([`examples/main.cpp`](examples/main.cpp)) |
-| `mbs_tests` | Catch2 test suite |
-
-Run the example:
-
-```bash
+ctest --test-dir build -C Release --output-on-failure
 ./build/mbs-example
-# MSVC multi-config:  build/Release/mbs-example.exe
 ```
 
-Disable tests/examples: `cmake -B build -S . -DBUILD_TESTING=OFF`
+| Option | Default | Description |
+|--------|---------|-------------|
+| `MBS_BUILD_TESTING` | ON for top-level builds | Build tests and the example |
+| `MBS_INSTALL` | ON for top-level builds | Generate install and export rules |
+| `MBS_BUILD_FUZZER` | OFF | Build the libFuzzer target with Clang |
 
----
+Consumers link `mbs::mbs`. An existing `nlohmann_json` target or installed package is reused.
 
 ## Language overview
 
-An **mbs script** is always **one expression**. There are no statements, assignments, loops, or user-defined functions inside the language itself (custom methods are registered from C++). Whitespace and newlines are ignored except inside strings.
+An mbs script is one expression. Context fields are read with an `@` prefix. There are no assignments or loops; iteration is available through collection methods.
 
-Every script reads data from a **context**: a JSON object passed from C++. Context fields are referenced with an `@` prefix (e.g. `@user`, `@count`).
-
-**Results** are JSON values: numbers, strings, booleans, `null`, arrays, or objects.
-
-**Invalid operations** (wrong types, division by zero, overflow, etc.) produce JSON `null` rather than throwing at runtime. Parse errors and semantic errors (unknown methods, bad arity) are reported separately via the C++ API.
-
----
+In the default mode, invalid operations such as type mismatches or division by zero produce `null`. In [strict mode](#strict-mode) they abort evaluation.
 
 ## Literals
 
-| Literal | Example | Result type |
-|---------|---------|-------------|
-| Number | `42`, `-3.14`, `2e2`, `1.5E-3` | number |
-| String | `"hello"`, `'world'` | string |
-| Boolean | `true`, `false` | boolean |
-| Null | `null` | null |
-| Array | `[1, 2, "three"]` | array |
-| Object | `{name: "Alice", age: 30}` | object |
+| Literal | Example |
+|---------|---------|
+| Number | `42`, `-3.14`, `.5`, `2e2` |
+| String | `"hello"`, `'world'` |
+| Template | `` `Hello ${@user.name}` `` |
+| Boolean | `true`, `false` |
+| Null | `null` |
+| Array | `[1, 2, "three",]` |
+| Object | `{name: "Alice", "key": 1, [@k]: 2}` |
 
-Object keys may be unquoted identifiers (`name:`) or quoted strings (`"key":`).
+Integer literals are stored as 64-bit integers. Arithmetic between integers stays integral and falls back to floating point on overflow.
 
-### Strings
+Strings support the escapes `\n`, `\t`, `\r`, `\b`, `\f`, `\\`, `\'`, `\"`, `\/`, `` \` ``, `\$` and `\uXXXX`. Other escapes are errors. String indices and lengths count Unicode code points.
 
-Both single and double quotes work. Escape sequences:
+Duplicate object keys are an error.
 
-| Escape | Meaning |
-|--------|---------|
-| `\n` | newline |
-| `\t` | tab |
-| `\r` | carriage return |
-| `\\` | backslash |
-| `\'` | single quote |
-| `\"` | double quote |
-
-Examples:
+## Context variables
 
 ```
-'foo\'bar'          →  foo'bar
-"foo\"bar"          →  foo"bar
-'foo\\bar'          →  foo\bar
-'foo\nar'           →  foo + newline + ar
+@pi            →  context["pi"]
+@user.name     →  context["user"]["name"]
+@map["key"]    →  bracket access
+@missing       →  null
+@missing.key   →  null
 ```
-
----
-
-## Context variables (`@name`)
-
-Context variables read fields from the JSON context object supplied by C++.
-
-```
-@pi                 →  context["pi"]
-@user.name          →  context["user"]["name"]  (null if missing)
-@map["key"]         →  bracket access on objects/arrays
-@missing            →  null (field not in context)
-```
-
-Rules:
-
-- Only `@`-prefixed names are allowed. Bare identifiers like `foo` are a **parse error**.
-- Missing context fields evaluate to `null`.
-- Chained access on `null` propagates `null` (`@missing.key` → `null`).
-
-Example context:
-
-```json
-{
-  "pi": 3.14,
-  "user": { "name": "Alice", "age": 30 },
-  "roles": ["student", "teacher"]
-}
-```
-
-| Expression | Result |
-|------------|--------|
-| `@pi + 1` | `4.14` |
-| `@user.name` | `"Alice"` |
-| `@user.age > 18` | `true` |
-| `@roles[0]` | `"student"` |
-| `@roles[-1]` | `"teacher"` |
-
----
 
 ## Operators
 
-### Precedence (lowest to highest)
+From lowest to highest precedence:
 
-| Level | Operators | Associativity | Notes |
-|-------|-----------|---------------|-------|
-| 1 | `??` | left | null-coalescing |
-| 2 | `\|\|` | left | short-circuit OR; result is always `bool` |
-| 3 | `&&` | left | short-circuit AND; result is always `bool` |
-| 4 | `==` `!=` | left | deep JSON equality |
-| 5 | `<` `<=` `>` `>=` `in` | left | `in` checks membership |
-| 6 | `+` `-` | left | `+` also concatenates strings |
-| 7 | `*` `/` `%` | left | `*` also repeats strings |
-| 8 | `^` | **right** | exponentiation (not XOR) |
-| 9 | `!` `-` (unary) | right | logical NOT, numeric negation |
-| 10 | `.` `[ ]` `()` | left | member, index, method call |
-| — | `? :` | right | ternary (between `??` and `\|\|`) |
+| Operators | Notes |
+|-----------|-------|
+| `? :` | Ternary, right-associative |
+| `??` | Null coalescing |
+| `\|\|` | Short-circuit OR, returns `bool` |
+| `&&` | Short-circuit AND, returns `bool` |
+| `==` `!=` | Deep equality |
+| `<` `<=` `>` `>=` `in` `not in` | Cannot be chained |
+| `+` `-` | `+` also concatenates strings |
+| `*` `/` `%` | `*` also repeats strings |
+| `^` | Exponentiation, right-associative |
+| `!` `-` | Unary |
+| `.` `[ ]` `()` | Member, index, call |
 
-Use parentheses to override precedence: `(20 + 10) * 3 / 2 - 3` → `42`.
+`in` checks array membership or object keys. Comparisons work on two numbers or two strings.
 
-### Arithmetic
+`null`, `false`, `0`, `""`, `[]` and `{}` are falsy; everything else is truthy.
 
-| Operator | Valid operands | Result |
-|----------|----------------|--------|
-| `+` | number + number | number |
-| `+` | string + string | concatenated string |
-| `-` `*` `/` `%` | number op number | number |
-| `^` | number ^ number | number (right-associative: `2 ^ 3 ^ 1` = `2 ^ (3 ^ 1)` = `8`) |
-| `*` | string * integer | string repeated N times |
-| `*` | integer * string | same as above |
-
-Mixed-type arithmetic (e.g. `"a" + 1`) returns `null`.
-
-Special cases:
-
-- Division or modulo by zero → `null`
-- Non-finite results (NaN, Infinity) → `null`
-- String repeat multiplier must be a whole number; `"a" * 2.5` → `null`
-- String repeat with count ≤ 0 → `""`
-
-Examples:
+## Local bindings and lambdas
 
 ```
-1 + 2 * 3           →  7
-2 ^ 10              →  1024
-"hi" * 3            →  "hihihi"
-4 * "x"             →  "xxxx"
-"foo" + "bar"       →  "foobar"
-7 % 3               →  1
-1 / 0               →  null
+let total = @price * @qty; total > 100
+@items.filter(item => item.active).map(item => item.name)
 ```
 
-### Comparison
-
-| Operator | Valid operands |
-|----------|----------------|
-| `==` `!=` | any JSON values (deep equality) |
-| `<` `<=` `>` `>=` | number vs number, or string vs string |
-
-Comparing incompatible types (e.g. number vs string) → `null`.
-
-```
-3 < 3               →  false
-3 <= 3              →  true
-'a' < 'b'           →  true
-10 == null          →  false
-['list'] == ['list'] →  true
-```
-
-### Logical
-
-| Operator | Behavior |
-|----------|----------|
-| `&&` | Short-circuit AND. If left is falsy, right is **not** evaluated. Returns `bool`. |
-| `\|\|` | Short-circuit OR. If left is truthy, right is **not** evaluated. Returns `bool`. |
-| `!` | Logical NOT; returns `bool`. |
-
-```
-false && @missing.foo   →  false  (rhs never evaluated)
-true || @missing.boom   →  true   (rhs never evaluated)
-3 && "hello"            →  true   (both truthy → true)
-```
-
-### Null-coalescing (`??`)
-
-Returns the left value unless it is `null`; then returns the right value.
-
-```
-null ?? "default"       →  "default"
-"val" ?? "default"      →  "val"
-0 ?? "default"          →  0        (0 is not null)
-false ?? "default"      →  false
-@missing ?? 42          →  42
-null ?? null ?? 3       →  3
-```
-
-### Ternary (`? :`)
-
-```
-condition ? thenExpr : elseExpr
-```
-
-The condition uses **truthiness** rules (see below). Only the chosen branch is evaluated (lazy).
-
-```
-@x > 3 ? "big" : "small"
-true ? 42 : 1 / 0       →  42  (else branch skipped)
-false ? 1 : 2           →  2
-```
-
-### Membership (`in`)
-
-```
-value in collection
-```
-
-| Right operand | Behavior |
-|---------------|----------|
-| array | `true` if any element equals `value` (deep equality) |
-| object | `true` if `value` is a string key that exists |
-| other | `null` |
-
-Object key checks require a string on the left: `1 in {a: 1}` → `null`.
-
-```
-2 in [1, 2, 3]              →  true
-"hello" in ["hello", "world"] →  true
-"a" in {a: 1, b: 2}         →  true
-"c" in {a: 1, b: 2}         →  false
-```
-
----
-
-## Truthiness
-
-Used by `&&`, `||`, `!`, `? :`, and `eval_true()`.
-
-| Value | Truthy? |
-|-------|---------|
-| `null` | false |
-| `false` | false |
-| `true` | true |
-| number `0` | false |
-| other numbers | true |
-| empty string `""` | false |
-| non-empty string | true |
-| empty array `[]` | false |
-| non-empty array | true |
-| empty object `{}` | false |
-| non-empty object | true |
-
----
-
-## Collections and access
-
-### Array literals
-
-```
-[1, 2, 3]
-['a', 'b', @role]
-```
-
-### Object literals
-
-```
-{a: 1, b: 2}
-{key: "value", nested: {x: 10}}
-```
-
-### Indexing
-
-Works on **arrays** and **strings**. Supports negative indices (Python-style, from the end).
-
-```
-[10, 20, 30][0]     →  10
-[10, 20, 30][-1]    →  30
-'foobar'[0]         →  "f"
-'foobar'[-1]        →  "r"
-@arr[6]             →  null  (out of range)
-```
-
-### Member access (`.name`)
-
-On **objects**, reads a field. Missing keys → `null`.
-
-On **any value**, `.empty` is a built-in property (not a method):
-
-| Type | `.empty` |
-|------|----------|
-| `null` | `true` |
-| `false`, numbers | `false` |
-| `""` | `true` |
-| non-empty string | `false` |
-| `[]`, `{}` | `true` |
-| non-empty array/object | `false` |
-
-```
-@map.key1
-@map.key3.map1
-{size: 5}.empty     →  false
-```
-
-### Chaining
-
-Access patterns chain left-to-right:
-
-```
-@map["key" + "1"]
-@user.profile.name
-['student','teacher'].has(@role)
-(5).len()
-"hello world".contains("world")
-```
-
----
-
-## Built-in methods
-
-Methods are called on a value: `value.method(args)`.
-
-Wrong receiver type or wrong argument count/type → `null` at runtime. Unknown methods are caught at **compile/validation** time by `test()` and `Script::compile()`.
-
-### General
-
-| Method | Args | Description |
-|--------|------|-------------|
-| `.type()` | 0 | Returns `"null"`, `"boolean"`, `"number"`, `"string"`, `"array"`, or `"object"`. |
-| `.size()` | 0 | Length of string, array, or object. |
-| `.len()` | 0 | String/array length; on numbers, returns the number itself. |
-| `.has(x)` | 1 | Object: key exists? Array: element equals `x`? |
-
-### String methods
-
-| Method | Args | Description |
-|--------|------|-------------|
-| `.contains(s)` | 1 | Substring present? |
-| `.startsWith(s)` | 1 | Prefix check. |
-| `.endsWith(s)` | 1 | Suffix check. |
-| `.toLowerCase()` | 0 | Lowercase copy. |
-| `.toUpperCase()` | 0 | Uppercase copy. |
-| `.trim()` | 0 | Strip leading/trailing whitespace. |
-| `.indexOf(s)` | 1 | Index of substring, or `-1`. |
-| `.replace(from, to)` | 2 | Replace **first** occurrence. |
-| `.substring(start)` | 1 | From `start` to end. |
-| `.substring(start, len)` | 2 | Substring of given length. |
-| `.split(delim)` | 1 | Split into array; empty delimiter splits into characters. |
-
-Examples:
-
-```
-"hello world".contains("world")           →  true
-"HELLO".toLowerCase()                     →  "hello"
-"  hello  ".trim()                        →  "hello"
-"hello world".replace("world", "there")  →  "hello there"
-"a,b,c".split(",")                        →  ["a","b","c"]
-"hi".split("")                            →  ["h","i"]
-"hello".substring(0, 2)                   →  "he"
-```
-
-### Object methods
-
-| Method | Args | Description |
-|--------|------|-------------|
-| `.keys()` | 0 | Array of key strings. |
-| `.values()` | 0 | Array of values. |
-
----
+Locals are bare identifiers and cannot be redefined within their scope. Lambdas are only accepted as arguments to collection methods.
 
 ## Comments
 
-Only **line comments** with `//` are supported. They run to end of line.
+`// line comments` and `/* block comments */`.
 
-```
-// full-line comment
-1 + 2   // trailing comment
+## Built-in methods
 
-// multiline scripts work:
-// (20 + 10) * 3 / 2 - 3
-```
+### General
 
-`/* block comments */` are **not** supported (`/` is division).
+| Method | Description |
+|--------|-------------|
+| `type()` | Type name |
+| `size()`, `len()` | Length of a string, array or object |
+| `isEmpty()` | Whether a string, array, object or null is empty |
+| `has(x)` | Array membership or object key presence |
+| `toString()` | Convert to a string |
+| `toNumber()` | Convert a string, number or boolean to a number |
+| `parseInt(radix?)` | Parse an integer |
 
----
+### Strings
 
-## Common patterns (cookbook)
+| Method | Description |
+|--------|-------------|
+| `contains(s)`, `startsWith(s)`, `endsWith(s)` | Substring checks |
+| `indexOf(s)` | Index or `-1` |
+| `toLowerCase()`, `toUpperCase()` | Unicode simple case mapping |
+| `trim()`, `trimStart()`, `trimEnd()` | Remove whitespace |
+| `replace(from, to)`, `replaceAll(from, to)` | Replace text |
+| `substring(start, end?)` | JavaScript-style substring |
+| `substr(start, length?)` | Substring by length |
+| `slice(start, end?)` | Slice with negative indices |
+| `split(sep)` | Split; an empty separator splits characters |
+| `padStart(len, fill?)`, `padEnd(len, fill?)` | Padding |
+| `concat(other)` | Concatenate |
+| `matches(pattern)` | Glob match with `*` and `?` |
+| `inCidr(cidr)` | Whether an IPv4 or IPv6 address is in a range |
 
-**Feature flag**
+### Arrays and objects
 
-```
-@features.new_ui ?? false
-```
+| Method | Description |
+|--------|-------------|
+| `any(x => ...)`, `all(x => ...)` | Predicate checks |
+| `filter(x => ...)`, `map(x => ...)`, `find(x => ...)` | Select or transform |
+| `count(x => ...?)` | Count items |
+| `sum()`, `min()`, `max()` | Aggregates |
+| `join(sep?)`, `concat(other)`, `slice(start, end?)` | Combine or cut |
+| `indexOf(x)`, `first()`, `last()` | Lookup |
+| `keys()`, `values()` | Object introspection |
 
-**Role check**
+### Numbers and dates
 
-```
-@role in ['admin', 'moderator']
-```
+| Method | Description |
+|--------|-------------|
+| `abs()`, `floor()`, `ceil()`, `round()` | Math |
+| `parseDate()` | ISO 8601 string to epoch milliseconds |
+| `formatDate()` | Epoch milliseconds to ISO 8601 |
 
-**Safe nested access with default**
+### Free functions
 
-```
-@user.profile.name ?? "Anonymous"
-```
+`now()`, `min(a, b, ...)`, `max(a, b, ...)`, `seconds(n)`, `minutes(n)`, `hours(n)`, `days(n)`, `weeks(n)`.
 
-**Conditional message**
+`abs`, `floor`, `ceil`, `round`, `toString`, `toNumber`, `parseInt`, `parseDate`, `formatDate`, `inCidr`, `size` and `type` can also be called as functions with the receiver as the first argument.
 
-```
-@score >= 60 ? "Pass" : "Fail"
-```
+## Limits
 
-**Validate list membership**
+| Limit | Default |
+|-------|---------|
+| Source length | 64 KiB |
+| Nesting depth | 256 (hard maximum 512) |
+| String size | 1 MiB |
+| Memory per evaluation | 16 MiB |
+| Work units per evaluation | 10,000,000 |
 
-```
-['student', 'teacher'].has(@role)
-```
-
-**String template-style repeat**
-
-```
-"-" * 40
-```
-
-**Type guard**
-
-```
-@value.type() == "string" && @value.size() > 0
-```
-
----
-
-## Error handling and `null`
-
-| Situation | Outcome |
-|-----------|---------|
-| Parse error (bad syntax) | C++ API returns `EvalErr` / `TestResult.ok = false` |
-| Unknown method / wrong arity | Caught by `test()` or `Script::compile()` before evaluation |
-| Type mismatch at runtime | JSON `null` |
-| Missing `@variable` | `null` |
-| Access on `null` | `null` |
-| Division by zero | `null` |
-| Overflow / NaN / Infinity | `null` |
-
-Use `??` for defaults and `test()` to validate scripts before deployment.
-
----
-
-## Security limits
-
-Built-in guardrails for untrusted input:
-
-| Limit | Value |
-|-------|-------|
-| Max string result size | 1 MiB |
-| Max parse nesting depth | 512 |
-| Max evaluation depth | 512 |
-| String repeat | Rejected if result would exceed max size |
-| `max_source_length` parameter | Optional cap on source string length (0 = unlimited) |
-
----
+Exceeding a limit is an evaluation error. Limits are configured through `mbs::Options`. The optional `max_source_length` argument overrides the source limit; `0` keeps the default.
 
 ## C++ API
 
-Header: `#include <mbs/script.hpp>`
-
-Link: `mbs` (transitively pulls in `nlohmann_json`).
-
-### Free functions (one-shot evaluation)
-
 ```cpp
 #include <mbs/script.hpp>
-#include <nlohmann/json.hpp>
 
-nlohmann::json ctx = {{"pi", 3.14}, {"ok", true}};
-
-// Validate syntax + semantics (no execution)
-mbs::TestResult t = mbs::test("@user.age > 0 && ['a'].has('a')");
-// t.ok, t.error, t.loc (line/column)
-
-// Evaluate to JSON
-mbs::EvalValueResult r = mbs::eval_val("1 + 1 + @pi", ctx);
-if (std::holds_alternative<mbs::EvalOk>(r)) {
-    nlohmann::json value = std::get<mbs::EvalOk>(r).value;  // ~5.14
-} else {
-    auto& err = std::get<mbs::EvalErr>(r);
-    // err.error, err.loc
-}
-
-// Evaluate to bool (truthiness)
-mbs::EvalBoolResult b = mbs::eval_true("@ok", ctx);
-// b.ok, b.value, b.error, b.loc
+nlohmann::json ctx = {{"pi", 3.14}};
+mbs::TestResult t = mbs::test("@pi > 3");
+mbs::EvalValueResult r = mbs::eval_val("@pi * 2", ctx);
+mbs::EvalBoolResult b = mbs::eval_true("@pi > 3", ctx);
 ```
 
-All three accept an optional `max_source_length` as the last argument.
+Errors carry a message, a `SourceLocation` and a `SourceSpan` of byte offsets.
 
-### `Script` class (precompile + custom methods)
-
-Use `Script` when you evaluate the **same expression many times** or need **custom methods**:
+### Script
 
 ```cpp
-mbs::Script script;
+mbs::Options options;
+options.strict = true;
+options.disabled = {"string_repeat"};
+mbs::Script script(options);
 
-// Register a custom method: (target).double()
-script.register_function("double", [](const nlohmann::json& target,
-                                      const std::vector<nlohmann::json>&) -> nlohmann::json {
-    if (!target.is_number()) return nullptr;
-    return target.get<double>() * 2;
-});
-
-// Compile once
-mbs::CompiledExpr expr = script.compile("@x.double() + 1");
-
-// Evaluate many times with different contexts
-auto r1 = script.eval_val(expr, nlohmann::json{{"x", 5}});   // 11
-auto r2 = script.eval_val(expr, nlohmann::json{{"x", 10}});  // 21
-
-// Or one-shot through Script (uses registered functions)
-auto r3 = script.eval_val("(5).double()", {});
+mbs::CompiledExpr expr = script.compile("@user.age >= 18");
+auto ok = script.eval_true(expr, ctx);
 ```
 
-| Type | Purpose |
-|------|---------|
-| `Script::compile(source)` | Parse + validate; returns `CompiledExpr` (throws on error) |
-| `Script::eval_val(compiled, ctx)` | Run precompiled expression |
-| `Script::eval_true(compiled, ctx)` | Boolean result |
-| `Script::register_function(name, fn)` | Add custom method callable as `.name(args)` |
+| Member | Purpose |
+|--------|---------|
+| `compile`, `try_compile` | Parse and validate; `compile` throws `mbs::Error` |
+| `test` | Validate without evaluating |
+| `check` | Return diagnostics |
+| `catalog` | List available methods and functions |
+| `eval_val`, `eval_true` | Evaluate source or a compiled expression |
+| `eval_traced` | Evaluate and record subexpression values |
+| `register_function` | Add a custom method |
+| `register_global` | Add a custom free function |
 
-Custom function signature:
+`CompiledExpr` exposes `source()` and `paths()`, the context paths it reads. It can only be evaluated by the `Script` that compiled it. A `Script` may be evaluated from several threads at once as long as no functions are registered concurrently.
+
+### Strict mode
+
+With `Options::strict`:
+
+- type errors and invalid operations abort evaluation;
+- `eval_true` requires a boolean result;
+- `==` between two null values is false unless one side is the literal `null`.
+
+### Custom functions
 
 ```cpp
-nlohmann::json fn(
-    const nlohmann::json& target,           // value before the dot
-    const std::vector<nlohmann::json>& args   // method arguments
-);
+mbs::FunctionSpec spec;
+spec.min_args = spec.max_args = 1;
+spec.receiver_type = "number";
+spec.arg_types = {"number"};
+spec.return_type = "number";
+spec.doc = "Add a number";
+script.register_function("plus", [](const nlohmann::json& self, const std::vector<nlohmann::json>& args) {
+  return self.get<double>() + args[0].get<double>();
+}, spec);
+
+script.register_global("answer", [](const std::vector<nlohmann::json>&) { return 42; });
 ```
 
-Return `nullptr` (JSON null) for invalid input, matching built-in method behavior.
-
-### Result types
-
-| Type | Fields |
-|------|--------|
-| `TestResult` | `ok`, `error`, `loc` |
-| `EvalOk` | `value` |
-| `EvalErr` | `error`, `loc` |
-| `EvalBoolResult` | `ok`, `value`, `error`, `loc` |
-| `SourceLocation` | `line`, `column` |
-
----
-
-## Example program
-
-See [`examples/main.cpp`](examples/main.cpp):
+### Lazy context
 
 ```cpp
-#include <iostream>
-#include <mbs/script.hpp>
-#include <nlohmann/json.hpp>
+mbs::ContextResolver resolve = [](std::string_view name) -> std::optional<nlohmann::json> {
+  if (name == "user") return load_user();
+  return std::nullopt;
+};
+script.eval_val(expr, resolve);
+```
 
-int main() {
-    nlohmann::json ctx = {{"pi", 3.14}};
-    auto r = mbs::eval_val("1 + 1 + @pi", ctx);
-    std::cout << std::get<mbs::EvalOk>(r).value << std::endl;
+### Diagnostics
+
+```cpp
+nlohmann::json schema = {
+  {"auth", {{"fields", {{"id", "string"}, {"user", {{"type", "object"}, {"open", true}}}}}}},
+  {"tags", {{"items", "string"}}},
+};
+for (const auto& d : script.check("@auth.idd == 'x'", schema)) {
+  // d.severity, d.code, d.message, d.span, d.fix
 }
 ```
 
-Build and run: `cmake --build build --config Release && build/Release/mbs-example.exe`
+A schema entry is a type name or an object with `type`, `fields`, `items`, `open` and `nullable`. Objects with `fields` reject unknown fields unless `open` is true. Context values are treated as nullable unless `"nullable": false` is set.
 
----
+### SQL translation
 
-## Further reference
+```cpp
+#include <mbs/sql.hpp>
 
-Exhaustive behavior is covered by the test suites:
-
-- [`tests/test_script.cpp`](tests/test_script.cpp) — core language, security, precompile, custom functions
-- [`tests/test_extended.cpp`](tests/test_extended.cpp) — strings, collections, ternary, `in`, methods, edge cases
-
----
-
-## Quick reference card
-
+mbs::SqlOptions sql;
+sql.dialect = mbs::SqlDialect::Postgres;
+sql.columns = {{"r.price", "price"}};
+sql.params = {{"auth", {{"id", "u1"}}}};
+auto q = mbs::to_sql("@r.price > 10", sql);
 ```
-Literals:     42  3.14  2e2  "str"  'str'  true  false  null  [1,2]  {a:1}
-Context:      @name  @obj.field  @arr[0]  @arr[-1]
-Arithmetic:   + - * / % ^        "s" * 3  "a" + "b"
-Compare:      == != < <= > >=
-Logical:      && || !            (short-circuit, return bool)
-Other:        ??  ? :  in
-Access:       .member  [index]  .method(args)  .empty
-Comments:     // line only
-```
+
+Supported constructs are comparisons, logic, arithmetic, `??`, ternaries, `in` with array literals and a few string methods. Values are always bound as parameters.
+
+## Tooling
+
+- [`tooling/mbs-highlight.ts`](tooling/mbs-highlight.ts): a tokenizer for syntax highlighting.
+- [`tooling/mbs.tmLanguage.json`](tooling/mbs.tmLanguage.json): a TextMate grammar.
+
+## License
+
+MIT

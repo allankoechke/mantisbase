@@ -5,6 +5,9 @@ info:
   description: |
     OpenAPI specification for the MantisBase REST API (`/api/v1/`).
 
+    HTTP client SDK package versions follow the MantisBase git tag with the
+    leading `v` removed (`v0.5.0` → `0.5.0`). See [doc/sdk.md](sdk.md).
+
     MantisBase auto-generates CRUD endpoints for registered entities. Authorization on entity
     and realtime routes is evaluated per-entity via access rules (`public`, `auth`, `custom`, or
     admin-only empty mode) — not every route requires a Bearer token.
@@ -58,6 +61,7 @@ security:
 paths:
   /health:
     get:
+      operationId: getHealth
       tags: [Health]
       summary: Readiness check
       description: |
@@ -93,6 +97,7 @@ paths:
 
   /metrics:
     get:
+      operationId: getMetrics
       tags: [System]
       summary: Prometheus process metrics
       description: |
@@ -116,6 +121,7 @@ paths:
 
   /auth/verify:
     get:
+      operationId: getAuthVerify
       tags: [Auth]
       summary: Verify current credentials
       description: |
@@ -143,6 +149,7 @@ paths:
 
   /auth/{entity_name}/login:
     post:
+      operationId: postAuthEntityNameLogin
       tags: [Auth]
       summary: Entity user login
       description: |
@@ -186,6 +193,7 @@ paths:
 
   /auth/{entity_name}/methods:
     get:
+      operationId: getAuthEntityNameMethods
       tags: [Auth]
       summary: List enabled login methods
       description: |
@@ -211,6 +219,7 @@ paths:
 
   /auth/{entity_name}/otp/request:
     post:
+      operationId: postAuthEntityNameOtpRequest
       tags: [Auth]
       summary: Email a one-time sign-in code
       description: |
@@ -264,6 +273,7 @@ paths:
 
   /auth/{entity_name}/otp/login:
     post:
+      operationId: postAuthEntityNameOtpLogin
       tags: [Auth]
       summary: Sign in with an emailed code
       description: |
@@ -309,6 +319,7 @@ paths:
 
   /auth/{entity_name}/verify-email/request:
     post:
+      operationId: postAuthEntityNameVerifyEmailRequest
       tags: [Auth]
       summary: Email an address verification link
       description: |
@@ -351,6 +362,7 @@ paths:
 
   /auth/{entity_name}/verify-email:
     get:
+      operationId: getAuthEntityNameVerifyEmail
       tags: [Auth]
       summary: Confirm an email from the verification link
       security: []
@@ -367,6 +379,7 @@ paths:
         "400":
           description: HTML page for an invalid or expired link
     post:
+      operationId: postAuthEntityNameVerifyEmail
       tags: [Auth]
       summary: Confirm an email with a verification token
       security: []
@@ -404,6 +417,7 @@ paths:
 
   /auth/{entity_name}/password-reset/request:
     post:
+      operationId: postAuthEntityNamePasswordResetRequest
       tags: [Auth]
       summary: Email a password reset link
       description: |
@@ -446,6 +460,7 @@ paths:
 
   /auth/{entity_name}/password-reset:
     get:
+      operationId: getAuthEntityNamePasswordReset
       tags: [Auth]
       summary: Show the password reset form
       security: []
@@ -462,6 +477,7 @@ paths:
         "400":
           description: HTML page for a missing token
     post:
+      operationId: postAuthEntityNamePasswordReset
       tags: [Auth]
       summary: Set a new password with a reset token
       description: |
@@ -506,6 +522,7 @@ paths:
 
   /auth/{entity_name}/refresh:
     post:
+      operationId: postAuthEntityNameRefresh
       tags: [Auth]
       summary: Refresh entity user token
       parameters:
@@ -531,6 +548,7 @@ paths:
 
   /auth/{entity_name}/logout:
     post:
+      operationId: postAuthEntityNameLogout
       tags: [Auth]
       summary: Logout entity user
       description: Invalidates the current session when the JWT contains a `session_id` claim.
@@ -559,11 +577,18 @@ paths:
 
   /auth/{entity_name}/api-keys:
     get:
+      operationId: getAuthEntityNameApiKeys
       tags: [Auth]
       summary: List entity user API keys
-      description: Returns metadata only; raw secrets are never included in list responses.
+      description: Returns metadata only; raw secrets are never included in list responses. Admins see every key for the entity, or one user's keys with `user_id`. Other callers see only their own keys.
       parameters:
         - $ref: "#/components/parameters/EntityName"
+        - name: user_id
+          in: query
+          required: false
+          description: Limit the list to one user's keys. Non-admin callers may only pass their own id.
+          schema:
+            type: string
       responses:
         "200":
           description: API key list
@@ -580,12 +605,15 @@ paths:
                           $ref: "#/components/schemas/ApiKeyMetadata"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "500":
           $ref: "#/components/responses/InternalError"
     post:
+      operationId: postAuthEntityNameApiKeys
       tags: [Auth]
       summary: Create entity user API key
-      description: Returns the raw `mb_sk_...` secret once at creation time.
+      description: Returns the raw `mb_sk_...` secret once at creation time. Admins must pass `user_id` for an existing user of the entity. Other callers create keys only for themselves.
       parameters:
         - $ref: "#/components/parameters/EntityName"
       requestBody:
@@ -605,13 +633,20 @@ paths:
                     properties:
                       data:
                         $ref: "#/components/schemas/ApiKeyCreated"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalError"
 
   /auth/{entity_name}/api-keys/{id}:
     delete:
+      operationId: deleteAuthEntityNameApiKeysId
       tags: [Auth]
       summary: Revoke entity user API key
       parameters:
@@ -642,6 +677,7 @@ paths:
 
   /auth/{entity_name}/oauth/authorize/{provider}:
     get:
+      operationId: getAuthEntityNameOauthAuthorizeProvider
       tags: [Auth]
       summary: Start OAuth login (redirect)
       description: Redirects the browser to the OAuth provider authorization URL (PKCE).
@@ -663,6 +699,7 @@ paths:
 
   /auth/{entity_name}/oauth/callback/{provider}:
     get:
+      operationId: getAuthEntityNameOauthCallbackProvider
       tags: [Auth]
       summary: OAuth callback
       security: []
@@ -700,6 +737,7 @@ paths:
 
   /auth/{entity_name}/oauth/link/{provider}:
     post:
+      operationId: postAuthEntityNameOauthLinkProvider
       tags: [Auth]
       summary: Link OAuth provider to current user
       parameters:
@@ -727,6 +765,7 @@ paths:
         "400":
           $ref: "#/components/responses/BadRequest"
     delete:
+      operationId: deleteAuthEntityNameOauthLinkProvider
       tags: [Auth]
       summary: Unlink OAuth provider from current user
       parameters:
@@ -757,6 +796,7 @@ paths:
 
   /auth/{entity_name}/oauth/accounts:
     get:
+      operationId: getAuthEntityNameOauthAccounts
       tags: [Auth]
       summary: List linked OAuth accounts
       parameters:
@@ -783,6 +823,7 @@ paths:
 
   /auth/{entity_name}/oauth/providers:
     get:
+      operationId: getAuthEntityNameOauthProviders
       tags: [Auth]
       summary: List OAuth providers enabled for entity
       security: []
@@ -808,6 +849,7 @@ paths:
 
   /entities/{entity_name}:
     get:
+      operationId: getEntitiesEntityName
       tags: [Entities]
       summary: List entity records
       description: Authorization depends on the entity `list` access rule. Default order is record `id` ascending. `sort` always appends `id` as a tie-break.
@@ -843,6 +885,7 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
     post:
+      operationId: postEntitiesEntityName
       tags: [Entities]
       summary: Create entity record
       description: |
@@ -898,6 +941,7 @@ paths:
 
   /entities/{entity_name}/{id}:
     get:
+      operationId: getEntitiesEntityNameId
       tags: [Entities]
       summary: Get entity record
       description: Authorization depends on the entity `get` access rule.
@@ -930,6 +974,7 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
     patch:
+      operationId: patchEntitiesEntityNameId
       tags: [Entities]
       summary: Update entity record
       description: |
@@ -984,6 +1029,7 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
     delete:
+      operationId: deleteEntitiesEntityNameId
       tags: [Entities]
       summary: Delete entity record
       description: Authorization depends on the entity `delete` access rule.
@@ -1009,6 +1055,7 @@ paths:
 
   /batch/entities/{entity_name}:
     post:
+      operationId: postBatchEntitiesEntityName
       tags: [Entities]
       summary: Create many entity records
       description: Authorization depends on the entity `add` access rule. Body is a JSON array of at most 100 records.
@@ -1054,6 +1101,7 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
     patch:
+      operationId: patchBatchEntitiesEntityName
       tags: [Entities]
       summary: Update many entity records
       description: Authorization depends on the entity `update` access rule. Each item must include `id`.
@@ -1093,6 +1141,7 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
     delete:
+      operationId: deleteBatchEntitiesEntityName
       tags: [Entities]
       summary: Delete many entity records
       description: Authorization depends on the entity `delete` access rule. Body is an array of ids or `{id}` objects.
@@ -1139,6 +1188,7 @@ paths:
 
   /schemas:
     get:
+      operationId: getSchemas
       tags: [Schemas]
       summary: List all schemas
       security:
@@ -1164,6 +1214,7 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
     post:
+      operationId: postSchemas
       tags: [Schemas]
       summary: Create schema
       security:
@@ -1197,6 +1248,7 @@ paths:
 
   /schemas/{schema_name_or_id}:
     get:
+      operationId: getSchemasSchemaNameOrId
       tags: [Schemas]
       summary: Get schema
       security:
@@ -1224,6 +1276,7 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
     patch:
+      operationId: patchSchemasSchemaNameOrId
       tags: [Schemas]
       summary: Update schema
       security:
@@ -1259,6 +1312,7 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
     delete:
+      operationId: deleteSchemasSchemaNameOrId
       tags: [Schemas]
       summary: Delete schema
       security:
@@ -1281,8 +1335,46 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /rules/check:
+    post:
+      operationId: postRulesCheck
+      tags: [Schemas]
+      summary: Check a custom access rule expression
+      description: >
+        Returns diagnostics for an expression together with the context schema
+        and the catalog of available methods and functions. Admin only.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RuleCheckRequest"
+      responses:
+        "200":
+          description: Check result
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/RuleCheckResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /files/{entity}/{file}:
     get:
+      operationId: getFilesEntityFile
       tags: [Files]
       summary: Serve uploaded file
       description: |
@@ -1320,6 +1412,7 @@ paths:
         "404":
           description: File not found
     patch:
+      operationId: patchFilesEntityFile
       tags: [Files]
       summary: Override one file's access rules
       description: Admin or the recorded file owner may replace `get`, `update`, and `delete` rules for a single entity file.
@@ -1357,6 +1450,7 @@ paths:
 
   /files:
     get:
+      operationId: getFiles
       tags: [Files]
       summary: List custom files
       description: Authenticated callers list their `@scripts` files. Admins list every custom file.
@@ -1370,6 +1464,7 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
     post:
+      operationId: postFiles
       tags: [Files]
       summary: Upload a custom file
       description: Authenticated multipart upload stored under `files/@scripts/<ownerId>/`.
@@ -1399,6 +1494,7 @@ paths:
 
   /files/@scripts/{file}:
     get:
+      operationId: getFilesScriptsFile
       tags: [Files]
       summary: Serve a custom file
       parameters:
@@ -1409,7 +1505,7 @@ paths:
             type: string
       responses:
         "200":
-          description: File content
+          description: File content. Safe images, video, and audio are served inline. Other types use Content-Disposition attachment. Responses also set X-Content-Type-Options nosniff.
           content:
             application/octet-stream:
               schema:
@@ -1422,6 +1518,7 @@ paths:
         "404":
           description: File not found
     patch:
+      operationId: patchFilesScriptsFile
       tags: [Files]
       summary: Override a custom file's access rules
       parameters:
@@ -1444,6 +1541,7 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
     delete:
+      operationId: deleteFilesScriptsFile
       tags: [Files]
       summary: Delete a custom file
       parameters:
@@ -1464,6 +1562,7 @@ paths:
 
   /realtime:
     get:
+      operationId: getRealtime
       tags: [Realtime]
       summary: Open SSE connection
       description: |
@@ -1512,6 +1611,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiEnvelope"
     post:
+      operationId: postRealtime
       tags: [Realtime]
       summary: Update SSE session topics
       description: |
@@ -1554,7 +1654,33 @@ paths:
           $ref: "#/components/responses/NotFound"
 
   /realtime/channels:
+    get:
+      operationId: getRealtimeChannels
+      tags: [Realtime]
+      summary: List realtime channels
+      description: Admin only. Lists every in-memory channel with its owner, modes, and subscriber count.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Channel list
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ApiEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/RealtimeChannel"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
     post:
+      operationId: postRealtimeChannels
       tags: [Realtime]
       summary: Create a realtime channel
       description: |
@@ -1583,8 +1709,10 @@ paths:
 
   /realtime/channels/{name}:
     post:
+      operationId: postRealtimeChannelsName
       tags: [Realtime]
       summary: Publish to a realtime channel
+      description: Admins can publish to channels in `owner` mode.
       parameters:
         - name: name
           in: path
@@ -1610,9 +1738,10 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
     delete:
+      operationId: deleteRealtimeChannelsName
       tags: [Realtime]
       summary: Delete a realtime channel
-      description: Owner only. Current subscribers receive a terminal closed event.
+      description: Owner or admin. Current subscribers receive a terminal closed event.
       parameters:
         - name: name
           in: path
@@ -1631,6 +1760,7 @@ paths:
 
   /realtime/ws:
     get:
+      operationId: getRealtimeWs
       tags: [Realtime]
       summary: WebSocket realtime connection
       description: |
@@ -1651,6 +1781,8 @@ paths:
         When the WebSocket session cap is reached the socket is closed with code 1008.
 
         Connect-only sessions close after 60s; idle subscribed sessions after 10 minutes; expired auth closes with error.
+        Any client text message, client WebSocket ping frame, and delivered event reset the idle timer.
+        Send `{ "type": "ping" }` (reply `{ "type": "pong" }`) to keep a quiet connection open.
 
         Disabled when `MB_DISABLE_REALTIME_WS` is truthy.
       parameters:
@@ -1666,6 +1798,7 @@ paths:
 
   /sys/admins/login:
     post:
+      operationId: postSysAdminsLogin
       tags: [System]
       summary: Admin login
       description: Rate-limited to 5 attempts/minute per IP.
@@ -1699,6 +1832,7 @@ paths:
 
   /sys/admins/refresh:
     post:
+      operationId: postSysAdminsRefresh
       tags: [System]
       summary: Refresh admin token
       responses:
@@ -1722,6 +1856,7 @@ paths:
 
   /sys/admins/logout:
     post:
+      operationId: postSysAdminsLogout
       tags: [System]
       summary: Admin logout
       responses:
@@ -1747,6 +1882,7 @@ paths:
 
   /sys/admins/setup:
     post:
+      operationId: postSysAdminsSetup
       tags: [System]
       summary: Create initial admin account
       description: |
@@ -1778,6 +1914,7 @@ paths:
 
   /sys/admins:
     get:
+      operationId: getSysAdmins
       tags: [System]
       summary: List admin accounts
       security:
@@ -1805,6 +1942,7 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
     post:
+      operationId: postSysAdmins
       tags: [System]
       summary: Create admin account
       description: Blocked with 503 when `MB_DISABLE_ADMIN_MUTATIONS` is truthy.
@@ -1839,6 +1977,7 @@ paths:
 
   /sys/admins/{id}:
     get:
+      operationId: getSysAdminsId
       tags: [System]
       summary: Get admin account
       security:
@@ -1866,6 +2005,7 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
     patch:
+      operationId: patchSysAdminsId
       tags: [System]
       summary: Update admin account
       description: Blocked with 503 when `MB_DISABLE_ADMIN_MUTATIONS` is truthy.
@@ -1900,6 +2040,7 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
     delete:
+      operationId: deleteSysAdminsId
       tags: [System]
       summary: Delete admin account
       description: Blocked with 503 when `MB_DISABLE_ADMIN_MUTATIONS` is truthy.
@@ -1925,6 +2066,7 @@ paths:
 
   /sys/backups:
     post:
+      operationId: postSysBackups
       tags: [System]
       summary: Create a backup archive
       security:
@@ -1967,6 +2109,7 @@ paths:
         "413":
           description: Estimated size exceeds the sync limit
     get:
+      operationId: getSysBackups
       tags: [System]
       summary: List backup jobs started by this process
       security:
@@ -1985,6 +2128,7 @@ paths:
 
   /sys/backups/{id}:
     get:
+      operationId: getSysBackupsId
       tags: [System]
       summary: Fetch one backup job
       security:
@@ -2011,6 +2155,7 @@ paths:
 
   /sys/logs:
     get:
+      operationId: getSysLogs
       tags: [System]
       summary: Query system logs
       security:
@@ -2073,6 +2218,7 @@ paths:
 
   /sys/update:
     get:
+      operationId: getSysUpdate
       tags: [System]
       summary: Check GitHub Releases for a newer MantisBase build
       security:
@@ -2101,6 +2247,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiEnvelope"
     post:
+      operationId: postSysUpdate
       tags: [System]
       summary: Download the latest GitHub release and replace the running binary
       security:
@@ -2138,6 +2285,7 @@ paths:
 
   /sys/settings/config:
     get:
+      operationId: getSysSettingsConfig
       tags: [System]
       summary: Get application settings
       security:
@@ -2161,6 +2309,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
     patch:
+      operationId: patchSysSettingsConfig
       tags: [System]
       summary: Update application settings
       description: |
@@ -2203,6 +2352,7 @@ paths:
 
   /sys/settings/smtp/test:
     post:
+      operationId: postSysSettingsSmtpTest
       tags: [System]
       summary: Send an SMTP test message
       description: |
@@ -2268,6 +2418,7 @@ paths:
 
   /sys/api-keys:
     get:
+      operationId: getSysApiKeys
       tags: [System]
       summary: List admin API keys
       security:
@@ -2293,6 +2444,7 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
     post:
+      operationId: postSysApiKeys
       tags: [System]
       summary: Create admin API key
       security:
@@ -2323,6 +2475,7 @@ paths:
 
   /sys/api-keys/{id}:
     delete:
+      operationId: deleteSysApiKeysId
       tags: [System]
       summary: Revoke admin API key
       security:
@@ -2356,6 +2509,7 @@ paths:
 
   /sys/oauth/providers:
     get:
+      operationId: getSysOauthProviders
       tags: [System]
       summary: List OAuth providers
       security:
@@ -2381,6 +2535,7 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
     post:
+      operationId: postSysOauthProviders
       tags: [System]
       summary: Add OAuth provider
       security:
@@ -2414,6 +2569,7 @@ paths:
 
   /sys/oauth/providers/{id}:
     patch:
+      operationId: patchSysOauthProvidersId
       tags: [System]
       summary: Update OAuth provider
       security:
@@ -2448,6 +2604,7 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
     delete:
+      operationId: deleteSysOauthProvidersId
       tags: [System]
       summary: Remove OAuth provider
       security:
@@ -2481,6 +2638,7 @@ paths:
 
   /sys/oauth/entity-config:
     post:
+      operationId: postSysOauthEntityConfig
       tags: [System]
       summary: Enable OAuth provider for entity
       security:
@@ -2505,6 +2663,7 @@ paths:
         "403":
           $ref: "#/components/responses/Forbidden"
     delete:
+      operationId: deleteSysOauthEntityConfig
       tags: [System]
       summary: Disable OAuth provider for entity
       security:
@@ -2619,7 +2778,7 @@ components:
       in: query
       schema:
         type: string
-      description: Comma-separated or JSON list of columns to return. `id` is always included. Password and hidden fields stay omitted.
+      description: Comma-separated or JSON list of columns to return. `id` is always included. Password and hidden fields stay omitted. View entities accept the columns returned by the view.
     Expand:
       name: expand
       in: query
@@ -2815,8 +2974,11 @@ components:
           default: []
         expires_at:
           type: string
-          description: Optional UTC expiration timestamp. Empty or omitted means no expiration.
+          description: Optional UTC expiration timestamp in `YYYY-MM-DD HH:MM:SS` format. Empty or omitted means no expiration.
           default: ""
+        user_id:
+          type: string
+          description: Owner of the key. Required when an admin creates an entity user key, and optional on `/sys/api-keys`.
 
     ApiKeyCreated:
       allOf:
@@ -2859,12 +3021,109 @@ components:
           enum: ["", public, auth, custom]
         expr:
           type: string
-          description: Expression evaluated when mode is `custom`.
+          description: >
+            Expression evaluated when mode is `custom`, for example
+            `@auth.id == @req.body.owner`. Invalid expressions are rejected with 400.
         entity:
           type: string
           description: >
             Comma-separated auth entity filter for `auth` mode only
             (e.g. `users`, `users,editors`, `!guests`). Omit for any authenticated user.
+
+    RuleCheckField:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        type:
+          type: string
+          description: MantisBase field type.
+
+    RuleCheckRequest:
+      type: object
+      required: [expr]
+      properties:
+        expr:
+          type: string
+        record:
+          type: boolean
+          default: false
+          description: Allow `@record`, as file rules and the list, get, update and delete entity rules do.
+        fields:
+          type: array
+          description: Entity fields suggested on `@req.body` and `@record`.
+          items:
+            $ref: "#/components/schemas/RuleCheckField"
+        userFields:
+          type: array
+          description: Auth entity fields suggested on `@auth.user`.
+          items:
+            $ref: "#/components/schemas/RuleCheckField"
+
+    RuleDiagnostic:
+      type: object
+      properties:
+        severity:
+          type: string
+          enum: [error, warning, hint]
+        code:
+          type: string
+        message:
+          type: string
+        start:
+          type: integer
+          description: Start offset in UTF-16 code units.
+        end:
+          type: integer
+          description: End offset in UTF-16 code units.
+        line:
+          type: integer
+        column:
+          type: integer
+        fix:
+          type: object
+          nullable: true
+          properties:
+            title:
+              type: string
+            start:
+              type: integer
+            end:
+              type: integer
+            replacement:
+              type: string
+
+    RuleCheckResult:
+      type: object
+      properties:
+        valid:
+          type: boolean
+        diagnostics:
+          type: array
+          items:
+            $ref: "#/components/schemas/RuleDiagnostic"
+        catalog:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              method:
+                type: boolean
+              signature:
+                type: string
+              receiver:
+                type: string
+              returns:
+                type: string
+              doc:
+                type: string
+        schema:
+          type: object
+          additionalProperties: true
+          description: Context variables available to the expression.
 
     EntitySchema:
       type: object
@@ -2899,6 +3158,10 @@ components:
         view_query:
           type: string
           description: Required for `view` entities. Must be a single SELECT or WITH ... SELECT with no semicolons, SQL comments, or DDL/DML keywords, and the result must include an `id` column.
+        indexes:
+          type: array
+          items:
+            $ref: "#/components/schemas/IndexDefinition"
       additionalProperties: true
 
     EntitySchemaCreate:
@@ -2922,6 +3185,9 @@ components:
             description: >
               Field `name` must match `^[A-Za-z0-9_]{1,64}$`.
               `type` is one of string, int, double, bool, date, json, file, password, secret.
+              A `date` field is stored and returned as UTC `YYYY-MM-DD HH:MM:SS`. Writes accept
+              `YYYY-MM-DD` and `YYYY-MM-DDTHH:MM[:SS]` with an optional `Z` or numeric offset.
+              A date `constraints.default_value` takes the same formats and is saved in UTC.
               A `file` field stores one filename unless `"multiple": true`, in which case it stores
               a JSON array of filenames. Optional file keys: `maxSelect`, `mimeTypes`, `maxSize`, `protected`.
               `password` is hashed and omitted from responses. `secret` is encrypted at rest and
@@ -2933,6 +3199,10 @@ components:
         view_query:
           type: string
           description: Required for `view` entities. Must be a single SELECT or WITH ... SELECT with no semicolons, SQL comments, or DDL/DML keywords, and the result must include an `id` column.
+        indexes:
+          type: array
+          items:
+            $ref: "#/components/schemas/IndexDefinition"
 
     EntitySchemaPatch:
       type: object
@@ -2952,6 +3222,29 @@ components:
         view_query:
           type: string
           description: Must be a single SELECT with no semicolons or DDL/DML keywords.
+        indexes:
+          type: array
+          description: >
+            Replaces the entity's indexes and applies the changes to the database.
+            Duplicate names, unknown columns, and unique indexes over duplicate rows return 400.
+          items:
+            $ref: "#/components/schemas/IndexDefinition"
+
+    IndexDefinition:
+      type: object
+      required: [name, columns]
+      properties:
+        name:
+          type: string
+          pattern: "^[A-Za-z0-9_]{1,64}$"
+        columns:
+          type: array
+          minItems: 1
+          items:
+            type: string
+        unique:
+          type: boolean
+          default: false
 
     AuthMethods:
       type: object
@@ -3224,6 +3517,28 @@ components:
           type: string
           enum: [public, auth, owner]
           default: auth
+
+    RealtimeChannel:
+      type: object
+      properties:
+        name:
+          type: string
+        topic:
+          type: string
+          example: ch:room
+        owner_entity:
+          type: string
+        owner_id:
+          type: string
+        publish:
+          type: string
+          enum: [public, auth, owner]
+        subscribe:
+          type: string
+          enum: [public, auth, owner]
+        subscribers:
+          type: integer
+          description: Number of sessions currently subscribed to the channel topic.
 
     RealtimeChangeEvent:
       type: object

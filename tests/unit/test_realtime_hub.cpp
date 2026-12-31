@@ -59,6 +59,12 @@ TEST(RealtimeHub, ChannelNameAndAclHelpers) {
     EXPECT_TRUE(mb::channelAclAllows("owner", user, "users", "user-1"));
     EXPECT_FALSE(mb::channelAclAllows("owner", other, "users", "user-1"));
     EXPECT_FALSE(mb::channelAclAllows("owner", guest, "users", "user-1"));
+
+    mb::RealtimeAuthSnapshot admin = user;
+    admin.auth["type"] = "admin";
+    admin.auth["entity"] = "mb_admins";
+    admin.auth["id"] = "admin-1";
+    EXPECT_TRUE(mb::channelAclAllows("owner", admin, "users", "user-1"));
 }
 
 TEST(RealtimeHub, OutboundQueueOverflowDropsOnlyThatSubscriber) {

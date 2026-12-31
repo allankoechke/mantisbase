@@ -1,5 +1,6 @@
 #include "mantisbase/core/router.h"
 #include "mantisbase/core/api_keys.h"
+#include "mantisbase/core/exceptions.h"
 #include "mantisbase/core/http.h"
 #include "mantisbase/mantisbase.h"
 
@@ -27,12 +28,48 @@ namespace mb {
                     return;
                 }
 
+                if (!body.is_object()) {
+                    res.sendJSON(400, {{"status", 400}, {"data", json::object()}, {"error", "Expected a JSON object."}});
+                    return;
+                }
+
+                std::string requested_user;
+                if (body.contains("user_id") && !body["user_id"].is_null()) {
+                    if (!body["user_id"].is_string()) {
+                        res.sendJSON(400, {{"status", 400}, {"data", json::object()},
+                                           {"error", "`user_id` must be a string."}});
+                        return;
+                    }
+                    requested_user = trim(body["user_id"].get<std::string>());
+                }
+
+                if (req.isAdminAuth()) {
+                    if (requested_user.empty()) {
+                        res.sendJSON(400, {{"status", 400}, {"data", json::object()},
+                                           {"error", "Admins must provide the `user_id` that owns this API key."}});
+                        return;
+                    }
+                    if (!req.mbApp().entity(entity_name).read(requested_user).has_value()) {
+                        res.sendJSON(404, {{"status", 404}, {"data", json::object()}, {"error", "User not found"}});
+                        return;
+                    }
+                    user_id = requested_user;
+                } else if (auth.value("entity", "") != entity_name ||
+                           (!requested_user.empty() && requested_user != user_id)) {
+                    res.sendJSON(403, {{"status", 403}, {"data", json::object()},
+                                       {"error", "You can only manage your own API keys."}});
+                    return;
+                }
+
                 const auto label = body.value("label", "API Key");
                 const auto permissions = body.value("permissions", json::array());
                 const auto expires_at = body.value("expires_at", "");
 
                 auto result = req.mbApp().auth().apiKey().create(entity_name, user_id, label, permissions, expires_at);
+                result["user_id"] = user_id;
                 res.sendJSON(201, {{"status", 201}, {"data", result}, {"error", ""}});
+            } catch (const MbException &e) {
+                res.sendJSON(e.code(), {{"status", e.code()}, {"data", json::object()}, {"error", e.what()}});
             } catch (const std::exception &e) {
                 req.mbApp().logger().critical("API Keys", "Handler Error", fmt::format("API key error: {}", e.what()));
                 res.sendJSON(500, {{"status", 500}, {"data", json::object()}, {"error", "An internal error occurred."}});
@@ -49,8 +86,20 @@ namespace mb {
                     return;
                 }
 
-                const auto user_id = auth["id"].get<std::string>();
+                auto user_id = auth["id"].get<std::string>();
                 const auto entity_name = trim(req.pathParamValue("entity_name"));
+                const auto requested_user = req.hasQueryParam("user_id")
+                                                ? trim(req.queryParamValue("user_id"))
+                                                : std::string{};
+
+                if (req.isAdminAuth()) {
+                    user_id = requested_user;
+                } else if (auth.value("entity", "") != entity_name || user_id.empty() ||
+                           (!requested_user.empty() && requested_user != user_id)) {
+                    res.sendJSON(403, {{"status", 403}, {"data", json::object()},
+                                       {"error", "You can only manage your own API keys."}});
+                    return;
+                }
 
                 auto keys = req.mbApp().auth().apiKey().list(entity_name, user_id);
                 res.sendJSON(200, {{"status", 200}, {"data", keys}, {"error", ""}});
@@ -120,6 +169,8 @@ namespace mb {
                 auto result = req.mbApp().auth().apiKey().createAdmin(user_id, label, permissions, expires_at);
                 result["user_id"] = user_id;
                 res.sendJSON(201, {{"status", 201}, {"data", result}, {"error", ""}});
+            } catch (const MbException &e) {
+                res.sendJSON(e.code(), {{"status", e.code()}, {"data", json::object()}, {"error", e.what()}});
             } catch (const std::exception &e) {
                 req.mbApp().logger().critical("API Keys", "Handler Error", fmt::format("API key error: {}", e.what()));
                 res.sendJSON(500, {{"status", 500}, {"data", json::object()}, {"error", "An internal error occurred."}});

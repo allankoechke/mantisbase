@@ -1,3 +1,5 @@
+#include <algorithm>
+
 #include "../../include/mantisbase/core/ws.h"
 #include "../../include/mantisbase/mantisbase.h"
 #include "../../include/mantisbase/core/sse.h"
@@ -7,7 +9,14 @@
 
 namespace mb {
 
-    MbWSMgr::MbWSMgr(const MantisBase& app) : m_app(app) {}
+    MbWSMgr::MbWSMgr(const MantisBase& app) : m_app(app), m_link(std::make_shared<OutboundLink>()) {
+        m_link->mgr = this;
+    }
+
+    MbWSMgr::~MbWSMgr() {
+        std::lock_guard lock(m_link->mutex);
+        m_link->mgr = nullptr;
+    }
 
     void MbWSMgr::addConnection(const drogon::WebSocketConnectionPtr &conn,
                                 RealtimeWsSession session,
@@ -19,9 +28,15 @@ namespace mb {
 
         auto outbound = std::make_shared<RealtimeOutbound>(
             RealtimeTransport::WebSocket,
-            [conn](const RealtimeFrame &frame) {
+            [conn, link = m_link](const RealtimeFrame &frame) {
                 if (!conn || !conn->connected() || !frame.ws_payload) {
                     return false;
+                }
+                {
+                    std::lock_guard lock(link->mutex);
+                    if (link->mgr) {
+                        link->mgr->updateActivity(conn);
+                    }
                 }
                 conn->send(*frame.ws_payload);
                 return conn->connected();
@@ -119,6 +134,13 @@ namespace mb {
         std::lock_guard lock(m_mutex);
         if (auto it = m_sessions.find(conn); it != m_sessions.end()) {
             it->second = session;
+        }
+    }
+
+    void MbWSMgr::updateActivity(const drogon::WebSocketConnectionPtr &conn) {
+        std::lock_guard lock(m_mutex);
+        if (auto it = m_sessions.find(conn); it != m_sessions.end()) {
+            touchWsSession(it->second);
         }
     }
 
@@ -239,10 +261,11 @@ namespace mb {
             session.topics = {access.granted.begin(), access.granted.end()};
             if (auto mgr_session = wsMgr.getSession(conn); mgr_session) {
                 session.connected_at = mgr_session->connected_at;
-                session.last_activity = mgr_session->last_activity;
+                session.last_activity = std::max(session.last_activity, mgr_session->last_activity);
                 session.client_id = mgr_session->client_id;
                 mgr_session->auth = session.auth;
                 mgr_session->topics = session.topics;
+                mgr_session->last_activity = session.last_activity;
                 wsMgr.updateSession(conn, *mgr_session);
             }
 
@@ -372,16 +395,23 @@ namespace mb {
         std::string &&message,
         const drogon::WebSocketMessageType &type) {
 
-        if (type != drogon::WebSocketMessageType::Text)
+        // Text messages and client-sent ping frames are activity. Pong frames
+        // are not: Drogon pings every 30 seconds, so counting the automatic
+        // replies would disable the idle timeout.
+        if (type != drogon::WebSocketMessageType::Text && type != drogon::WebSocketMessageType::Ping)
+            return;
+
+        if (auto *session = wsSessionFromConn(conn); session) {
+            touchWsSession(*session);
+            m_app.router().sseMgr().wsMgr().updateActivity(conn);
+        }
+
+        if (type == drogon::WebSocketMessageType::Ping)
             return;
 
         try {
             auto msg = json::parse(message);
             auto msgType = msg.value("type", "");
-
-            if (auto *session = wsSessionFromConn(conn); session) {
-                touchWsSession(*session);
-            }
 
             if (msgType == "subscribe" || msgType == "auth") {
                 handleSubscribe(m_app, conn, msg);

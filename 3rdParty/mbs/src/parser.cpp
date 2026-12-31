@@ -1,445 +1,434 @@
 #include "parser.hpp"
 
+#include "text.hpp"
+
+#include <algorithm>
+#include <charconv>
+#include <initializer_list>
+#include <unordered_set>
 #include <utility>
 
 namespace mbs {
 
-inline constexpr int MAX_PARSE_DEPTH = 512;
+using ast::BinOp;
+using ast::Expr;
+using ast::ExprPtr;
+using ast::Segment;
+using ast::Span;
+using ast::UnOp;
 
-std::vector<Token> tokenize(std::string_view source) {
-  Lexer lex(source);
-  std::vector<Token> out;
-  while (true) {
-    Token t = lex.next();
-    out.push_back(std::move(t));
-    if (out.back().kind == TokenKind::End) {
-      break;
-    }
-  }
-  return out;
+std::size_t effective_depth(const Options& options) {
+  return std::clamp<std::size_t>(options.max_depth, 1, kHardMaxDepth);
 }
 
 namespace {
 
+bool is_name(TokenKind k) {
+  return k == TokenKind::Ident || k == TokenKind::True || k == TokenKind::False || k == TokenKind::Null ||
+         k == TokenKind::In;
+}
+
 class Parser {
  public:
-  explicit Parser(const std::vector<Token>& tok) : tok_(tok) {}
+  Parser(const Tokens& t, std::size_t max_depth) : t_(t), max_depth_(max_depth) {}
 
-  std::unique_ptr<ast::Expr> parseExpr() {
-    ParseDepthGuard guard(depth_, *this);
-    return parseTernary();
-  }
-
-  std::unique_ptr<ast::Expr> parseTernary() {
-    auto cond = parseNullCoalesce();
-    if (peek().kind == TokenKind::Question) {
-      consume();
-      auto thenExpr = parseExpr();
-      expect(TokenKind::Colon, "':' in ternary expression");
-      auto elseExpr = parseExpr();
-      auto n = std::make_unique<ast::Expr>();
-      n->kind = ast::Expr::Kind::Ternary;
-      n->left = std::move(cond);
-      n->right = std::move(thenExpr);
-      n->elseExpr = std::move(elseExpr);
-      return n;
-    }
-    return cond;
-  }
-
-  std::unique_ptr<ast::Expr> parseNullCoalesce() {
-    auto left = parseOr();
-    while (peek().kind == TokenKind::QuestionQuestion) {
-      consume();
-      auto right = parseOr();
-      left = makeBinary(ast::BinOp::NullCoalesce, std::move(left), std::move(right));
-    }
-    return left;
-  }
-
-  void expectEnd() {
-    if (peek().kind != TokenKind::End) {
-      error("trailing tokens after expression");
-    }
+  ExprPtr run() {
+    auto e = expr();
+    if (peek().kind != TokenKind::End) error("trailing tokens after expression");
+    return e;
   }
 
  private:
-  const std::vector<Token>& tok_;
+  const Tokens& t_;
+  std::size_t max_depth_;
   std::size_t i_{0};
-  int depth_{0};
+  std::size_t depth_{0};
+  std::vector<std::string> scope_;
 
-  struct ParseDepthGuard {
-    int& d;
-    ParseDepthGuard(int& depth, const Parser& p) : d(depth) {
-      if (++d > MAX_PARSE_DEPTH) {
-        --d;
-        const Token& t = p.peek();
-        throw ParseError(t.start, "expression too deeply nested (limit 512)");
+  int find_local(std::string_view name) const {
+    for (std::size_t i = 0; i < scope_.size(); ++i)
+      if (scope_[i] == name) return static_cast<int>(i);
+    return -1;
+  }
+  int bind(const Token& id) {
+    const auto name = text(id);
+    if (find_local(name) >= 0) throw ParseError(id.begin, id.end, "'" + std::string(name) + "' is already defined");
+    scope_.emplace_back(name);
+    return static_cast<int>(scope_.size() - 1);
+  }
+  bool word(std::string_view w, std::size_t ahead = 0) const {
+    return peek(ahead).kind == TokenKind::Ident && text(peek(ahead)) == w;
+  }
+
+  template <typename F>
+  void list(TokenKind close, const char* what, F item) {
+    while (peek().kind != close) {
+      item();
+      if (!accept(TokenKind::Comma)) break;
+    }
+    expect(close, what);
+  }
+
+  const Token& peek(std::size_t ahead = 0) const {
+    return t_.items[std::min(i_ + ahead, t_.items.size() - 1)];
+  }
+  Token take() {
+    const Token tok = peek();
+    if (i_ + 1 < t_.items.size()) ++i_;
+    return tok;
+  }
+  bool accept(TokenKind k) {
+    if (peek().kind != k) return false;
+    take();
+    return true;
+  }
+  [[noreturn]] void error(std::string msg) const { throw ParseError(peek().begin, peek().end, std::move(msg)); }
+  Token expect(TokenKind k, const char* what) {
+    if (peek().kind != k) error(std::string("expected ") + what);
+    return take();
+  }
+  std::string_view text(const Token& tok) const { return t_.text(tok); }
+  std::string take_string() {
+    std::string s = t_.strings[t_.string_index[i_]];
+    take();
+    return s;
+  }
+
+  struct Nest {
+    Parser& p;
+    explicit Nest(Parser& parser) : p(parser) {
+      if (++p.depth_ > p.max_depth_) {
+        --p.depth_;
+        p.too_deep(p.peek().begin, p.peek().end);
       }
     }
-    ~ParseDepthGuard() { --d; }
-    ParseDepthGuard(const ParseDepthGuard&) = delete;
-    ParseDepthGuard& operator=(const ParseDepthGuard&) = delete;
+    ~Nest() { --p.depth_; }
   };
 
-  const Token& peek() const { return tok_.at(i_); }
-  Token consume() { return tok_.at(i_++); }
-
-  [[noreturn]] void error(std::string msg) {
-    const Token& t = peek();
-    throw ParseError(t.start, std::move(msg));
+  [[noreturn]] void too_deep(std::size_t b, std::size_t e) const {
+    throw ParseError(b, e, "expression too deeply nested (limit " + std::to_string(max_depth_) + ")");
   }
 
-  void expect(TokenKind k, const char* what) {
-    if (peek().kind != k) {
-      error(std::string("expected ") + what);
-    }
-    consume();
+  ExprPtr node(Expr::Kind k, std::uint32_t begin) {
+    auto n = std::make_unique<Expr>();
+    n->kind = k;
+    n->span = Span{begin, prev_end()};
+    return n;
+  }
+  std::uint32_t prev_end() const { return i_ == 0 ? 0 : t_.items[i_ - 1].end; }
+
+  void finish(Expr& n) {
+    n.span.end = std::max(n.span.end, prev_end());
+    std::size_t h = 0;
+    for (const auto& k : n.kids) h = std::max<std::size_t>(h, k->height);
+    for (const auto& k : n.key_exprs)
+      if (k) h = std::max<std::size_t>(h, k->height);
+    for (const auto& s : n.segments)
+      for (const auto& a : s.args) h = std::max<std::size_t>(h, a->height);
+    if (h + 1 > max_depth_) too_deep(n.span.begin, n.span.end);
+    n.height = static_cast<std::uint16_t>(h + 1);
   }
 
-  std::unique_ptr<ast::Expr> parseOr() {
-    auto left = parseAnd();
-    while (peek().kind == TokenKind::OrOr) {
-      consume();
-      auto right = parseAnd();
-      auto n = std::make_unique<ast::Expr>();
-      n->kind = ast::Expr::Kind::Binary;
-      n->binOp = ast::BinOp::Or;
-      n->left = std::move(left);
-      n->right = std::move(right);
-      left = std::move(n);
-    }
-    return left;
+  ExprPtr binary(BinOp op, ExprPtr l, ExprPtr r) {
+    auto n = node(Expr::Kind::Binary, l->span.begin);
+    n->op = static_cast<std::uint8_t>(op);
+    n->span.end = r->span.end;
+    n->kids.push_back(std::move(l));
+    n->kids.push_back(std::move(r));
+    finish(*n);
+    return n;
   }
 
-  std::unique_ptr<ast::Expr> parseAnd() {
-    auto left = parseEquality();
-    while (peek().kind == TokenKind::AndAnd) {
-      consume();
-      auto right = parseEquality();
-      auto n = std::make_unique<ast::Expr>();
-      n->kind = ast::Expr::Kind::Binary;
-      n->binOp = ast::BinOp::And;
-      n->left = std::move(left);
-      n->right = std::move(right);
-      left = std::move(n);
-    }
-    return left;
+  ExprPtr nested() {
+    Nest g(*this);
+    return expr();
   }
 
-  std::unique_ptr<ast::Expr> parseEquality() {
-    auto left = parseComparison();
-    while (true) {
-      if (peek().kind == TokenKind::EqEq) {
-        consume();
-        auto right = parseComparison();
-        left = makeBinary(ast::BinOp::Eq, std::move(left), std::move(right));
-      } else if (peek().kind == TokenKind::Ne) {
-        consume();
-        auto right = parseComparison();
-        left = makeBinary(ast::BinOp::Ne, std::move(left), std::move(right));
-      } else {
-        break;
-      }
-    }
-    return left;
-  }
-
-  std::unique_ptr<ast::Expr> parseComparison() {
-    auto left = parseAdditive();
-    while (true) {
-      ast::BinOp op;
-      if (peek().kind == TokenKind::Lt) {
-        consume();
-        op = ast::BinOp::Lt;
-      } else if (peek().kind == TokenKind::Le) {
-        consume();
-        op = ast::BinOp::Le;
-      } else if (peek().kind == TokenKind::Gt) {
-        consume();
-        op = ast::BinOp::Gt;
-      } else if (peek().kind == TokenKind::Ge) {
-        consume();
-        op = ast::BinOp::Ge;
-      } else if (peek().kind == TokenKind::In) {
-        consume();
-        op = ast::BinOp::In;
-      } else {
-        break;
-      }
-      auto right = parseAdditive();
-      left = makeBinary(op, std::move(left), std::move(right));
-    }
-    return left;
-  }
-
-  std::unique_ptr<ast::Expr> parseAdditive() {
-    auto left = parseMultiplicative();
-    while (true) {
-      if (peek().kind == TokenKind::Plus) {
-        consume();
-        auto right = parseMultiplicative();
-        left = makeBinary(ast::BinOp::Add, std::move(left), std::move(right));
-      } else if (peek().kind == TokenKind::Minus) {
-        consume();
-        auto right = parseMultiplicative();
-        left = makeBinary(ast::BinOp::Sub, std::move(left), std::move(right));
-      } else {
-        break;
-      }
-    }
-    return left;
-  }
-
-  std::unique_ptr<ast::Expr> parseMultiplicative() {
-    auto left = parsePower();
-    while (true) {
-      if (peek().kind == TokenKind::Star) {
-        consume();
-        auto right = parsePower();
-        left = makeBinary(ast::BinOp::Mul, std::move(left), std::move(right));
-      } else if (peek().kind == TokenKind::Slash) {
-        consume();
-        auto right = parsePower();
-        left = makeBinary(ast::BinOp::Div, std::move(left), std::move(right));
-      } else if (peek().kind == TokenKind::Percent) {
-        consume();
-        auto right = parsePower();
-        left = makeBinary(ast::BinOp::Mod, std::move(left), std::move(right));
-      } else {
-        break;
-      }
-    }
-    return left;
-  }
-
-  std::unique_ptr<ast::Expr> parsePower() {
-    auto left = parseUnary();
-    if (peek().kind == TokenKind::Caret) {
-      consume();
-      auto right = parsePower();  // right-associative
-      return makeBinary(ast::BinOp::Pow, std::move(left), std::move(right));
-    }
-    return left;
-  }
-
-  std::unique_ptr<ast::Expr> parseUnary() {
-    ParseDepthGuard guard(depth_, *this);
-    if (peek().kind == TokenKind::Bang) {
-      consume();
-      auto c = parseUnary();
-      auto n = std::make_unique<ast::Expr>();
-      n->kind = ast::Expr::Kind::Unary;
-      n->unOp = ast::UnOp::Not;
-      n->child = std::move(c);
+  ExprPtr expr() {
+    if (word("let") && peek(1).kind == TokenKind::Ident) {
+      const Token kw = take();
+      const Token id = take();
+      expect(TokenKind::Assign, "'=' after let binding");
+      auto value = nested();
+      expect(TokenKind::Semicolon, "';' after let binding");
+      auto n = node(Expr::Kind::Let, kw.begin);
+      n->name = std::string(text(id));
+      n->slot = bind(id);
+      auto body = nested();
+      scope_.pop_back();
+      n->kids.push_back(std::move(value));
+      n->kids.push_back(std::move(body));
+      finish(*n);
       return n;
     }
-    if (peek().kind == TokenKind::Minus) {
-      consume();
-      auto c = parseUnary();
-      auto n = std::make_unique<ast::Expr>();
-      n->kind = ast::Expr::Kind::Unary;
-      n->unOp = ast::UnOp::Neg;
-      n->child = std::move(c);
+    auto cond = coalesce();
+    if (!accept(TokenKind::Question)) return cond;
+    auto yes = nested();
+    expect(TokenKind::Colon, "':' in ternary expression");
+    auto no = nested();
+    auto n = node(Expr::Kind::Ternary, cond->span.begin);
+    n->kids.push_back(std::move(cond));
+    n->kids.push_back(std::move(yes));
+    n->kids.push_back(std::move(no));
+    finish(*n);
+    return n;
+  }
+
+  template <typename F>
+  ExprPtr left_assoc(F sub, std::initializer_list<std::pair<TokenKind, BinOp>> ops) {
+    auto left = (this->*sub)();
+    while (true) {
+      auto it = std::find_if(ops.begin(), ops.end(), [&](const auto& o) { return o.first == peek().kind; });
+      if (it == ops.end()) return left;
+      take();
+      auto right = (this->*sub)();
+      left = binary(it->second, std::move(left), std::move(right));
+    }
+  }
+
+  ExprPtr coalesce() { return left_assoc(&Parser::logical_or, {{TokenKind::QuestionQuestion, BinOp::NullCoalesce}}); }
+  ExprPtr logical_or() { return left_assoc(&Parser::logical_and, {{TokenKind::OrOr, BinOp::Or}}); }
+  ExprPtr logical_and() { return left_assoc(&Parser::equality, {{TokenKind::AndAnd, BinOp::And}}); }
+  ExprPtr equality() {
+    return left_assoc(&Parser::comparison, {{TokenKind::EqEq, BinOp::Eq}, {TokenKind::Ne, BinOp::Ne}});
+  }
+
+  static bool comparison_op(TokenKind k, BinOp& op) {
+    switch (k) {
+      case TokenKind::Lt: op = BinOp::Lt; return true;
+      case TokenKind::Le: op = BinOp::Le; return true;
+      case TokenKind::Gt: op = BinOp::Gt; return true;
+      case TokenKind::Ge: op = BinOp::Ge; return true;
+      case TokenKind::In: op = BinOp::In; return true;
+      default: return false;
+    }
+  }
+
+  bool at_comparison(BinOp& op) const {
+    if (word("not") && peek(1).kind == TokenKind::In) {
+      op = BinOp::NotIn;
+      return true;
+    }
+    return comparison_op(peek().kind, op);
+  }
+
+  ExprPtr comparison() {
+    auto left = additive();
+    BinOp op{};
+    if (!at_comparison(op)) return left;
+    take();
+    if (op == BinOp::NotIn) take();
+    auto right = additive();
+    BinOp again{};
+    if (at_comparison(again)) error("chained comparisons are not allowed; combine them with &&");
+    return binary(op, std::move(left), std::move(right));
+  }
+
+  ExprPtr additive() {
+    return left_assoc(&Parser::multiplicative, {{TokenKind::Plus, BinOp::Add}, {TokenKind::Minus, BinOp::Sub}});
+  }
+  ExprPtr multiplicative() {
+    return left_assoc(&Parser::power,
+                      {{TokenKind::Star, BinOp::Mul}, {TokenKind::Slash, BinOp::Div}, {TokenKind::Percent, BinOp::Mod}});
+  }
+
+  ExprPtr power() {
+    auto left = unary();
+    if (!accept(TokenKind::Caret)) return left;
+    Nest g(*this);
+    auto right = power();
+    return binary(BinOp::Pow, std::move(left), std::move(right));
+  }
+
+  ExprPtr unary() {
+    const Token tok = peek();
+    if (tok.kind == TokenKind::Bang || tok.kind == TokenKind::Minus) {
+      take();
+      Nest g(*this);
+      auto child = unary();
+      auto n = node(Expr::Kind::Unary, tok.begin);
+      n->op = static_cast<std::uint8_t>(tok.kind == TokenKind::Bang ? UnOp::Not : UnOp::Neg);
+      n->kids.push_back(std::move(child));
+      finish(*n);
       return n;
     }
-    return parsePostfix();
+    return postfix();
   }
 
-  std::unique_ptr<ast::Expr> parsePostfix() {
-    auto e = parsePrimary();
-    return parseChain(std::move(e));
+  ExprPtr lambda() {
+    const Token id = take();
+    take();
+    auto n = node(Expr::Kind::Lambda, id.begin);
+    n->name = std::string(text(id));
+    n->slot = bind(id);
+    n->kids.push_back(nested());
+    scope_.pop_back();
+    finish(*n);
+    return n;
   }
 
-  std::unique_ptr<ast::Expr> parseChain(std::unique_ptr<ast::Expr> base) {
-    while (true) {
-      if (peek().kind == TokenKind::Dot) {
-        consume();
-        if (peek().kind != TokenKind::Ident) {
-          error("expected identifier after '.'");
-        }
-        std::string name(peek().text);
-        consume();
-        if (peek().kind == TokenKind::LParen) {
-          consume();
-          ast::Segment seg;
-          seg.kind = ast::Segment::Kind::Method;
-          seg.name = std::move(name);
-          if (peek().kind != TokenKind::RParen) {
-            while (true) {
-              seg.args.push_back(parseExpr());
-              if (peek().kind == TokenKind::Comma) {
-                consume();
-                continue;
-              }
-              break;
-            }
-          }
-          expect(TokenKind::RParen, "')'");
-          base = appendSegment(std::move(base), std::move(seg));
+  std::vector<ExprPtr> args(bool allow_lambda = false) {
+    std::vector<ExprPtr> out;
+    list(TokenKind::RParen, "')'", [&] {
+      if (allow_lambda && peek().kind == TokenKind::Ident && peek(1).kind == TokenKind::Arrow)
+        out.push_back(lambda());
+      else
+        out.push_back(nested());
+    });
+    return out;
+  }
+
+  ExprPtr postfix() {
+    ExprPtr base = primary();
+    ExprPtr chain;
+    while (peek().kind == TokenKind::Dot || peek().kind == TokenKind::LBracket) {
+      if (!chain) {
+        if (base->kind == Expr::Kind::Chain) {
+          chain = std::move(base);
         } else {
-          ast::Segment seg;
-          seg.kind = ast::Segment::Kind::Member;
-          seg.name = std::move(name);
-          base = appendSegment(std::move(base), std::move(seg));
+          chain = node(Expr::Kind::Chain, base->span.begin);
+          chain->kids.push_back(std::move(base));
         }
-      } else if (peek().kind == TokenKind::LBracket) {
-        consume();
-        auto ix = parseExpr();
-        expect(TokenKind::RBracket, "']'");
-        ast::Segment seg;
-        seg.kind = ast::Segment::Kind::Index;
-        seg.indexExpr = std::move(ix);
-        base = appendSegment(std::move(base), std::move(seg));
+      }
+      Segment seg;
+      if (accept(TokenKind::Dot)) {
+        if (!is_name(peek().kind)) error("expected identifier after '.'");
+        const Token id = take();
+        seg.name = std::string(text(id));
+        seg.span = Span{id.begin, id.end};
+        if (accept(TokenKind::LParen)) {
+          seg.kind = Segment::Kind::Method;
+          seg.args = args(true);
+        }
       } else {
-        break;
+        const Token open = take();
+        seg.kind = Segment::Kind::Index;
+        seg.args.push_back(nested());
+        const Token close = expect(TokenKind::RBracket, "']'");
+        seg.span = Span{open.begin, close.end};
       }
+      chain->segments.push_back(std::move(seg));
     }
-    return base;
+    if (!chain) return base;
+    finish(*chain);
+    return chain;
   }
 
-  static std::unique_ptr<ast::Expr> appendSegment(std::unique_ptr<ast::Expr> base, ast::Segment seg) {
-    if (base->kind == ast::Expr::Kind::Chain) {
-      base->segments.push_back(std::move(seg));
-      return base;
-    }
-    auto ch = std::make_unique<ast::Expr>();
-    ch->kind = ast::Expr::Kind::Chain;
-    ch->chainBase = std::move(base);
-    ch->segments.push_back(std::move(seg));
-    return ch;
+  ExprPtr literal(nlohmann::json v, std::uint32_t begin) {
+    auto n = node(Expr::Kind::Literal, begin);
+    n->literal = std::move(v);
+    return n;
   }
 
-  std::unique_ptr<ast::Expr> parsePrimary() {
-    ParseDepthGuard guard(depth_, *this);
-    switch (peek().kind) {
-      case TokenKind::Null: {
-        consume();
-        auto n = std::make_unique<ast::Expr>();
-        n->kind = ast::Expr::Kind::Literal;
-        n->literal = nullptr;
-        return n;
-      }
-      case TokenKind::True: {
-        consume();
-        auto n = std::make_unique<ast::Expr>();
-        n->kind = ast::Expr::Kind::Literal;
-        n->literal = true;
-        return n;
-      }
-      case TokenKind::False: {
-        consume();
-        auto n = std::make_unique<ast::Expr>();
-        n->kind = ast::Expr::Kind::Literal;
-        n->literal = false;
-        return n;
-      }
-      case TokenKind::Number: {
-        Token t = consume();
-        auto n = std::make_unique<ast::Expr>();
-        n->kind = ast::Expr::Kind::Literal;
-        n->literal = t.numberValue;
-        return n;
-      }
-      case TokenKind::String: {
-        Token t = consume();
-        auto n = std::make_unique<ast::Expr>();
-        n->kind = ast::Expr::Kind::Literal;
-        n->literal = t.stringValue;
-        return n;
-      }
+  ExprPtr number() {
+    const Token tok = take();
+    const auto s = text(tok);
+    if (s.find_first_of(".eE") == std::string_view::npos) {
+      std::int64_t v = 0;
+      const auto r = std::from_chars(s.data(), s.data() + s.size(), v);
+      if (r.ec == std::errc()) return literal(v, tok.begin);
+    }
+    double d = 0;
+    if (!text::parse_double(s, d)) throw ParseError(tok.begin, tok.end, "number literal out of range");
+    return literal(d, tok.begin);
+  }
+
+  ExprPtr primary() {
+    const Token tok = peek();
+    switch (tok.kind) {
+      case TokenKind::Null: take(); return literal(nullptr, tok.begin);
+      case TokenKind::True: take(); return literal(true, tok.begin);
+      case TokenKind::False: take(); return literal(false, tok.begin);
+      case TokenKind::Number: return number();
+      case TokenKind::String: return literal(take_string(), tok.begin);
       case TokenKind::AtIdent: {
-        Token t = consume();
-        auto n = std::make_unique<ast::Expr>();
-        n->kind = ast::Expr::Kind::ContextVar;
-        n->ctxName = std::string(t.text);
+        take();
+        auto n = node(Expr::Kind::ContextVar, tok.begin);
+        n->name = std::string(text(tok).substr(1));
         return n;
       }
       case TokenKind::Ident:
+        if (const int slot = find_local(text(tok)); slot >= 0) {
+          take();
+          auto n = node(Expr::Kind::Local, tok.begin);
+          n->name = std::string(text(tok));
+          n->slot = slot;
+          return n;
+        }
+        if (peek(1).kind == TokenKind::LParen) {
+          take();
+          take();
+          auto n = node(Expr::Kind::Call, tok.begin);
+          n->name = std::string(text(tok));
+          n->kids = args();
+          finish(*n);
+          return n;
+        }
         error("bare identifiers are not allowed; use @name for context variables");
-        break;
       case TokenKind::LParen: {
-        consume();
-        auto e = parseExpr();
-        expect(TokenKind::RParen, "')'");
+        take();
+        auto e = nested();
+        const Token close = expect(TokenKind::RParen, "')'");
+        e->span = Span{tok.begin, close.end};
         return e;
       }
       case TokenKind::LBracket: {
-        consume();
-        auto n = std::make_unique<ast::Expr>();
-        n->kind = ast::Expr::Kind::Array;
-        if (peek().kind != TokenKind::RBracket) {
-          while (true) {
-            n->arrayElems.push_back(parseExpr());
-            if (peek().kind == TokenKind::Comma) {
-              consume();
-              continue;
-            }
-            break;
-          }
-        }
-        expect(TokenKind::RBracket, "']'");
+        take();
+        auto n = node(Expr::Kind::Array, tok.begin);
+        list(TokenKind::RBracket, "']'", [&] { n->kids.push_back(nested()); });
+        finish(*n);
         return n;
       }
       case TokenKind::LBrace: {
-        consume();
-        auto n = std::make_unique<ast::Expr>();
-        n->kind = ast::Expr::Kind::Object;
-        if (peek().kind != TokenKind::RBrace) {
-          while (true) {
-            std::string key;
-            if (peek().kind == TokenKind::String) {
-              key = std::string(consume().stringValue);
-            } else if (peek().kind == TokenKind::Ident) {
-              key = std::string(consume().text);
-            } else {
-              error("expected string or identifier as object key");
-            }
-            expect(TokenKind::Colon, "':'");
-            auto val = parseExpr();
-            n->objectPairs.push_back(ast::Expr::ObjPair{std::move(key), std::move(val)});
-            if (peek().kind == TokenKind::Comma) {
-              consume();
-              continue;
-            }
-            break;
+        take();
+        auto n = node(Expr::Kind::Object, tok.begin);
+        std::unordered_set<std::string> seen;
+        list(TokenKind::RBrace, "'}'", [&] {
+          const Token kt = peek();
+          std::string key;
+          ExprPtr computed;
+          if (accept(TokenKind::LBracket)) {
+            computed = nested();
+            expect(TokenKind::RBracket, "']'");
+          } else {
+            if (kt.kind == TokenKind::String) key = take_string();
+            else if (is_name(kt.kind)) key = std::string(text(take()));
+            else error("expected string or identifier as object key");
+            if (!seen.insert(key).second) throw ParseError(kt.begin, kt.end, "duplicate object key '" + key + "'");
           }
-        }
-        expect(TokenKind::RBrace, "'}'");
+          expect(TokenKind::Colon, "':'");
+          n->keys.push_back(std::move(key));
+          n->key_exprs.push_back(std::move(computed));
+          n->kids.push_back(nested());
+        });
+        finish(*n);
         return n;
       }
-      default:
-        error("unexpected token in expression");
+      case TokenKind::TemplateStart: {
+        take();
+        auto n = node(Expr::Kind::Template, tok.begin);
+        while (true) {
+          const Token part = peek();
+          std::string s = take_string();
+          if (!s.empty()) n->kids.push_back(literal(std::move(s), part.begin));
+          if (accept(TokenKind::TemplateEnd)) break;
+          expect(TokenKind::InterpStart, "'${'");
+          n->kids.push_back(nested());
+          expect(TokenKind::InterpEnd, "'}'");
+        }
+        finish(*n);
+        return n;
+      }
+      default: error("unexpected token in expression");
     }
-  }
-
-  static std::unique_ptr<ast::Expr> makeBinary(ast::BinOp op, std::unique_ptr<ast::Expr> l,
-                                               std::unique_ptr<ast::Expr> r) {
-    auto n = std::make_unique<ast::Expr>();
-    n->kind = ast::Expr::Kind::Binary;
-    n->binOp = op;
-    n->left = std::move(l);
-    n->right = std::move(r);
-    return n;
   }
 };
 
-std::unique_ptr<ast::Expr> parseTokensImpl(const std::vector<Token>& tokens) {
-  Parser p(tokens);
-  auto e = p.parseExpr();
-  p.expectEnd();
-  return e;
-}
-
 }  // namespace
 
-std::unique_ptr<ast::Expr> parseTokens(const std::vector<Token>& tokens) {
-  return parseTokensImpl(tokens);
-}
-
-std::unique_ptr<ast::Expr> parse(std::string_view source) {
-  auto tok = tokenize(source);
-  return parseTokens(tok);
+ExprPtr parse(std::string_view source, const Options& options) {
+  const Tokens tokens = tokenize(source);
+  return Parser(tokens, effective_depth(options)).run();
 }
 
 }  // namespace mbs

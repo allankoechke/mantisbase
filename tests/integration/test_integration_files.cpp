@@ -11,6 +11,8 @@
 namespace {
 constexpr const char *kPdf = "%PDF-1.4\n1 0 obj\n<<>>\nendobj\n";
 constexpr const char *kPdf2 = "%PDF-1.4\n2 0 obj\n<<>>\nendobj\n";
+// 1x1 PNG. The upload path checks the PNG signature.
+const std::string kPng = std::string("\x89PNG\r\n\x1a\n", 8) + "custom-file-inline";
 }
 
 class IntegrationFilesTest : public MbServerFixture {
@@ -20,6 +22,12 @@ protected:
         client = std::make_unique<TestHttp::Client>("127.0.0.1", getPort());
         adminToken = TestHelpers::createTestAdminToken(*client, mantis());
         ASSERT_FALSE(adminToken.empty());
+
+        const auto settings = client->Patch("/api/v1/sys/settings/config", adminHeaders(),
+                                            nlohmann::json{{"maxFileSize", 10 * 1024 * 1024}}.dump(),
+                                            "application/json");
+        ASSERT_TRUE(settings != nullptr);
+        ASSERT_EQ(settings->status, 200) << settings->body;
 
         const nlohmann::json schema = {
             {"name", "file_docs"},
@@ -242,7 +250,7 @@ TEST_F(IntegrationFilesTest, ServesThroughCatalogAndOwningRecordRule) {
 
     auto guest_get = client->Get("/api/v1/files/file_owned/" + filename);
     ASSERT_TRUE(guest_get != nullptr);
-    EXPECT_EQ(guest_get->status, 403) << guest_get->body;
+    EXPECT_EQ(guest_get->status, 401) << guest_get->body;
 
     auto other_get = client->Get("/api/v1/files/file_owned/" + filename,
                                  {{"Authorization", "Bearer " + other_token}});
@@ -301,6 +309,12 @@ TEST_F(IntegrationFilesTest, ProtectedFieldsAndPerFileRuleOverrides) {
     const auto public_name = nlohmann::json::parse(first->body)["data"]["document"].get<std::string>();
     const auto private_name = nlohmann::json::parse(second->body)["data"]["document"].get<std::string>();
 
+    auto invalid = client->Patch("/api/v1/files/file_docs/" + private_name, adminHeaders(),
+                                 nlohmann::json{{"get", {{"mode", "custom"}, {"expr", "auth.id == @record.owner"}}}}.dump(),
+                                 "application/json");
+    ASSERT_TRUE(invalid != nullptr);
+    EXPECT_EQ(invalid->status, 400) << invalid->body;
+
     auto patched = client->Patch("/api/v1/files/file_docs/" + private_name, adminHeaders(),
                                  nlohmann::json{{"get", {{"mode", "auth"}}}}.dump(), "application/json");
     ASSERT_TRUE(patched != nullptr);
@@ -343,6 +357,22 @@ TEST_F(IntegrationFilesTest, CustomScriptFilesRequireAuthAndOwner) {
     auto served = client->Get("/api/v1/files/@scripts/" + stored, adminHeaders());
     ASSERT_TRUE(served != nullptr);
     EXPECT_EQ(served->status, 200) << served->body;
+    EXPECT_EQ(served->header("Content-Disposition"), "attachment; filename=\"" + stored + "\"");
+    EXPECT_EQ(served->header("X-Content-Type-Options"), "nosniff");
+
+    const auto [png_body, png_type] = TestHttp::buildMultipart({}, {{"file", "pixel.png", kPng, "image/png"}});
+    auto png_uploaded = client->Post("/api/v1/files", adminHeaders(), png_body, png_type);
+    ASSERT_TRUE(png_uploaded != nullptr);
+    ASSERT_EQ(png_uploaded->status, 201) << png_uploaded->body;
+    const auto png_stored = nlohmann::json::parse(png_uploaded->body)["data"]["filename"].get<std::string>();
+    auto png_served = client->Get("/api/v1/files/@scripts/" + png_stored, adminHeaders());
+    ASSERT_TRUE(png_served != nullptr);
+    EXPECT_EQ(png_served->status, 200) << png_served->body;
+    EXPECT_EQ(png_served->header("Content-Disposition"), "inline; filename=\"" + png_stored + "\"");
+    EXPECT_EQ(png_served->header("X-Content-Type-Options"), "nosniff");
+    auto png_removed = client->Delete("/api/v1/files/@scripts/" + png_stored, adminHeaders());
+    ASSERT_TRUE(png_removed != nullptr);
+    EXPECT_EQ(png_removed->status, 200) << png_removed->body;
 
     auto guest_get = client->Get("/api/v1/files/@scripts/" + stored);
     ASSERT_TRUE(guest_get != nullptr);
@@ -379,6 +409,12 @@ TEST_F(IntegrationFilesTest, CustomScriptFilesRequireAuthAndOwner) {
     auto other_get = client->Get("/api/v1/files/@scripts/" + stored, {{"Authorization", "Bearer " + user_token}});
     ASSERT_TRUE(other_get != nullptr);
     EXPECT_EQ(other_get->status, 403) << other_get->body;
+
+    auto invalid = client->Patch("/api/v1/files/@scripts/" + stored, adminHeaders(),
+                                 nlohmann::json{{"get", {{"mode", "custom"}, {"expr", "@auth.nope == 1"}}}}.dump(),
+                                 "application/json");
+    ASSERT_TRUE(invalid != nullptr);
+    EXPECT_EQ(invalid->status, 400) << invalid->body;
 
     auto opened = client->Patch("/api/v1/files/@scripts/" + stored, adminHeaders(),
                                 nlohmann::json{{"get", {{"mode", "auth"}}}}.dump(), "application/json");

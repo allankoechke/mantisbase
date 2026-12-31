@@ -10,7 +10,7 @@
     "list": {"mode": "public", "expr": ""},
     "get": {"mode": "public", "expr": ""},
     "add": {"mode": "auth", "expr": ""},
-    "update": {"mode": "custom", "expr": "auth.id == req.body.author_id"},
+    "update": {"mode": "custom", "expr": "@auth.id != null && @auth.entity == 'users'"},
     "delete": {"mode": "auth", "expr": ""}
   }
 }

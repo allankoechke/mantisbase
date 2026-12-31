@@ -6,7 +6,11 @@ export type RouteMatch = {
     | 'entities'
     | 'entity'
     | 'entity-settings'
+    | 'entity-keys'
     | 'logs'
+    | 'files'
+    | 'realtime'
+    | 'metrics'
     | 'admins'
     | 'admins-keys'
     | 'settings'
@@ -53,6 +57,9 @@ export function matchRoute(path = appPath()): RouteMatch {
   if (clean === '/setup') return { path: clean, name: 'setup', params: {} }
   if (clean === '/login') return { path: clean, name: 'login', params: {} }
   if (clean === '/entities') return { path: clean, name: 'entities', params: {} }
+  if (clean === '/files') return { path: clean, name: 'files', params: {} }
+  if (clean === '/realtime') return { path: clean, name: 'realtime', params: {} }
+  if (clean === '/metrics') return { path: clean, name: 'metrics', params: {} }
   if (clean === '/logs') return { path: clean, name: 'logs', params: {} }
   if (clean === '/admins') return { path: clean, name: 'admins', params: {} }
   if (clean === '/admins/keys' || clean === '/api-keys') {
@@ -74,6 +81,20 @@ export function matchRoute(path = appPath()): RouteMatch {
     return { path: clean, name: 'entity-settings', params: { name: decodeURIComponent(entitySettings[1]) } }
   }
 
+  const entityKeys = clean.match(/^\/entities\/([^/]+)\/keys$/)
+  if (entityKeys) {
+    return { path: clean, name: 'entity-keys', params: { name: decodeURIComponent(entityKeys[1]) } }
+  }
+
+  const record = clean.match(/^\/entities\/([^/]+)\/records\/([^/]+)$/)
+  if (record) {
+    return {
+      path: clean,
+      name: 'entity',
+      params: { name: decodeURIComponent(record[1]), record: decodeURIComponent(record[2]) },
+    }
+  }
+
   const entity = clean.match(/^\/entities\/([^/]+)$/)
   if (entity) {
     return { path: clean, name: 'entity', params: { name: decodeURIComponent(entity[1]) } }
@@ -90,6 +111,17 @@ export function navigate(path: string, replace = false): void {
     history.pushState({}, '', href)
   }
   notify()
+}
+
+export function recordPath(entity: string, id: unknown): string {
+  return `/entities/${encodeURIComponent(entity)}/records/${encodeURIComponent(String(id))}`
+}
+
+/** Follow an in-app link without reloading, keeping modified clicks native. */
+export function followLink(event: MouseEvent, path: string): void {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  navigate(path)
 }
 
 export function startRouter(): () => void {

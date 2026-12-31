@@ -68,7 +68,7 @@ TEST_F(SensitiveFieldsTest, PasswordTypeHashesOnWriteAndOmitsFromRead) {
     EXPECT_TRUE(mb::looksLikePasswordHash(kept->at("pin").get<std::string>()));
 
     const auto before = kept->at("pin").get<std::string>();
-    entity.update(id, {{"pin", "********"}});
+    (void)entity.update(id, {{"pin", "********"}});
     const auto after = entity.read(id, {{"keep_passwords", true}});
     ASSERT_TRUE(after.has_value());
     EXPECT_EQ(after->at("pin").get<std::string>(), before);
@@ -123,7 +123,7 @@ TEST_F(SensitiveFieldsTest, SecretTypeEncryptsMasksAndDecrypts) {
     ASSERT_TRUE(decrypted.has_value());
     EXPECT_EQ((*decrypted)["smtp_key"], "smtp-password-1");
 
-    entity.update(id, {{"smtp_key", "********"}});
+    (void)entity.update(id, {{"smtp_key", "********"}});
     const auto kept = entity.read(id, {{"decrypt_secrets", true}});
     ASSERT_TRUE(kept.has_value());
     EXPECT_EQ((*kept)["smtp_key"], "smtp-password-1");

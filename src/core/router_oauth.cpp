@@ -105,6 +105,13 @@ namespace mb {
                 auto entity_name = trim(req.pathParamValue("entity_name"));
                 auto provider = trim(req.pathParamValue("provider"));
                 auto user_id = auth["id"].get<std::string>();
+                if (auth.value("entity", "") != entity_name) {
+                    res.sendJSON(403, {
+                                     {"status", 403}, {"data", json::object()},
+                                     {"error", "You can only link accounts for your own user."}
+                                 });
+                    return;
+                }
 
                 const auto &[body, err] = req.bodyAsJson();
                 if (!err.empty()) {

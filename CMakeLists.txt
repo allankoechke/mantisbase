@@ -19,7 +19,7 @@ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/lib)
 set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
 
 option(MB_SCRIPTING_ENABLED "Enable JS Scripting vis duktape" ON)
-option(MB_BUILD_BINDINGS "Build language bindings (Node.js, Python)" OFF)
+option(MB_BUILD_BINDINGS "Build Python bindings" OFF)
 
 # Flag for building deps as shared/static libs
 option(MB_SHARED_DEPS "Build MantisBase as a shared library" FALSE)
@@ -51,9 +51,10 @@ else() # We are linking statically
             set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -static")
             # GCC 16 + -Os references a std::string constructor that
             # libstdc++-6.dll does not export (PR 125359). Keep every MinGW
-            # TU off that path so loading the DLL does not fail with
-            # "procedure could not be found".
-            add_compile_options(-fno-declone-ctor-dtor)
+            # C++ TU off that path so loading the DLL does not fail with
+            # "procedure could not be found". The flag is C++-only; zlib and
+            # other C sources warn if it is passed globally.
+            add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-fno-declone-ctor-dtor>)
             message("-- Building MantisBase static libs (Windows MinGW fully static executables)")
         endif ()
     elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
@@ -99,6 +100,7 @@ set( MB_SOURCES
         src/core/realtime_ws.cpp
         src/core/oauth.cpp
         src/core/api_keys.cpp
+        src/core/api_key_permissions.cpp
         src/core/router_oauth.cpp
         src/core/router_api_keys.cpp
         src/core/backup.cpp
@@ -112,6 +114,7 @@ set( MB_SOURCES
         src/core/models/entity.cpp
         src/core/models/entity_crud.cpp
         src/core/models/entity_query.cpp
+        src/core/models/list_rule.cpp
         src/core/models/entity_expand.cpp
         src/core/models/entity_batch.cpp
         src/parse_cmd.cpp
@@ -346,13 +349,22 @@ endif()
 if(TARGET mantisbase-dll)
     get_target_property(_mb_libs mantisbase LINK_LIBRARIES)
     get_target_property(_mb_inc mantisbase INCLUDE_DIRECTORIES)
+    get_target_property(_mb_sys_inc mantisbase INTERFACE_SYSTEM_INCLUDE_DIRECTORIES)
     get_target_property(_mb_defs mantisbase COMPILE_DEFINITIONS)
 
     if(_mb_libs)
         target_link_libraries(mantisbase-dll PUBLIC ${_mb_libs})
     endif()
     if(_mb_inc)
-        target_include_directories(mantisbase-dll PUBLIC ${_mb_inc})
+        # INCLUDE_DIRECTORIES also lists SYSTEM paths. Copy those as SYSTEM so
+        # vendored headers stay quiet on the shared library too.
+        if(_mb_sys_inc)
+            list(REMOVE_ITEM _mb_inc ${_mb_sys_inc})
+            target_include_directories(mantisbase-dll SYSTEM PUBLIC ${_mb_sys_inc})
+        endif()
+        if(_mb_inc)
+            target_include_directories(mantisbase-dll PUBLIC ${_mb_inc})
+        endif()
     endif()
     if(_mb_defs)
         list(REMOVE_ITEM _mb_defs "MANTISBASE_STATIC")
@@ -361,7 +373,7 @@ if(TARGET mantisbase-dll)
         endif()
     endif()
 
-    # Installed so the Node.js / Python binding builds can consume the shared
+    # Installed so the Python binding builds can consume the shared
     # library and public headers without re-building the whole project.
     install(TARGETS mantisbase-dll
             LIBRARY DESTINATION lib
@@ -379,7 +391,7 @@ endif()
 # already defined above.
 include(cmake/coalesce-headers.cmake)
 
-# Language bindings (Node.js N-API, Python nanobind)
+# Python bindings (nanobind)
 if(MB_BUILD_BINDINGS)
     if(NOT MB_BUILD_SHARED_LIB AND NOT MB_SHARED_DEPS)
         message(FATAL_ERROR "MB_BUILD_BINDINGS requires MB_BUILD_SHARED_LIB=ON or MB_SHARED_DEPS=ON")

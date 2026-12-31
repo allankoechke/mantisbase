@@ -25,6 +25,9 @@ namespace mb {
 
     /** `DELETE /api/v1/schemas/:id` — drop schema and underlying table. */
     MbHandlerFn schemaDeleteHandler();
+
+    /** `POST /api/v1/rules/check` — diagnose a custom access rule expression. */
+    MbHandlerFn ruleCheckHandler();
 }
 
 #endif // MANTISBASE_ENTITY_SCHEMA_ROUTES_H

@@ -26,8 +26,8 @@ curl -X POST "$BASE_URL/api/v1/schemas" \
 | Operation | Mode | Behavior |
 |-----------|------|----------|
 | list / get | public | Anyone |
-| add | auth | Logged-in users |
-| update | custom | Only if `auth.id == req.body.author_id` |
+| add | custom | Only if `@auth.id == @req.body.author_id` |
+| update | auth | Logged-in users |
 | delete | admin-only (`mode: ""`) | Admins only |
 
 ### multi-role-users (editors entity)
@@ -45,11 +45,22 @@ curl -X POST "$BASE_URL/api/v1/entities/posts" \
   -H "Content-Type: application/json" \
   -d '{"title": "x", "author_id": "fake"}'
 
-# User update with wrong author_id — 403
-curl -X PATCH "$BASE_URL/api/v1/entities/posts/<id>" \
+# User create with wrong author_id — 403
+curl -X POST "$BASE_URL/api/v1/entities/posts" \
   -H "Authorization: Bearer $USER_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"title": "Hacked", "author_id": "someone-else"}'
+
+# User create with their own id — 201
+curl -X POST "$BASE_URL/api/v1/entities/posts" \
+  -H "Authorization: Bearer $USER_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"title": "Mine", "author_id": "<user_id>"}'
+
+# Guest update post — 401
+curl -X PATCH "$BASE_URL/api/v1/entities/posts/<id>" \
+  -H "Content-Type: application/json" \
+  -d '{"title": "Nope"}'
 ```
 
 ## Next steps

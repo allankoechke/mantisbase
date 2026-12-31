@@ -9,7 +9,6 @@
 #include "../include/mantisbase/scripting/scripting_engine.h"
 #include "../include/mantisbase/scripting/migration_schemas.h"
 #include "../include/mantisbase/scripting/script_entity.h"
-#include <deque>
 #endif
 
 #include <cmrc/cmrc.hpp>
@@ -101,7 +100,7 @@ namespace mb {
         }
 
         if (config.contains("connection") || config.contains("db_url")) {
-            app->m_cmdArgs.emplace_back("--db_url");
+            app->m_cmdArgs.emplace_back("--db-url");
             app->m_cmdArgs.push_back(config.contains("db_url")
                                          ? config.at("db_url").get<std::string>()
                                          : config.at("connection").get<std::string>());
@@ -265,6 +264,10 @@ namespace mb {
         }
 
         logger().trace("Core", "Closing Units");
+#ifdef MB_SCRIPTING_ENABLED
+        // Queued record hooks still need the units below.
+        if (m_scripting) m_scripting->stopRecordHooks();
+#endif
         try {
             // Join any snapshot thread before the database closes.
             if (m_backup) m_backup.reset();
@@ -441,6 +444,14 @@ namespace mb {
         // Get schema cache from db, check if we have this data, return data if available
         auto entity_obj = m_router->schemaCacheEntity(entity_name);
         return entity_obj;
+    }
+
+    std::shared_ptr<MbEntity> MantisBase::entityPtr(const std::string &entity_name) const {
+        if (!MbEntitySchema::isValidEntityName(entity_name))
+            throw MbException(400,
+                                  std::format("Invalid entity name `{}` provided.", entity_name));
+
+        return m_router->schemaCacheEntityPtr(entity_name);
     }
 
     bool MantisBase::hasEntity(const std::string &entity_name) const {
@@ -803,11 +814,12 @@ namespace mb {
         return m_migrationSchemas.get();
     }
 
-    MbScriptEntity *MantisBase::duk_entity(const std::string &entity_name) const {
+    std::shared_ptr<MbScriptEntity> MantisBase::duk_entity(const std::string &entity_name) const {
         (void) entity(entity_name);
-        thread_local std::deque<MbScriptEntity> handles;
-        handles.emplace_back(*this, entity_name);
-        return &handles.back();
+        // dukglue keeps the wrapper, and the methods it calls, keyed by this
+        // address. A thread-local handle died with the request thread while the
+        // wrapper could still be reached from a later call.
+        return std::make_shared<MbScriptEntity>(*this, entity_name);
     }
 
     void MantisBase::loadScriptJs(const std::string &relativePath) const {

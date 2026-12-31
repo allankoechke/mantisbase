@@ -178,6 +178,8 @@ namespace mb {
                                        const std::string &name,
                                        const json &payload);
         ChannelOpResult deleteChannel(const RealtimeAuthSnapshot &auth, const std::string &name);
+        /** List every channel with its owner, modes, and subscriber count. Admin only. */
+        ChannelOpResult listChannels(const RealtimeAuthSnapshot &auth) const;
 
         /**
          * Bind the current JS route request so in-process channel helpers can
@@ -240,7 +242,11 @@ namespace mb {
         [[nodiscard]] RealtimeFrame makeChannelClosedFrame(const std::string &name, const std::string &reason) const;
         [[nodiscard]] TopicAccessResult authorizeTopicsLocked(const std::vector<std::string> &topics,
                                                               const RealtimeAuthSnapshot &auth,
-                                                              const std::string &client_id) const;
+                                                              const std::string &client_id,
+                                                              const TopicAccessResult &entity_access) const;
+        /** Access for the entity topics in @p topics. Reads rows, so call it without the hub lock. */
+        [[nodiscard]] TopicAccessResult entityTopicAccess(const std::vector<std::string> &topics,
+                                                          const RealtimeAuthSnapshot &auth) const;
 
         const MantisBase &m_app;
         mutable std::mutex m_mutex;

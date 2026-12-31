@@ -327,6 +327,14 @@ namespace mb
         [[nodiscard]] MbEntity entity(const std::string& entity_name) const;
 
         /**
+         * @brief Shared cached entity for `entity_name`.
+         *
+         * The pointer remains valid after a schema update replaces the cache
+         * entry. Request handlers should hold this for the duration of the call.
+         */
+        [[nodiscard]] std::shared_ptr<MbEntity> entityPtr(const std::string& entity_name) const;
+
+        /**
          * @brief Check if table schema encapsulated by an `MbEntity` object from given the table name exists.
          * If table does not exist yet, return false.
          *
@@ -394,7 +402,8 @@ namespace mb
         [[nodiscard]] MbRealtimeDB *duk_rt() const;
         [[nodiscard]] MbMailer *duk_mailer() const;
         [[nodiscard]] MbMigrationSchemas *duk_schemas() const;
-        [[nodiscard]] MbScriptEntity *duk_entity(const std::string &entity_name) const;
+        /** Heap handle owned by the JavaScript wrapper until that object is collected. */
+        [[nodiscard]] std::shared_ptr<MbScriptEntity> duk_entity(const std::string &entity_name) const;
         [[nodiscard]] MbScriptingEngine *scripting() const { return m_scripting.get(); }
 #endif
 
@@ -423,8 +432,8 @@ namespace mb
         void initJSEngine();
 
         /**
-         * @brief Load startup `.js` file `main.mb.js` from the mantis
-         * scripts directory. Falls back to deprecated `index.mantis.js`.
+         * @brief Load startup `.js` file `main.mb.js` from the mantisbase
+         * scripts directory.
          */
         void loadStartScript() const;
 

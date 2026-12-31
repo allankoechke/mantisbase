@@ -14,7 +14,7 @@ npm run dev
 
 Open `http://localhost:5173/mb/`. API calls to `/api` are proxied to the backend.
 
-Override the backend with `MANTIS_PORT` or `MANTIS_PROXY_URL`.
+Override the backend with `MANTIS_PORT` or `MANTIS_PROXY_URL`. Set `MB_DEMO=1` to preview demo mode in the dev server.
 
 ## Build
 

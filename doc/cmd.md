@@ -1,6 +1,6 @@
 ﻿@page docs_cli Command Line Usage
 
-MantisBase has a comprehensive CLI built on `argparse` for server management, admin accounts, migrations, and schema operations.
+MantisBase has a comprehensive CLI built on `argparse` for server management, admin accounts, JavaScript migrations, and schema operations. Extensions load from the scripts directory (`main.mb.js`). Python embedding can point at those same directories.
 
 # mantisbase CLI Reference
 
@@ -27,7 +27,7 @@ These options can appear before the subcommand:
 | `--automigrate` | | Write a JS migration after each schema change | on when `--dev` is set | `automigrate` setting |
 | `--no-automigrate` | | Do not write migrations after schema changes | off | `automigrate` setting |
 | `--db <type>` | | MbDatabase type (`sqlite3`, `postgresql`) | `sqlite3` | `MB_DATABASE_TYPE` |
-| `--db_url <url>` | | MbDatabase connection string | *(empty)* | `MB_DATABASE_URL` |
+| `--db-url <url>` | | MbDatabase connection string | *(empty)* | `MB_DATABASE_URL` |
 
 When an environment variable is set, it overrides the matching CLI option. For logging, `MB_LOG_LEVEL` (`trace`, `debug`, `info`, `warn`, `critical`) overrides `--dev`. `--dev` and a `debug`/`trace` `MB_LOG_LEVEL` also turn automigrate on unless `--no-automigrate` or the `automigrate` setting overrides it.
 
@@ -49,7 +49,7 @@ mantisbase serve [--host=<host>] [--port=<port>] [--pool-size=<int>] [--skip-adm
 | `--skip-admin-setup` | Skip first-boot admin browser setup | off |
 | `--metrics` | Expose `GET /api/v1/metrics` | off |
 
-`MB_SKIP_ADMIN_SETUP=1` also skips admin setup (even without the flag). `MB_METRICS=1` exposes the metrics endpoint (even without `--metrics`). The endpoint stays **404** while both are off. See [System API — Metrics](sys.md#metrics).
+`MB_SKIP_ADMIN_SETUP=1` also skips admin setup (even without the flag). `MB_METRICS=1` exposes the metrics endpoint (even without `--metrics`). The endpoint stays **404** while both are off. See [System API — Metrics](sys.md#metrics). `MB_DEMO=1` turns on the dashboard's [demo mode](api.md#demo-mode).
 
 | Env variable | Description |
 |--------------|-------------|

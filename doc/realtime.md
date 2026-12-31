@@ -16,9 +16,10 @@ On SQLite, entity triggers write a compact `mb_change_log` row: the record id an
 |--------|----------|-------------|
 | GET | `/api/v1/realtime` | Open an SSE connection (optional initial `topics`). Returns `client_id` in the `connected` event. Returns **503** when SSE is disabled or the session cap is reached. |
 | POST | `/api/v1/realtime` | Set topics for an existing session. Returns granted topics and a `denied` list. |
+| GET | `/api/v1/realtime/channels` | List all channels. Admin only. |
 | POST | `/api/v1/realtime/channels` | Create an in-memory channel. Requires authentication. |
 | POST | `/api/v1/realtime/channels/{name}` | Publish a JSON payload to current subscribers of `ch:{name}`. |
-| DELETE | `/api/v1/realtime/channels/{name}` | Delete a channel. Owner only. Listeners receive a terminal `closed` event. |
+| DELETE | `/api/v1/realtime/channels/{name}` | Delete a channel. Owner or admin. Listeners receive a terminal `closed` event. |
 
 ### Authentication
 
@@ -173,6 +174,8 @@ Realtime endpoints use the same access rules as entity `list` and `get`:
 - Subscribing to an entity (e.g. `posts`) requires **list** access on that entity.
 - Subscribing to a specific row (e.g. `posts:&lt;id&gt;`) requires **get** access.
 
+Rules that read `@record` are checked again for every change, so subscribers only receive changes to rows they can currently read. A row that moves to another owner stops being delivered to the previous one. With SQLite, delete events do not carry the deleted row, so only admins receive them on entities with such rules.
+
 Invalid or unauthorized topics result in `400`, `401`, or `403` responses depending on whether the request is malformed, unauthenticated, or forbidden by access rules.
 
 ### Backend support
@@ -248,6 +251,18 @@ The `subscribed` acknowledgement lists granted topics and denied failures:
 }
 ```
 
+### Keeping a connection open
+
+A subscribed WebSocket connection is closed with code 1000 and reason `idle_timeout` after **10 minutes** without activity. Any text message or WebSocket protocol ping frame from the client, and any event delivered to it, restarts that timer. Pong frames that answer the server's own pings do not.
+
+To keep a quiet connection open, send a protocol ping or this message every few minutes:
+
+```json
+{ "type": "ping" }
+```
+
+The server replies with `{ "type": "pong" }`.
+
 ### Change events
 
 MbDatabase changes are delivered in the same format as SSE `change` events:
@@ -273,7 +288,34 @@ A channel is a named stream, not a table. Create, publish, and delete do not ins
 
 Channel names use `[A-Za-z0-9_-]` and the configured max length. Subscribe with topic `ch:<name>`. `publish` and `subscribe` accept `public`, `auth`, or `owner` (defaults: `auth`). Create requires authentication (**401** for guests). Exceeding a name, payload, channel, or subscriber cap returns **4xx** and does not allocate a new channel.
 
+Admins can list every channel, delete any channel, and publish or subscribe to channels in `owner` mode.
+
 Deleting a channel, or disconnecting the owner's last remaining SSE/WebSocket session, closes the channel and notifies current listeners.
+
+**List (admin)**
+
+```bash
+curl http://localhost:7070/api/v1/realtime/channels \
+  -H "Authorization: Bearer $ADMIN_TOKEN"
+```
+
+```json
+{
+  "status": 200,
+  "error": "",
+  "data": [
+    {
+      "name": "room",
+      "topic": "ch:room",
+      "owner_entity": "users",
+      "owner_id": "019c1b81-364b-7000-8120-b5416b2c42c2",
+      "publish": "auth",
+      "subscribe": "public",
+      "subscribers": 3
+    }
+  ]
+}
+```
 
 **Create**
 

@@ -4,6 +4,7 @@
 #include "../../include/mantisbase/core/kv_store.h"
 #include "../../include/mantisbase/core/exceptions.h"
 #include "../../include/mantisbase/utils/utils.h"
+#include "../../include/mantisbase/scripting/script_lock.h"
 
 #include <private/soci-mktime.h>
 #include <soci/sqlite3/soci-sqlite3.h>
@@ -20,6 +21,7 @@
 #include <system_error>
 
 #if MB_HAS_POSTGRESQL
+#include <libpq-fe.h>
 #include <soci/postgresql/soci-postgresql.h>
 #endif
 
@@ -882,7 +884,7 @@ namespace mb {
             return DUK_RET_TYPE_ERROR;
         }
 
-        const char *query = duk_require_string(ctx, sql_arg);
+        const std::string query = duk_require_string(ctx, sql_arg);
 
         // Collect remaining arguments (bind parameters)
         soci::values vals;
@@ -958,16 +960,45 @@ namespace mb {
         mbApp.logger().trace("MbDatabase", "Value Binding", fmt::format("[JS] soci::value binding? {}", nargs - sql_arg - 1));
 
         try {
-            soci::row data_row;
-            soci::statement st = nargs < sql_arg + 2
-                                     ? (sql->prepare << query, soci::into(data_row))
-                                     : (sql->prepare << query, soci::use(vals), soci::into(data_row));
-            st.execute(); // Execute statement
-
             json results = json::array();
-            while (st.fetch()) {
-                nlohmann::json obj = rowToJson(mbApp.dbType(), data_row);
-                results.push_back(obj);
+            {
+                // A session the script leased may be shared with other calls.
+                if (sql)
+                    pinScriptCall();
+                const MbScriptUnlock unlock;
+                const auto conn = sql ? sql : session();
+                soci::row data_row;
+                soci::statement st(*conn);
+                st.alloc();
+                st.prepare(query);
+                if (nargs >= sql_arg + 2)
+                    st.bind(vals);
+
+                bool has_rows = true;
+#if MB_HAS_POSTGRESQL
+                if (mbApp.dbType() == "postgresql") {
+                    // SOCI runs a column-less PostgreSQL statement a second time
+                    // when it is bound to a row, so ask the server first.
+                    auto *backend = static_cast<soci::postgresql_statement_backend *>(st.get_backend());
+                    PGresult *described = PQdescribePrepared(backend->session_.conn_,
+                                                             backend->statementName_.c_str());
+                    has_rows = PQresultStatus(described) != PGRES_COMMAND_OK || PQnfields(described) > 0;
+                    PQclear(described);
+                }
+#endif
+                if (!has_rows) {
+                    st.define_and_bind();
+                    st.execute(true);
+                } else {
+                    st.exchange(soci::into(data_row));
+                    st.define_and_bind();
+                    st.execute(); // Execute statement
+
+                    while (st.fetch()) {
+                        nlohmann::json obj = rowToJson(mbApp.dbType(), data_row);
+                        results.push_back(obj);
+                    }
+                }
             }
 
             mbApp.logger().trace("MbDatabase", "Query Results", fmt::format("[JS] Results: {}", results.dump()));
@@ -990,8 +1021,13 @@ namespace mb {
         }
     }
 
+    std::shared_ptr<soci::session> MbDatabase::sessionJs() const {
+        pinScriptCall();
+        return session();
+    }
+
     duk_ret_t MbDatabase::query(duk_context *ctx) const {
-        return runScriptQuery(ctx, session(), 0);
+        return runScriptQuery(ctx, nullptr, 0);
     }
 
     duk_ret_t MbDatabase::queryOn(duk_context *ctx) const {

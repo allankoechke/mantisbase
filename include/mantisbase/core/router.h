@@ -77,13 +77,19 @@ namespace mb {
         void redirect(const std::string &initialPath, const std::string &destinationPath, int redirectStatus = 302,
                       const std::vector<std::string> &constraints = {"GET"}) const;
 
-        /** @return Cached entity schema JSON for `table_name`. */
-        const json &schemaCache(const std::string &table_name) const;
+        /** @return A copy of the cached entity schema JSON for `table_name`. */
+        [[nodiscard]] json schemaCache(const std::string &table_name) const;
 
         [[nodiscard]] bool hasSchemaCache(const std::string &table_name) const;
 
-        /** @return Cached @ref MbEntity built from the schema cache entry. */
+        /** @return A copy of the cached entity. The copy shares the immutable schema. */
         MbEntity schemaCacheEntity(const std::string &table_name) const;
+
+        /**
+         * @return The cached entity. The pointer stays valid if a later schema
+         * update replaces the cache entry.
+         */
+        [[nodiscard]] std::shared_ptr<MbEntity> schemaCacheEntityPtr(const std::string &table_name) const;
 
         void addSchemaCache(const nlohmann::json &entity_schema) const;
 
@@ -250,7 +256,7 @@ namespace mb {
         /// MbEntity schema cache. Read on every request by the http worker
         /// threads and mutated at runtime by the schema CRUD endpoints, so all
         /// access must be synchronized via m_entityMapMutex.
-        mutable std::unordered_map<std::string, MbEntity> m_entityMap;
+        mutable std::unordered_map<std::string, std::shared_ptr<MbEntity>> m_entityMap;
         std::atomic<bool> m_running{false};
         mutable std::shared_mutex m_entityMapMutex;
 

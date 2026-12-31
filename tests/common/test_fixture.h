@@ -102,6 +102,11 @@ inline mb::json buildAppConfig(const fs::path &baseDir, const std::optional<int>
     mb::json args;
     // args["dev"] = true;
     args["database"] = "SQLITE";
+    // Opt in to PostgreSQL with a connection string for an empty database.
+    if (const auto pg = TestConfig::getPostgresUrl(); !pg.empty()) {
+        args["database"] = "postgresql";
+        args["connection"] = pg;
+    }
     args["dataDir"] = (baseDir / "data").string();
     args["publicDir"] = (baseDir / "www").string();
     args["scriptsDir"] = (fs::path(TEST_SOURCE_DIR) / "scripting").string();

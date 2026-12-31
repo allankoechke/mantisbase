@@ -1,0 +1,30 @@
+[
+  {
+    "source": "@auth.id == 'abc' && @req.body.n > 1.5e2",
+    "tokens": [["variable", "@auth"], ["punctuation", "."], ["field", "id"], ["operator", "=="], ["string", "'abc'"], ["operator", "&&"], ["variable", "@req"], ["punctuation", "."], ["field", "body"], ["punctuation", "."], ["field", "n"], ["operator", ">"], ["number", "1.5e2"]]
+  },
+  {
+    "source": "// note\n@name.toLowerCase().contains(\"x\") /* c */",
+    "tokens": [["comment", "// note"], ["variable", "@name"], ["punctuation", "."], ["method", "toLowerCase"], ["punctuation", "("], ["punctuation", ")"], ["punctuation", "."], ["method", "contains"], ["punctuation", "("], ["string", "\"x\""], ["punctuation", ")"], ["comment", "/* c */"]]
+  },
+  {
+    "source": "let x = max(1, .5); x not in [2, 3]",
+    "tokens": [["keyword", "let"], ["identifier", "x"], ["operator", "="], ["function", "max"], ["punctuation", "("], ["number", "1"], ["punctuation", ","], ["number", ".5"], ["punctuation", ")"], ["punctuation", ";"], ["identifier", "x"], ["keyword", "not"], ["keyword", "in"], ["punctuation", "["], ["number", "2"], ["punctuation", ","], ["number", "3"], ["punctuation", "]"]]
+  },
+  {
+    "source": "@list.any(i => i.ok ?? false)",
+    "tokens": [["variable", "@list"], ["punctuation", "."], ["method", "any"], ["punctuation", "("], ["identifier", "i"], ["operator", "=>"], ["identifier", "i"], ["punctuation", "."], ["field", "ok"], ["operator", "??"], ["literal", "false"], ["punctuation", ")"]]
+  },
+  {
+    "source": "{a: null, b: 1.type()}",
+    "tokens": [["punctuation", "{"], ["field", "a"], ["punctuation", ":"], ["literal", "null"], ["punctuation", ","], ["field", "b"], ["punctuation", ":"], ["number", "1"], ["punctuation", "."], ["method", "type"], ["punctuation", "("], ["punctuation", ")"], ["punctuation", "}"]]
+  },
+  {
+    "source": "`hi ${@name}!`",
+    "tokens": [["string", "`hi "], ["punctuation", "${"], ["variable", "@name"], ["punctuation", "}"], ["string", "!`"]]
+  },
+  {
+    "source": "'it\\'s' != \"x\" ? true : !@y",
+    "tokens": [["string", "'it\\'s'"], ["operator", "!="], ["string", "\"x\""], ["operator", "?"], ["literal", "true"], ["punctuation", ":"], ["operator", "!"], ["variable", "@y"]]
+  }
+]

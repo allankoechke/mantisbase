@@ -88,9 +88,15 @@ namespace mb {
         /** Revoke any admin API key by id (any admin may revoke any admin key). */
         [[nodiscard]] bool revokeAdmin(const std::string &key_id) const;
 
+        /** Delete every key owned by `user_id` in `entity_name`. */
+        void revokeOwner(const std::string &entity_name, const std::string &user_id) const;
+
+        /** True when the key owner still exists in the auth entity or admin table. */
+        [[nodiscard]] bool ownerExists(const std::string &entity_name, const std::string &user_id) const;
+
 #ifdef MB_SCRIPTING_ENABLED
         /**
-         * @p permissions is an array, or null for none.
+         * @p permissions is an array of capability strings, or null for the owner's full access.
          * @p expires_at is empty when the key does not expire.
          * The returned object includes the one-time `key`.
          */

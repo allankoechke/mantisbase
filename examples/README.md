@@ -15,6 +15,7 @@ Copy-paste schemas, migrations, HTTP scripts, and scripting samples for common u
 | [05-realtime](05-realtime/) | SSE subscription and live updates |
 | [06-files](06-files/) | File upload fields and multipart requests |
 | [07-scripting](07-scripting/) | Custom routes via `main.mb.js` |
+| [sdk](sdk/) | HTTP SDK snippets for health and entity list |
 | [migrations](migrations/) | Schema migrations and dump/restore |
 | [deployment](deployment/) | Production Docker + PostgreSQL |
 

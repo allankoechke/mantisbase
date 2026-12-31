@@ -1,4 +1,5 @@
 #include "mantisbase/core/api_keys.h"
+#include "mantisbase/core/api_key_permissions.h"
 #include "mantisbase/core/exceptions.h"
 #include "mantisbase/mantisbase.h"
 #include "mantisbase/utils/crypto_utils.h"
@@ -24,12 +25,13 @@ namespace mb {
     json MbApiKeyMgr::create(const std::string &entity_name, const std::string &user_id,
                                const std::string &label, const json &permissions,
                                const std::string &expires_at) const {
+        const json stored_permissions = normalizeApiKeyPermissions(permissions, entity_name == "mb_admins");
         auto [id, key, key_hash] = generateApiKey();
         auto now = getCurrentTimestampUTC();
 
         const auto &sql = mbApp().db().session();
 
-        std::string perms_str = permissions.dump();
+        std::string perms_str = stored_permissions.dump();
         std::string exp = expires_at.empty() ? "" : expires_at;
 
         if (exp.empty()) {
@@ -50,7 +52,7 @@ namespace mb {
             {"key", key},
             {"label", label},
             {"entity_name", entity_name},
-            {"permissions", permissions},
+            {"permissions", stored_permissions},
             {"created", now},
             {"expires_at", expires_at.empty() ? json(nullptr) : json(expires_at)}
         };
@@ -88,25 +90,23 @@ namespace mb {
                                const std::string &user_id) const {
         const auto &sql = mbApp().db().session();
         if (user_id.empty()) {
-            *sql << "DELETE FROM mb_api_keys WHERE id = :id AND entity_name = :entity",
-                    soci::use(key_id), soci::use(entity_name);
-        } else {
-            *sql << "DELETE FROM mb_api_keys WHERE id = :id AND entity_name = :entity AND user_id = :uid",
-                    soci::use(key_id), soci::use(entity_name), soci::use(user_id);
+            soci::statement st = (sql->prepare << "DELETE FROM mb_api_keys WHERE id = :id AND entity_name = :entity",
+                    soci::use(key_id), soci::use(entity_name));
+            st.execute(true);
+            return st.get_affected_rows() > 0;
         }
-
-        int affected = 0;
-        *sql << "SELECT changes()", soci::into(affected);
-        return affected > 0;
+        soci::statement st = (sql->prepare <<
+                "DELETE FROM mb_api_keys WHERE id = :id AND entity_name = :entity AND user_id = :uid",
+                soci::use(key_id), soci::use(entity_name), soci::use(user_id));
+        st.execute(true);
+        return st.get_affected_rows() > 0;
     }
 
     bool MbApiKeyMgr::revokeById(const std::string &key_id) const {
         const auto &sql = mbApp().db().session();
-        *sql << "DELETE FROM mb_api_keys WHERE id = :id", soci::use(key_id);
-
-        int affected = 0;
-        *sql << "SELECT changes()", soci::into(affected);
-        return affected > 0;
+        soci::statement st = (sql->prepare << "DELETE FROM mb_api_keys WHERE id = :id", soci::use(key_id));
+        st.execute(true);
+        return st.get_affected_rows() > 0;
     }
 
     std::optional<json> MbApiKeyMgr::lookupByHash(const std::string &key_hash) const {
@@ -138,7 +138,12 @@ namespace mb {
         result["entity_name"] = row.get<std::string>(1);
         result["user_id"] = row.get<std::string>(2);
         result["label"] = row.get<std::string>(3);
-        result["permissions"] = json::parse(row.get<std::string>(4, "[]"));
+        try {
+            result["permissions"] = json::parse(row.get<std::string>(4, "[]"));
+        } catch (...) {
+            result["permissions"] = json::array({"!"});
+        }
+        if (!result["permissions"].is_array()) result["permissions"] = json::array({"!"});
         result["last_used"] = now;
         result["created"] = row.get<std::string>(6);
         result["expires_at"] = row.get_indicator(7) == soci::i_null ? json(nullptr) : json(row.get<std::string>(7));
@@ -156,6 +161,22 @@ namespace mb {
 
     bool MbApiKeyMgr::revokeAdmin(const std::string &key_id) const {
         return revokeById(key_id);
+    }
+
+    void MbApiKeyMgr::revokeOwner(const std::string &entity_name, const std::string &user_id) const {
+        if (entity_name.empty() || user_id.empty()) return;
+        const auto &sql = mbApp().db().session();
+        *sql << "DELETE FROM mb_api_keys WHERE entity_name = :entity AND user_id = :uid",
+                soci::use(entity_name), soci::use(user_id);
+    }
+
+    bool MbApiKeyMgr::ownerExists(const std::string &entity_name, const std::string &user_id) const {
+        if (entity_name.empty() || user_id.empty() || !mbApp().hasEntity(entity_name)) return false;
+        try {
+            return mbApp().entity(entity_name).read(user_id).has_value();
+        } catch (...) {
+            return false;
+        }
     }
 
 #ifdef MB_SCRIPTING_ENABLED

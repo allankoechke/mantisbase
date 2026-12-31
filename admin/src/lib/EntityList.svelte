@@ -1,9 +1,8 @@
 <script lang="ts">
-  import { apiGet, ApiError } from './api'
+  import { ApiError } from './api'
   import { navigate } from './router'
   import SchemaDialog from './SchemaDialog.svelte'
-  import { schemaState } from './schemas.svelte'
-  import type { SchemaRecord } from './types'
+  import { loadSchemas, schemaState, settingsState } from './schemas.svelte'
 
   let {
     selected = '',
@@ -11,7 +10,7 @@
     selected?: string
   } = $props()
 
-  let schemas = $state<SchemaRecord[]>([])
+  const schemas = $derived(schemaState.items)
   let query = $state('')
   let error = $state('')
   let loading = $state(true)
@@ -25,7 +24,7 @@
     loading = true
     error = ''
     try {
-      schemas = await apiGet<SchemaRecord[]>('/api/v1/schemas')
+      await loadSchemas()
     } catch (err) {
       error = err instanceof ApiError ? err.message : 'Could not load entities.'
     } finally {
@@ -42,7 +41,15 @@
 <div class="pane">
   <div class="pane-head">
     <h2>Entities</h2>
-    <button class="ghost" type="button" onclick={() => (creating = true)}>+ New</button>
+    <button
+      class="ghost"
+      type="button"
+      disabled={settingsState.value?.disableSchemaMutations}
+      title={settingsState.value?.disableSchemaMutations ? 'Schema changes are disabled in Settings' : undefined}
+      onclick={() => (creating = true)}
+    >
+      + New
+    </button>
   </div>
   <input class="search" type="search" placeholder="Search entities..." bind:value={query} />
 
@@ -75,6 +82,9 @@
               <span class="meta">
                 <span class="badge">{item.schema.type}</span>
                 <span>{item.schema.fields?.length ?? 0} fields</span>
+                {#if item.schema.has_api === false}
+                  <span class="badge bad" title="REST API is turned off">no API</span>
+                {/if}
               </span>
             </span>
           </button>
@@ -113,11 +123,6 @@
 
   .search {
     width: 100%;
-    border: 1px solid var(--mb-border);
-    background: var(--mb-bg);
-    color: var(--mb-fg);
-    border-radius: 8px;
-    padding: 0.5rem 0.7rem;
   }
 
   .ghost {
@@ -183,8 +188,14 @@
     font-weight: 600;
   }
 
+  .badge.bad {
+    color: var(--mb-danger);
+  }
+
   .meta {
     display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     gap: 0.45rem;
     color: var(--mb-muted);
     font-size: 0.8rem;

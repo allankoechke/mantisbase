@@ -24,6 +24,7 @@ namespace mb {
      * @param fields Schema field array (`name`, `type`, constraints, …).
      * @param allow_dev_key When true, secret encryption may use the local-dev key fallback.
      * @throws std::invalid_argument if `fields` is not an array.
+     * @throws MbException (400) if a value cannot be bound, such as an invalid date.
      */
     MANTISBASE_API inline soci::values json2SociValue(const json &entity, const json &fields,
                                                       const bool allow_dev_key = false) {
@@ -87,15 +88,21 @@ namespace mb {
             } else if (field_type == "double") {
                 vals.set(field_name, entity.value(field_name, 0.0));
             } else if (field_type == "date") {
+                if (!entity[field_name].is_string()) {
+                    throw MbException(400, std::format("Field `{}` must be a date/time string.", field_name));
+                }
                 auto dt_str = entity.value(field_name, "");
                 if (dt_str.empty()) {
                     vals.set(field_name, 0, soci::i_null);
                 } else {
-                    std::tm tm{};
-                    std::istringstream ss{dt_str};
-                    ss >> std::get_time(&tm, "%Y-%m-%dT%H:%M:%S");
-
-                    vals.set(field_name, tm);
+                    // Same parser as filters, so a written value matches its own filter.
+                    try {
+                        vals.set(field_name, parseEntityDateTime(dt_str));
+                    } catch (const MbException &) {
+                        throw MbException(400, std::format(
+                            "Invalid date/time value for field `{}`. Expected `YYYY-MM-DD` or `YYYY-MM-DD HH:MM:SS`.",
+                            field_name));
+                    }
                 }
             } else if (field_type == "int") {
                 bindIntFieldValue(vals, field_name, entity.at(field_name), intPrecisionFromField(field));

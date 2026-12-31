@@ -1,67 +1,58 @@
 #pragma once
 
+#include <cstdint>
 #include <memory>
 #include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
 
 namespace mbs::ast {
-    enum class BinOp {
-        Add,
-        Sub,
-        Mul,
-        Div,
-        Mod,
-        Pow,
-        Eq,
-        Ne,
-        Lt,
-        Le,
-        Gt,
-        Ge,
-        And,
-        Or,
-        NullCoalesce,
-        In,
-    };
 
-    enum class UnOp { Not, Neg };
+enum class BinOp : std::uint8_t {
+  Add, Sub, Mul, Div, Mod, Pow,
+  Eq, Ne, Lt, Le, Gt, Ge,
+  And, Or, NullCoalesce, In, NotIn,
+};
 
-    struct Expr;
+enum class UnOp : std::uint8_t { Not, Neg };
 
-    struct Segment {
-        enum class Kind { Member, Method, Index } kind{Kind::Member};
+struct Span {
+  std::uint32_t begin{0};
+  std::uint32_t end{0};
+};
 
-        std::string name; // Member / Method
-        std::vector<std::unique_ptr<Expr> > args;
-        std::unique_ptr<Expr> indexExpr;
-    };
+struct Expr;
+using ExprPtr = std::unique_ptr<Expr>;
 
-    struct Expr {
-        enum class Kind { Literal, Unary, Binary, Ternary, Chain, Array, Object, ContextVar } kind{Kind::Literal};
+struct Segment {
+  enum class Kind : std::uint8_t { Member, Method, Index };
+  Kind kind{Kind::Member};
+  std::int32_t builtin{-1};  // resolved built-in id, or -1 for custom
+  Span span;
+  std::string name;
+  std::vector<ExprPtr> args;  // Method args, or the single Index key
+};
 
-        nlohmann::json literal; // Literal
-        std::string ctxName; // ContextVar: name after @
+struct Expr {
+  enum class Kind : std::uint8_t { Literal, Unary, Binary, Ternary, Chain, Array, Object, ContextVar, Call, Local, Let, Lambda, Template };
 
-        UnOp unOp{};
-        std::unique_ptr<Expr> child; // Unary
+  Kind kind{Kind::Literal};
+  std::uint8_t op{0};
+  bool folded{false};
+  std::uint16_t height{1};
+  std::int32_t slot{-1};  // Local/Let/Lambda slot, or Call built-in id
+  Span span;
 
-        BinOp binOp{};
-        std::unique_ptr<Expr> left;
-        std::unique_ptr<Expr> right; // Binary
+  nlohmann::json literal;
+  std::string name;  // ContextVar
+  // Unary: [child]; Binary: [l, r]; Ternary: [c, t, e]; Chain: [base]; Array/Object: elements
+  std::vector<ExprPtr> kids;
+  std::vector<Segment> segments;  // Chain
+  std::vector<std::string> keys;  // Object
+  std::vector<ExprPtr> key_exprs;  // Object computed keys (null for static keys)
 
-        std::unique_ptr<Expr> elseExpr; // Ternary (condition=left, then=right, else=elseExpr)
+  BinOp bin() const { return static_cast<BinOp>(op); }
+  UnOp un() const { return static_cast<UnOp>(op); }
+};
 
-        std::unique_ptr<Expr> chainBase;
-        std::vector<Segment> segments; // Chain
-
-        std::vector<std::unique_ptr<Expr> > arrayElems; // Array
-
-        struct ObjPair {
-            std::string key;
-            std::unique_ptr<Expr> value;
-        };
-
-        std::vector<ObjPair> objectPairs; // Object
-    };
-} // namespace mbs::ast
+}  // namespace mbs::ast

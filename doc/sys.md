@@ -179,14 +179,14 @@ TLS modes:
 - `tls: true` and any other port (typically **587**) — STARTTLS. Authentication is refused if the server does not advertise STARTTLS
 - `tls: false` — cleartext
 
-Password handling is the same for the dashboard, PATCH, and `app.settings().set`:
+Password handling is the same for PATCH and `app.settings().set`:
 
 - **GET** and `app.settings().get("smtp")` / `configs()` return a non-empty password as `"********"`. An empty password stays `""`.
 - Sending `"********"`, or omitting `password`, keeps the stored password.
 - Sending `""` clears the stored password.
 - Any other string replaces it.
 
-The dashboard password box is filled with that mask when a password is already stored. Leave the mask as it is, or clear the box, to keep the current password. Type a new value to replace it. The dashboard cannot clear a stored password; send `"password": ""` through the API or a script to remove it. A password that is literally eight asterisks cannot be stored, because that string means "keep the current value".
+The dashboard leaves the password box empty and only sends the SMTP fields you change. Leave the box empty to keep the current password, or type a new value to replace it. **Clear stored password** sends `"password": ""` to remove it. A password that is literally eight asterisks cannot be stored, because that string means "keep the current value".
 
 Example (admin auth required):
 

@@ -1,0 +1,48 @@
+name: Notify SDK repositories
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Detect OpenAPI change
+        id: spec
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          prev=$(git tag -l 'v*' --sort=-v:refname | grep -v "^${tag}$" | head -n1 || true)
+          if [ -z "$prev" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "No previous tag; treating OpenAPI as changed."
+            exit 0
+          fi
+          if git diff --quiet "$prev" "$tag" -- doc/openapi.yaml; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "doc/openapi.yaml unchanged vs $prev"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "doc/openapi.yaml changed vs $prev"
+          fi
+      - name: Dispatch SDK workflows
+        if: steps.spec.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.SDK_DISPATCH_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "SDK_DISPATCH_TOKEN is not set; skip dispatch."
+            exit 0
+          fi
+          for repo in mantisbase-sdk-js mantisbase-sdk-python mantisbase-sdk-go mantisbase-sdk-cpp; do
+            gh workflow run publish.yml --repo "koaleygroup/$repo" -f mantis_tag="${GITHUB_REF_NAME}" || true
+            gh api "repos/koaleygroup/$repo/dispatches" -f event_type=mantisbase-release -f client_payload[tag]="${GITHUB_REF_NAME}" || true
+          done

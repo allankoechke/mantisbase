@@ -98,6 +98,7 @@ You can configure MantisBase using environment variables or by mounting a config
 |----------|-------------|---------|
 | `MB_JWT_SECRET` | JWT secret key for token signing. **Required in production** (server refuses to start without it when not in dev mode) | (dev mode fallback only) |
 | `MB_VERSION` | Build-time only: release version to download (Dockerfile `ARG`) | `0.5.0` |
+| `MB_SCRIPTING_DISABLED` | Set to `1` to skip JavaScript scripting, for instances that only serve the built-in API. The migrations directory must then contain no `.js` migrations | `0` |
 | `MB_DISABLE_FILE_UPLOADS` | Set to `1` to disable file uploads (returns **503** on upload attempts) | `0` |
 | `MB_DISABLE_ADMIN_ON_FIRST_BOOT` | Set to `1` to skip creating admin on first boot | `0` |
 | `MB_DISABLE_RATE_LIMIT` | Set to `1` to disable rate limiting. **Only honoured in `--dev` mode**; ignored otherwise | (enabled) |
@@ -106,6 +107,7 @@ You can configure MantisBase using environment variables or by mounting a config
 | `MB_DATABASE_URL` | MbDatabase connection string (for PostgreSQL) | — |
 | `MB_SKIP_ADMIN_SETUP` | Set to `1` to skip the first-boot admin setup prompt | `0` |
 | `MB_METRICS` | Set to `1` to expose `GET /api/v1/metrics`. Loopback scrapes need no token; other peers need an admin token. Off leaves the route as **404** | `0` |
+| `MB_DEMO` | Set to `1` to enable demo mode on `/mb`: a banner shows the demo credentials `admin@example.com` / `test12345` and the login form is prefilled. After login, the banner says demo data is reset every 30 minutes. Create that admin account and schedule the reset separately. | `0` |
 | `MB_DEFAULT_ADMIN_EMAIL` | Admin email for `admins --add` when no positional args given | — |
 | `MB_DEFAULT_ADMIN_PASSWORD` | Admin password for `admins --add` when no positional args given | — |
 | `MB_OAUTH_ENCRYPTION_KEY` | Encryption key for OAuth client secrets. **Required when OAuth is used** (at least 32 chars). No longer falls back to `MB_JWT_SECRET`, so the token-signing key and the secret-at-rest key stay separate | — |
@@ -117,7 +119,7 @@ You can configure MantisBase using environment variables or by mounting a config
 | `MB_DISABLE_ADMIN_MUTATIONS` | Set to `true`, `1`, `on`, or `yes` to block admin account create/update/delete via the API (returns **503**). Unset or any other value: edits allowed. | unset (edits allowed) |
 | `MB_DISABLE_CONFIG_MUTATIONS` | Set to `true`, `1`, `on`, or `yes` to block `PATCH /api/v1/sys/settings/config` (returns **503**) | unset (edits allowed) |
 
-MbDatabase connection is configured via command-line arguments or JSON config (e.g. `--db postgresql --db_url "..."`).
+MbDatabase connection is configured via command-line arguments or JSON config (e.g. `--db postgresql --db-url "..."`).
 
 SMTP credentials are not an environment variable. Set them in the admin dashboard at `/mb/settings`, with `PATCH /api/v1/sys/settings/config`, or from a startup script with `app.settings().set("smtp", ...)`. See [SMTP](sys.md#smtp). `MB_DISABLE_CONFIG_MUTATIONS` blocks the dashboard and the PATCH endpoint only.
 
@@ -154,7 +156,7 @@ services:
       - ./scripts:/mb/scripts
     environment:
       MB_JWT_SECRET: "${MB_JWT_SECRET:?Set MB_JWT_SECRET via .env or environment}"
-    command: ["--db", "postgresql", "--db_url", "dbname=mantis host=postgres port=5432 user=mb_app password=${POSTGRES_PASSWORD}", "serve", "--port", "8080"]
+    command: ["--db", "postgresql", "--db-url", "dbname=mantis host=postgres port=5432 user=mb_app password=${POSTGRES_PASSWORD}", "serve", "--port", "8080"]
     depends_on:
       - postgres
 

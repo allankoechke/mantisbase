@@ -7,7 +7,7 @@
  * checking of JavaScript (VS Code, Cursor, etc.).
  *
  * Requires MantisBase built with `MB_SCRIPTING_ENABLED=ON`.
- * Entry script: `main.mb.js` (deprecated fallback: `index.mantis.js`).
+ * Entry script: `main.mb.js`.
  *
  * This file is types-only: it is never executed by the server.
  * @see doc/scripting.md for the full scripting guide.
@@ -377,7 +377,7 @@ interface MbAuth {
 /** API keys returned by `app.auth().apiKey()`. */
 interface MbApiKeys {
     /**
-     * Create an entity key. `permissions` is an array, or `null` for none.
+     * Create an entity key. `permissions` is an array of capability strings, or `null` for the owner's full access.
      * `expiresAt` is empty when the key does not expire.
      * The returned object includes the raw `key` once.
      */
@@ -652,7 +652,7 @@ interface MbWebSocket {
     sendJson(value: any): boolean;
     /**
      * Next queued frame, or `null` on timeout. `timeoutMs` defaults to `30000`.
-     * Blocks the script. Frames are not delivered through a callback.
+     * Blocks the calling script while other scripts can run. Frames are not delivered through a callback.
      */
     receive(timeoutMs?: number): MbWebSocketMessage | null;
     /** Close the socket. */
@@ -680,7 +680,7 @@ interface MbEventSource {
     /**
      * Next queued event, or `null` on timeout. `timeoutMs` defaults to `30000`.
      * Returns `{ closed: true, error }` when the stream has ended.
-     * Blocks the script. Events are not delivered through a callback.
+     * Blocks the calling script while other scripts can run. Events are not delivered through a callback.
      */
     next(timeoutMs?: number): MbSseEvent | null;
     /** Close the stream. */
@@ -689,9 +689,10 @@ interface MbEventSource {
 
 /**
  * Outbound client available as the global `requests`.
- * Each call is independent and blocks the script until it finishes.
+ * Each call is independent and blocks the calling script until it finishes.
  * A transport failure returns `status` 0 and a non-empty `error`.
- * A script route must not request another script route.
+ * In route handlers, middlewares, and record hooks, other scripts run during
+ * the wait, so a script route can request another script route.
  */
 interface MbHttp {
     /** Send a request. `options.method` defaults to `GET`. */
@@ -793,7 +794,8 @@ declare const console: MbConsole;
  * - `onServerStart()`: runs after scripts load, before listening.
  * - `onServerShutdown()`: runs before scripting engine is destroyed.
  * - `onRecordCreated(entity, recordId)` / `onRecordUpdated(entity, recordId)`:
- *   fired on record mutations.
+ *   queued after the write commits and run in order in the background.
+ *   The write does not wait for them, and a hook error does not undo it.
  */
 declare var onServerStart: (() => void) | undefined;
 declare var onServerShutdown: (() => void) | undefined;

@@ -1,5 +1,10 @@
 <script lang="ts">
-  import { apiGet, ApiError } from '../lib/api'
+  import { onMount } from 'svelte'
+  import { apiGet, errorMessage } from '../lib/api'
+  import CopyButton from '../lib/CopyButton.svelte'
+  import Drawer from '../lib/Drawer.svelte'
+  import IconBtn from '../lib/IconBtn.svelte'
+  import Pager from '../lib/Pager.svelte'
   import type { ListPage } from '../lib/types'
 
   type LogItem = {
@@ -9,55 +14,96 @@
     origin?: string
     message: string
     details?: string
+    data?: unknown
     created_at?: number | string
   }
+
+  const LEVELS = ['trace', 'debug', 'info', 'warn', 'critical']
 
   let page = $state<ListPage<LogItem> | null>(null)
   let error = $state('')
   let loading = $state(true)
   let cursorStack = $state<string[]>([])
   let after = $state('')
-  let minLevel = $state('info')
-  let level = $state('')
+  let levelMode = $state<'min_level' | 'level'>('min_level')
+  let level = $state('info')
   let search = $state('')
   let startDate = $state('')
   let endDate = $state('')
+  let limit = $state(50)
+  let applied = $state<Record<string, string>>({ min_level: 'info' })
+  let viewing = $state<LogItem | null>(null)
+  let requestId = 0
 
   function formatTime(item: LogItem): string {
+    if (item.timestamp) return item.timestamp.replace('T', ' ').replace(/Z$/, ' UTC')
     if (typeof item.created_at === 'number') {
       return new Date(item.created_at * 1000).toISOString().replace('T', ' ').replace('.000Z', ' UTC')
     }
-    return item.timestamp || String(item.created_at ?? '—')
+    return String(item.created_at ?? '—')
+  }
+
+  function toUtcIso(local: string): string {
+    const date = new Date(local)
+    return Number.isNaN(date.getTime()) ? '' : date.toISOString()
+  }
+
+  function hasData(item: LogItem): boolean {
+    const data = item.data
+    if (data === null || data === undefined || data === '') return false
+    if (typeof data === 'object') return Object.keys(data).length > 0
+    return true
+  }
+
+  function dataText(item: LogItem): string {
+    return typeof item.data === 'string' ? item.data : JSON.stringify(item.data ?? {}, null, 2)
+  }
+
+  function tone(value: string): string {
+    return value === 'critical' || value === 'warn' ? 'bad' : ''
   }
 
   async function loadPage(nextAfter = after) {
+    const id = ++requestId
     loading = true
     error = ''
     try {
-      const params = new URLSearchParams({ limit: '50', min_level: minLevel })
+      const params = new URLSearchParams({ limit: String(limit), ...applied })
       if (nextAfter) params.set('after', nextAfter)
-      if (level) params.set('level', level)
-      if (search.trim()) params.set('search', search.trim())
-      if (startDate) params.set('start_date', startDate)
-      if (endDate) params.set('end_date', endDate)
-      page = await apiGet<ListPage<LogItem>>(`/api/v1/sys/logs?${params}`)
+      const next = await apiGet<ListPage<LogItem>>(`/api/v1/sys/logs?${params}`)
+      if (id !== requestId) return
+      page = next
       after = nextAfter
     } catch (err) {
-      error = err instanceof ApiError ? err.message : 'Could not load logs.'
+      if (id !== requestId) return
+      error = errorMessage(err, 'Could not load logs.')
       page = null
     } finally {
-      loading = false
+      if (id === requestId) loading = false
     }
   }
 
-  $effect(() => {
+  onMount(() => {
     void loadPage('')
   })
 
-  function applyFilters(event: Event) {
-    event.preventDefault()
+  function resetPage() {
     cursorStack = []
     void loadPage('')
+  }
+
+  function applyFilters(event: Event) {
+    event.preventDefault()
+    const filters: Record<string, string> = { [levelMode]: level }
+    if (search.trim()) filters.search = search.trim()
+    if (startDate) filters.start_date = toUtcIso(startDate)
+    if (endDate) filters.end_date = toUtcIso(endDate)
+    if (filters.start_date && filters.end_date && filters.start_date > filters.end_date) {
+      error = 'The start time must be before the end time.'
+      return
+    }
+    applied = filters
+    resetPage()
   }
 
   function nextPage() {
@@ -75,26 +121,20 @@
 </script>
 
 <section class="sys-page">
-  <form class="card pad toolbar" onsubmit={applyFilters}>
+  <form class="card pad toolbar filters" onsubmit={applyFilters}>
     <label class="stack-label">
-      Min level
-      <select bind:value={minLevel}>
-        <option value="trace">trace</option>
-        <option value="debug">debug</option>
-        <option value="info">info</option>
-        <option value="warn">warn</option>
-        <option value="critical">critical</option>
+      Match
+      <select bind:value={levelMode}>
+        <option value="min_level">At least</option>
+        <option value="level">Exactly</option>
       </select>
     </label>
     <label class="stack-label">
-      Exact level
+      Level
       <select bind:value={level}>
-        <option value="">any</option>
-        <option value="trace">trace</option>
-        <option value="debug">debug</option>
-        <option value="info">info</option>
-        <option value="warn">warn</option>
-        <option value="critical">critical</option>
+        {#each LEVELS as value (value)}
+          <option {value}>{value}</option>
+        {/each}
       </select>
     </label>
     <label class="stack-label grow">
@@ -102,21 +142,22 @@
       <input type="search" bind:value={search} placeholder="message or details" />
     </label>
     <label class="stack-label">
-      Start
-      <input type="datetime-local" bind:value={startDate} />
+      Start (local time)
+      <input type="datetime-local" step="1" bind:value={startDate} />
     </label>
     <label class="stack-label">
-      End
-      <input type="datetime-local" bind:value={endDate} />
+      End (local time)
+      <input type="datetime-local" step="1" bind:value={endDate} />
     </label>
     <button class="primary" type="submit">Apply</button>
   </form>
 
   {#if error}
-    <p class="error-text">{error}</p>
-  {:else if loading && !page}
+    <p class="notice bad">{error}</p>
+  {/if}
+  {#if loading && !page}
     <p class="muted">Loading logs…</p>
-  {:else}
+  {:else if page}
     <div class="table-card">
       <table>
         <thead>
@@ -125,28 +166,87 @@
             <th>Level</th>
             <th>Origin</th>
             <th>Message</th>
+            <th class="row-actions">Actions</th>
           </tr>
         </thead>
         <tbody>
-          {#if !page || page.items.length === 0}
-            <tr><td colspan="4">No logs.</td></tr>
+          {#each page.items as item (item.id)}
+            <tr>
+              <td class="time">{formatTime(item)}</td>
+              <td><span class={['badge', tone(item.level)]}>{item.level}</span></td>
+              <td>{item.origin || '—'}</td>
+              <td class="wrap">{item.message}{item.details ? ` — ${item.details}` : ''}</td>
+              <td class="row-actions">
+                <IconBtn icon="view" label="View log" tone="view" onclick={() => (viewing = item)} />
+              </td>
+            </tr>
           {:else}
-            {#each page.items as item (item.id)}
-              <tr>
-                <td>{formatTime(item)}</td>
-                <td><span class="badge">{item.level}</span></td>
-                <td>{item.origin || '—'}</td>
-                <td class="wrap">{item.message}{item.details ? ` — ${item.details}` : ''}</td>
-              </tr>
-            {/each}
-          {/if}
+            <tr><td colspan="5">No logs.</td></tr>
+          {/each}
         </tbody>
       </table>
     </div>
-    <div class="pager">
-      <button class="ghost" type="button" onclick={prevPage} disabled={cursorStack.length === 0}>Previous</button>
-      <span class="muted">{page?.items_count ?? 0} rows</span>
-      <button class="ghost" type="button" onclick={nextPage} disabled={!page?.has_more}>Next</button>
-    </div>
+    <Pager
+      page={cursorStack.length + 1}
+      count={page.items_count}
+      hasNext={page.has_more}
+      onPrev={prevPage}
+      onNext={nextPage}
+      bind:limit
+      sizes={[25, 50, 100, 250, 500, 1000]}
+      max={1000}
+      onLimit={resetPage}
+    />
   {/if}
+
+  <Drawer title="Log entry" open={Boolean(viewing)} wide onClose={() => (viewing = null)}>
+    {#if viewing}
+      <div class="form-grid">
+        <dl class="facts">
+          <div><dt>Time</dt><dd>{formatTime(viewing)}</dd></div>
+          <div><dt>Level</dt><dd><span class={['badge', tone(viewing.level)]}>{viewing.level}</span></dd></div>
+          <div><dt>Origin</dt><dd>{viewing.origin || '—'}</dd></div>
+          <div><dt>ID</dt><dd class="mono">{viewing.id}</dd></div>
+          <div><dt>Message</dt><dd>{viewing.message}</dd></div>
+          {#if viewing.details}<div><dt>Details</dt><dd>{viewing.details}</dd></div>{/if}
+        </dl>
+        <div class="stack-label">
+          <span>Data</span>
+          {#if hasData(viewing)}
+            <pre class="code-block">{dataText(viewing)}</pre>
+          {:else}
+            <p class="hint-text">This entry has no extra data.</p>
+          {/if}
+        </div>
+        <div><CopyButton value={JSON.stringify(viewing, null, 2)} label="Copy entry" /></div>
+      </div>
+    {/if}
+  </Drawer>
 </section>
+
+<style>
+  .filters {
+    align-items: flex-end;
+  }
+
+  .time {
+    white-space: nowrap;
+  }
+
+  .facts {
+    margin: 0;
+    display: grid;
+    gap: 0.6rem;
+  }
+
+  dt {
+    color: var(--mb-muted);
+    font-size: 0.8rem;
+  }
+
+  dd {
+    margin: 0;
+    word-break: break-word;
+    white-space: pre-wrap;
+  }
+</style>

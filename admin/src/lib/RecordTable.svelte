@@ -1,19 +1,50 @@
 <script lang="ts">
-  import { apiDelete, apiGet, apiPatch, apiPost, apiRequest, ApiError } from './api'
-  import { apiDocs } from './apiDocs'
+  import { untrack } from 'svelte'
+  import { apiDelete, apiGet, ApiError } from './api'
+  import ApiDocsDrawer from './ApiDocsDrawer.svelte'
+  import ApiKeysPanel from './ApiKeysPanel.svelte'
+  import { runBatch, type BatchResult } from './batch'
+  import BatchDrawer from './BatchDrawer.svelte'
+  import { confirmAction } from './confirm.svelte'
   import Drawer from './Drawer.svelte'
   import IconBtn from './IconBtn.svelte'
+  import Pager from './Pager.svelte'
   import RecordForm from './RecordForm.svelte'
-  import { canFilterField, type EntitySchema, type ListPage, type SchemaField } from './types'
+  import { entityPath, saveRecord } from './records'
+  import RecordDetail from './RecordDetail.svelte'
+  import RelationLink from './RelationLink.svelte'
+  import { openSse, type RealtimeStatus, type SseConnection } from './realtime'
+  import { followLink, hrefFor, navigate } from './router'
+  import { loadSchema as fetchSchema, schemaState } from './schemas.svelte'
+  import FilePreview from './FilePreview.svelte'
+  import FilterBuilder from './FilterBuilder.svelte'
+  import {
+    buildFilter,
+    canSort,
+    describeFilter,
+    MAX_SORT_KEYS,
+    mergeInferred,
+    newCondition,
+    operatorsFor,
+    sortParam,
+    type FilterCondition,
+    type FilterObject,
+    type SortKey,
+  } from './query'
+  import { type EntitySchema, type ListPage, type SchemaField } from './types'
 
   let {
     entity,
+    recordId = '',
     createTick = 0,
     docsTick = 0,
+    reloadTick = 0,
   }: {
     entity: string
+    recordId?: string
     createTick?: number
     docsTick?: number
+    reloadTick?: number
   } = $props()
 
   let schema = $state<EntitySchema | null>(null)
@@ -23,39 +54,42 @@
   let cursorStack = $state<string[]>([])
   let after = $state('')
   let filtersOpen = $state(false)
-  let filterField = $state('')
-  let filterValue = $state('')
-  let filterBool = $state('true')
-  let appliedFilter = $state<Record<string, unknown> | null>(null)
+  let conditions = $state<FilterCondition[]>([])
+  let filterError = $state('')
+  let appliedFilter = $state<FilterObject | null>(null)
+  let sortKeys = $state<SortKey[]>([])
+  let limit = $state(50)
+  let inferredFields = $state<SchemaField[]>([])
+  let viewProjection = $state(false)
+  let requestId = 0
   let columnsOpen = $state(false)
   let hiddenColumns = $state<string[]>([])
   let createOpen = $state(false)
   let docsOpen = $state(false)
   let editing = $state<Record<string, unknown> | null>(null)
-  let viewing = $state<Record<string, unknown> | null>(null)
-  let pendingDelete = $state<string[] | null>(null)
+  let viewing = $state<{ id: string; row: Record<string, unknown> | null } | null>(null)
+  let detailTick = $state(0)
+  let expanded = $state<string[]>([])
+  let liveStatus = $state<RealtimeStatus>('connecting')
+  let liveDetail = $state('')
+  let live: SseConnection | null = null
   let selected = $state<string[]>([])
+  let keysFor = $state<{ id: string; label: string } | null>(null)
+  let batch = $state<{ mode: 'edit' | 'import' | 'result'; ids?: string[]; result?: BatchResult } | null>(null)
   const readOnly = $derived(schema?.type === 'view')
+  const apiOff = $derived(schema?.has_api === false)
   const mutationsReady = $derived(Boolean(schema) && schema?.type !== 'view')
 
-  const inferredFields = $derived.by((): SchemaField[] => {
-    const names = new Set<string>()
-    for (const row of page?.items ?? []) {
-      for (const key of Object.keys(row)) names.add(key)
-    }
-    return [...names].map((name) => ({ id: name, name, type: 'string' }))
-  })
   const allColumns = $derived.by(() => {
     const fromSchema = schema?.fields?.filter((field) => !field.hidden) ?? []
     return fromSchema.length > 0 ? fromSchema : inferredFields
   })
   const columns = $derived(allColumns.filter((field) => !hiddenColumns.includes(field.name)))
-  const filterable = $derived(
-    (schema?.fields?.filter(canFilterField) ?? []).length > 0
-      ? (schema?.fields?.filter(canFilterField) ?? [])
-      : inferredFields,
+  const filterable = $derived(allColumns.filter((field) => operatorsFor(field).length > 0))
+  const relations = $derived(allColumns.filter((field) => field.foreign_key))
+  const liveLabel = $derived(
+    { connecting: 'Connecting…', live: 'Live', reconnecting: 'Reconnecting…', offline: 'Offline' }[liveStatus],
   )
-  const selectedFilterField = $derived(filterable.find((field) => field.name === filterField) ?? null)
 
   function columnStorageKey(name: string): string {
     return `mb-admin-columns:${name}`
@@ -88,59 +122,178 @@
     const visibleCount = allColumns.filter((field) => !next.includes(field.name)).length
     if (visibleCount === 0) return
     writeHiddenColumns(entity, next)
+    viewProjection = true
+    void loadPage(after)
   }
 
-  function parseFilterValue(field: SchemaField, raw: string): unknown {
-    if (field.type === 'bool') return filterBool === 'true'
-    if (field.type === 'int') return Number.parseInt(raw, 10)
-    if (field.type === 'double') return Number.parseFloat(raw)
-    if (field.type === 'json') return JSON.parse(raw)
-    return raw
+  function toggleExpand(name: string) {
+    expanded = expanded.includes(name) ? expanded.filter((item) => item !== name) : [...expanded, name]
+    void loadPage(after)
   }
 
-  async function loadSchema() {
-    const record = await apiGet<{ schema: EntitySchema }>(`/api/v1/schemas/${encodeURIComponent(entity)}`)
-    schema = record.schema
-    if (!filterField) {
-      const first = record.schema.fields?.find(canFilterField)
-      filterField = first?.name ?? ''
+  function toggleAllExpand() {
+    expanded = expanded.length > 0 ? [] : relations.map((field) => field.name)
+    void loadPage(after)
+  }
+
+  function toggleSort(field: SchemaField, additive: boolean) {
+    const index = sortKeys.findIndex((key) => key.field === field.name)
+    const current = sortKeys[index]
+    if (additive) {
+      if (!current) {
+        if (sortKeys.length >= MAX_SORT_KEYS) {
+          error = `Sort by at most ${MAX_SORT_KEYS} columns.`
+          return
+        }
+        sortKeys = [...sortKeys, { field: field.name, desc: false }]
+      } else if (!current.desc) {
+        sortKeys[index].desc = true
+      } else {
+        sortKeys = sortKeys.filter((key) => key.field !== field.name)
+      }
+    } else if (!current || sortKeys.length > 1) {
+      sortKeys = [{ field: field.name, desc: false }]
+    } else if (!current.desc) {
+      sortKeys = [{ field: field.name, desc: true }]
+    } else {
+      sortKeys = []
     }
+    resetPage()
   }
+
+  function sortState(name: string): 'ascending' | 'descending' | undefined {
+    const key = sortKeys.find((item) => item.field === name)
+    return key ? (key.desc ? 'descending' : 'ascending') : undefined
+  }
+
+  function resetPage() {
+    cursorStack = []
+    selected = []
+    void loadPage('')
+  }
+
+  function applySchema(next: EntitySchema) {
+    schema = next
+    const names = next.fields?.map((field) => field.name)
+    if (names?.length) sortKeys = sortKeys.filter((key) => names.includes(key.field))
+    expanded = expanded.filter((name) => next.fields?.some((field) => field.name === name && field.foreign_key && !field.hidden))
+  }
+
+  async function loadSchema(force = false) {
+    const record = await fetchSchema(entity, force)
+    applySchema(record.schema)
+  }
+
+  function schemaShape(value: EntitySchema): string {
+    return JSON.stringify([value.fields ?? [], value.view_query ?? '', value.has_api !== false])
+  }
+
+  // Keep the table in step with changes saved in the entity settings drawer.
+  $effect(() => {
+    const cached = schemaState.items.find((item) => item.schema.name === entity)?.schema
+    if (!cached) return
+    untrack(() => {
+      const previous = schema
+      if (!previous || previous.name !== entity || previous === cached) return
+      const changed = schemaShape(previous) !== schemaShape(cached)
+      if (!changed) {
+        schema = cached
+        return
+      }
+      if (previous.view_query !== cached.view_query) {
+        inferredFields = []
+        viewProjection = false
+        sortKeys = []
+        appliedFilter = null
+        conditions = []
+      }
+      applySchema(cached)
+      const retyped = new Set(
+        (previous.fields ?? [])
+          .filter((field) => cached.fields?.some((next) => next.name === field.name && next.type !== field.type))
+          .map((field) => field.name),
+      )
+      const allowed = new Set(filterable.map((field) => field.name).filter((name) => !retyped.has(name)))
+      conditions = conditions.filter((condition) => allowed.has(condition.field))
+      if (appliedFilter) {
+        const kept = Object.entries(appliedFilter).filter(([name]) => allowed.has(name))
+        appliedFilter = kept.length ? Object.fromEntries(kept) : null
+      }
+      if (cached.has_api === false) {
+        requestId += 1
+        page = null
+        error = ''
+        loading = false
+        return
+      }
+      resetPage()
+    })
+  })
 
   async function loadPage(nextAfter = after) {
+    const id = ++requestId
     loading = true
     error = ''
     try {
-      const params = new URLSearchParams({ limit: '50' })
+      const params = new URLSearchParams({ limit: String(limit) })
       if (nextAfter) params.set('after', nextAfter)
       if (appliedFilter) params.set('filter', JSON.stringify(appliedFilter))
-      page = await apiGet<ListPage<Record<string, unknown>>>(
-        `/api/v1/entities/${encodeURIComponent(entity)}?${params}`,
-      )
-      if (!filterField && page.items[0]) {
-        filterField = Object.keys(page.items[0])[0] ?? ''
+      if (sortKeys.length > 0) params.set('sort', sortParam(sortKeys))
+      if (columns.length > 0 && columns.length < allColumns.length && (!readOnly || viewProjection)) {
+        params.set('fields', columns.map((column) => column.name).join(','))
       }
+      const expand = expanded.filter((name) => columns.some((column) => column.name === name))
+      if (expand.length > 0) params.set('expand', expand.join(','))
+      const next = await apiGet<ListPage<Record<string, unknown>>>(`${entityPath(entity)}?${params}`)
+      if (id !== requestId) return
+      page = next
+      if (!schema?.fields?.length) inferredFields = mergeInferred(inferredFields, next.items)
       after = nextAfter
     } catch (err) {
+      if (id !== requestId) return
       error = err instanceof ApiError ? err.message : 'Could not load records.'
       page = null
     } finally {
-      loading = false
+      if (id === requestId) loading = false
     }
   }
 
   $effect(() => {
     const topic = entity
-    const source = new EventSource(`/api/v1/realtime?topics=${encodeURIComponent(topic)}`, {
-      withCredentials: true,
-    })
+    if (apiOff) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let refreshDetail = false
     const refresh = () => {
-      void loadPage(after)
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        void loadPage(after)
+        if (refreshDetail) detailTick += 1
+        refreshDetail = false
+      }, 300)
     }
-    source.addEventListener('change', refresh)
+    const connection = openSse([topic], {
+      onStatus: (status, detail) => {
+        liveStatus = status
+        liveDetail = detail
+      },
+      onEvent: (event) => {
+        if (event.type !== 'change') return
+        if (viewing && String(event.data.row_id) === viewing.id) {
+          if (event.data.action === 'delete') closeDetail()
+          else refreshDetail = true
+        }
+        refresh()
+      },
+      onReconnect: () => {
+        refreshDetail = Boolean(viewing)
+        refresh()
+      },
+    })
+    live = connection
     return () => {
-      source.removeEventListener('change', refresh)
-      source.close()
+      clearTimeout(timer)
+      connection.close()
+      if (live === connection) live = null
     }
   })
 
@@ -149,6 +302,13 @@
     cursorStack = []
     after = ''
     appliedFilter = null
+    conditions = []
+    filterError = ''
+    sortKeys = []
+    inferredFields = []
+    viewProjection = false
+    schema = null
+    page = null
     filtersOpen = false
     columnsOpen = false
     hiddenColumns = readHiddenColumns(entity)
@@ -156,12 +316,19 @@
     docsOpen = false
     editing = null
     viewing = null
-    pendingDelete = null
+    expanded = []
     selected = []
-    filterValue = ''
+    batch = null
+    keysFor = null
     void (async () => {
       try {
         await loadSchema()
+        if (apiOff) {
+          page = null
+          error = ''
+          loading = false
+          return
+        }
         await loadPage('')
       } catch (err) {
         error = err instanceof ApiError ? err.message : 'Could not load entity.'
@@ -169,6 +336,19 @@
       }
     })()
   })
+
+  $effect(() => {
+    const target = recordId
+    if (!target) return
+    untrack(() => {
+      viewing = { id: target, row: null }
+    })
+  })
+
+  function closeDetail() {
+    viewing = null
+    if (recordId) navigate(`/entities/${encodeURIComponent(entity)}`, true)
+  }
 
   function nextPage() {
     if (!page?.has_more || !page.cursor) return
@@ -183,43 +363,56 @@
     void loadPage(previous)
   }
 
-  function applyFilter(event: Event) {
-    event.preventDefault()
-    const field = selectedFilterField
-    if (!field) return
+  function openFilters() {
+    filtersOpen = !filtersOpen
+    filterError = ''
+    if (filtersOpen && conditions.length === 0 && filterable[0]) conditions = [newCondition(filterable[0])]
+  }
+
+  function applyFilter() {
+    filterError = ''
     try {
-      if (field.type !== 'bool' && filterValue.trim() === '') {
-        error = 'Enter a filter value.'
-        return
-      }
-      appliedFilter = { [field.name]: parseFilterValue(field, filterValue.trim()) }
-      cursorStack = []
+      appliedFilter = buildFilter(conditions, filterable)
       filtersOpen = false
-      void loadPage('')
-    } catch {
-      error = 'Filter value is not valid for that field type.'
+      resetPage()
+    } catch (err) {
+      filterError = err instanceof Error ? err.message : 'Filter value is not valid.'
     }
   }
 
   function clearFilter() {
     appliedFilter = null
-    filterValue = ''
-    cursorStack = []
-    void loadPage('')
+    conditions = []
+    resetPage()
   }
 
-  let handledCreateTick = 0
+  let handledCreateTick = untrack(() => createTick)
   $effect(() => {
     if (createTick === handledCreateTick) return
     handledCreateTick = createTick
     if (createTick > 0 && schema?.type !== 'view') createOpen = true
   })
 
-  let handledDocsTick = 0
+  let handledDocsTick = untrack(() => docsTick)
   $effect(() => {
     if (docsTick === handledDocsTick) return
     handledDocsTick = docsTick
     if (docsTick > 0) docsOpen = true
+  })
+
+  let handledReloadTick = untrack(() => reloadTick)
+  $effect(() => {
+    if (reloadTick === handledReloadTick) return
+    handledReloadTick = reloadTick
+    if (reloadTick === 0) return
+    untrack(() => void (async () => {
+      try {
+        await loadSchema(true)
+        if (schema?.has_api !== false) await loadPage(after)
+      } catch (err) {
+        error = err instanceof ApiError ? err.message : 'Could not reload records.'
+      }
+    })())
   })
 
   async function createRecord(payload: { json: Record<string, unknown>; files: Record<string, File[]> }) {
@@ -231,50 +424,38 @@
 
   async function openEdit(row: Record<string, unknown>) {
     try {
-      editing = await apiGet<Record<string, unknown>>(
-        `/api/v1/entities/${encodeURIComponent(entity)}/${encodeURIComponent(String(row.id))}?decrypt_secrets=1`,
-      )
+      editing = await apiGet<Record<string, unknown>>(entityPath(entity, row.id))
     } catch (err) {
       error = err instanceof ApiError ? err.message : 'Could not load record.'
     }
   }
 
   async function savePayload(id: string | null, payload: { json: Record<string, unknown>; files: Record<string, File[]> }) {
-    const hasFiles = Object.keys(payload.files).length > 0
-    const path = id
-      ? `/api/v1/entities/${encodeURIComponent(entity)}/${encodeURIComponent(id)}`
-      : `/api/v1/entities/${encodeURIComponent(entity)}`
-    if (hasFiles) {
-      const form = new FormData()
-      for (const [key, value] of Object.entries(payload.json)) {
-        if (value === null || value === undefined) continue
-        form.append(key, typeof value === 'object' ? JSON.stringify(value) : String(value))
-      }
-      for (const [key, list] of Object.entries(payload.files)) {
-        for (const file of list) form.append(key, file)
-      }
-      await apiRequest(path, { method: id ? 'PATCH' : 'POST', body: form })
-    } else if (id) {
-      await apiPatch(path, payload.json)
-    } else {
-      await apiPost(path, payload.json)
-    }
+    if (schema) await saveRecord(schema, id, payload)
   }
 
   async function updateRecord(payload: { json: Record<string, unknown>; files: Record<string, File[]> }) {
     if (!editing) return
     await savePayload(String(editing.id), payload)
     editing = null
+    if (viewing) detailTick += 1
     await loadPage(after)
   }
 
-  async function confirmDelete() {
-    if (!pendingDelete?.length) return
+  async function confirmDelete(ids: string[]) {
+    if (!ids.length) return
+    const ok = await confirmAction('This cannot be undone.', {
+      title: `Delete ${ids.length} record${ids.length === 1 ? '' : 's'}?`,
+      confirmLabel: 'Delete',
+    })
+    if (!ok) return
     try {
-      for (const id of pendingDelete) {
-        await apiDelete(`/api/v1/entities/${encodeURIComponent(entity)}/${encodeURIComponent(id)}`)
+      if (ids.length === 1) {
+        await apiDelete(entityPath(entity, ids[0]))
+      } else {
+        const result = await runBatch(entity, 'DELETE', ids)
+        if (result.failed > 0) batch = { mode: 'result', result }
       }
-      pendingDelete = null
       selected = []
       cursorStack = []
       await loadPage('')
@@ -283,14 +464,18 @@
     }
   }
 
-  function toggleSelected(id: string) {
-    selected = selected.includes(id) ? selected.filter((item) => item !== id) : [...selected, id]
+  function batchDone() {
+    selected = []
+    resetPage()
   }
 
-  function fileNames(value: unknown): string[] {
-    if (Array.isArray(value)) return value.filter((item): item is string => typeof item === 'string' && item.length > 0)
-    if (typeof value === 'string' && value) return [value]
-    return []
+  function toggleAll() {
+    const ids = (page?.items ?? []).map((row) => String(row.id))
+    selected = ids.every((id) => selected.includes(id)) ? [] : ids
+  }
+
+  function toggleSelected(id: string) {
+    selected = selected.includes(id) ? selected.filter((item) => item !== id) : [...selected, id]
   }
 
   function cellValue(row: Record<string, unknown>, name: string): string {
@@ -302,29 +487,72 @@
 </script>
 
 <div class="records">
+  {#if schema?.has_api === false}
+    <div class="card pad form-grid">
+      <h3>Records are unavailable</h3>
+      <p class="hint-text">
+        The REST API for {entity} is turned off, so its record routes return 404, even for admins. Turn on Expose REST
+        API in the entity settings to browse records here.
+      </p>
+      <div>
+        <a
+          class="link"
+          href={hrefFor(`/entities/${encodeURIComponent(entity)}/settings`)}
+          onclick={(event) => followLink(event, `/entities/${encodeURIComponent(entity)}/settings`)}
+        >Open entity settings</a>
+      </div>
+    </div>
+  {:else}
   {#if readOnly}
     <p class="muted">View entities are read-only. Records come from the saved SQL query.</p>
   {/if}
   <div class="toolbar">
-    <button class="ghost" type="button" onclick={() => (filtersOpen = !filtersOpen)}>
+    <button class="ghost" type="button" onclick={openFilters}>
       Filters{appliedFilter ? ' · on' : ''}
     </button>
     <button class="ghost" type="button" onclick={() => (columnsOpen = !columnsOpen)}>
       Columns
     </button>
-    {#if mutationsReady}
-      <button class="danger" type="button" disabled={selected.length === 0} onclick={() => (pendingDelete = selected)}>
-        Delete selected
+    {#if relations.length > 0}
+      <button class="ghost" type="button" aria-pressed={expanded.length > 0} onclick={toggleAllExpand}>
+        Expand relations{expanded.length > 0 ? ' · on' : ''}
       </button>
     {/if}
+    {#if mutationsReady}
+      <button class="ghost" type="button" onclick={() => (batch = { mode: 'import' })}>Import</button>
+      {#if selected.length > 0}
+        <button class="ghost" type="button" onclick={() => (batch = { mode: 'edit', ids: [...selected] })}>
+          Edit selected ({selected.length})
+        </button>
+        <button class="danger" type="button" onclick={() => confirmDelete(selected)}>
+          Delete selected ({selected.length})
+        </button>
+      {/if}
+    {/if}
     {#if appliedFilter}
-      <span class="muted">
-        {Object.entries(appliedFilter)
-          .map(([key, value]) => `${key} = ${JSON.stringify(value)}`)
-          .join(', ')}
-      </span>
+      <span class="muted">{describeFilter(appliedFilter)}</span>
       <button class="ghost" type="button" onclick={clearFilter}>Clear</button>
     {/if}
+    {#if sortKeys.length > 0}
+      <span class="muted">Sorted by {sortKeys.map((key) => `${key.field} ${key.desc ? '↓' : '↑'}`).join(', ')}</span>
+      <button
+        class="ghost"
+        type="button"
+        onclick={() => {
+          sortKeys = []
+          resetPage()
+        }}
+      >
+        Clear sort
+      </button>
+    {/if}
+    <span class={['live', liveStatus]} role="status" title={liveDetail || 'Realtime updates'}>
+      <span class="live-dot" aria-hidden="true"></span>
+      {liveLabel}{liveStatus === 'offline' && liveDetail ? `: ${liveDetail}` : ''}
+      {#if liveStatus === 'offline'}
+        <button class="ghost" type="button" onclick={() => live?.reconnect()}>Reconnect</button>
+      {/if}
+    </span>
   </div>
 
   {#if columnsOpen}
@@ -338,59 +566,73 @@
           />
           {column.name}
         </label>
+        {#if column.foreign_key && !hiddenColumns.includes(column.name)}
+          <label class="column-toggle expand-toggle">
+            <input
+              type="checkbox"
+              checked={expanded.includes(column.name)}
+              onchange={() => toggleExpand(column.name)}
+            />
+            Expand {column.name}
+          </label>
+        {/if}
       {/each}
     </div>
   {/if}
 
   {#if filtersOpen}
-    <form class="card filter-drawer" onsubmit={applyFilter}>
-      <label class="stack-label">
-        Field
-        <select bind:value={filterField}>
-          {#each filterable as field (field.id)}
-            <option value={field.name}>{field.name} ({field.type})</option>
-          {/each}
-        </select>
-      </label>
-      {#if selectedFilterField?.type === 'bool'}
-        <label class="stack-label">
-          Value
-          <select bind:value={filterBool}>
-            <option value="true">true</option>
-            <option value="false">false</option>
-          </select>
-        </label>
-      {:else}
-        <label class="stack-label">
-          Exact value
-          <input
-            type={selectedFilterField?.type === 'int' || selectedFilterField?.type === 'double' ? 'number' : 'text'}
-            bind:value={filterValue}
-            placeholder={selectedFilterField?.type === 'date' ? 'YYYY-MM-DDTHH:MM:SS' : 'Equality match'}
-          />
-        </label>
-      {/if}
-      <div class="dialog-actions">
-        <button class="ghost" type="button" onclick={() => (filtersOpen = false)}>Close</button>
-        <button class="primary" type="submit">Apply filter</button>
-      </div>
-    </form>
+    <FilterBuilder
+      fields={filterable}
+      bind:conditions
+      error={filterError}
+      onApply={applyFilter}
+      onClose={() => (filtersOpen = false)}
+    />
   {/if}
 
   {#if loading && !page}
     <p class="muted">Loading records…</p>
-  {:else if error}
-    <p class="error-text">{error}</p>
   {:else}
+  {#if error}
+    <p class="notice bad">{error}</p>
+  {/if}
+  {#if page || !error}
     <div class="table-card">
       <table>
         <thead>
           <tr>
             {#if mutationsReady}
-              <th></th>
+              <th>
+                <input
+                  type="checkbox"
+                  aria-label="Select all records on this page"
+                  checked={Boolean(page?.items.length) && (page?.items ?? []).every((row) => selected.includes(String(row.id)))}
+                  onchange={toggleAll}
+                />
+              </th>
             {/if}
             {#each columns as column (column.id)}
-              <th>{column.name}</th>
+              <th aria-sort={sortState(column.name)}>
+                {#if canSort(column)}
+                  <button
+                    class="sort-btn"
+                    type="button"
+                    title="Sort. Shift-click to add another sort column."
+                    onclick={(event) => toggleSort(column, event.shiftKey)}
+                  >
+                    {column.name}
+                    {#if sortKeys.some((key) => key.field === column.name)}
+                      <span class="sort-mark">
+                        {sortKeys.find((key) => key.field === column.name)?.desc ? '↓' : '↑'}{sortKeys.length > 1
+                          ? sortKeys.findIndex((key) => key.field === column.name) + 1
+                          : ''}
+                      </span>
+                    {/if}
+                  </button>
+                {:else}
+                  {column.name}
+                {/if}
+              </th>
             {/each}
             <th class="row-actions">Actions</th>
           </tr>
@@ -415,27 +657,27 @@
                 {#each columns as column (column.id)}
                   <td>
                     {#if column.type === 'file'}
-                      {#if fileNames(row[column.name]).length === 0}
-                        —
-                      {:else}
-                        <span class="file-list">
-                          {#each fileNames(row[column.name]) as file (file)}
-                            <a href={`/api/v1/files/${encodeURIComponent(entity)}/${encodeURIComponent(file)}`} target="_blank" rel="noreferrer">
-                              {file}
-                            </a>
-                          {/each}
-                        </span>
-                      {/if}
+                      <FilePreview {entity} value={row[column.name]} compact />
+                    {:else if column.foreign_key}
+                      <RelationLink relation={column.foreign_key} value={row[column.name]} />
                     {:else}
                       {cellValue(row, column.name)}
                     {/if}
                   </td>
                 {/each}
                 <td class="row-actions">
-                  <IconBtn icon="view" label="View" tone="view" onclick={() => (viewing = row)} />
+                  <IconBtn icon="view" label="View" tone="view" onclick={() => (viewing = { id: String(row.id), row })} />
                   {#if mutationsReady}
+                    {#if schema?.type === 'auth'}
+                      <IconBtn
+                        icon="key"
+                        label="API keys"
+                        tone="accent"
+                        onclick={() => (keysFor = { id: String(row.id), label: String(row.email || row.id) })}
+                      />
+                    {/if}
                     <IconBtn icon="edit" label="Edit" tone="edit" onclick={() => openEdit(row)} />
-                    <IconBtn icon="delete" label="Delete" tone="delete" onclick={() => (pendingDelete = [String(row.id)])} />
+                    <IconBtn icon="delete" label="Delete" tone="delete" onclick={() => confirmDelete([String(row.id)])} />
                   {/if}
                 </td>
               </tr>
@@ -444,29 +686,49 @@
         </tbody>
       </table>
     </div>
-    <div class="pager">
-      <button class="ghost" type="button" onclick={prevPage} disabled={cursorStack.length === 0}>Previous</button>
-      <span class="muted">
-        Page {cursorStack.length + 1}
-        · {page?.items_count ?? 0} rows
-        {#if page?.has_more}· more available{/if}
-      </span>
-      <button class="ghost" type="button" onclick={nextPage} disabled={!page?.has_more}>Next</button>
-    </div>
+    <Pager
+      page={cursorStack.length + 1}
+      count={page?.items_count ?? 0}
+      hasNext={Boolean(page?.has_more)}
+      onPrev={prevPage}
+      onNext={nextPage}
+      bind:limit
+      onLimit={resetPage}
+    />
+  {/if}
+  {/if}
   {/if}
 
-  <Drawer title={`View ${entity} record`} open={Boolean(viewing)} onClose={() => (viewing = null)}>
-    {#if viewing}
-      <dl class="record-view">
-        {#each Object.entries(viewing) as [key, value] (key)}
-          <div>
-            <dt>{key}</dt>
-            <dd>{cellValue(viewing, key)}</dd>
-          </div>
-        {/each}
-      </dl>
+  {#if viewing && schema && !apiOff}
+    <RecordDetail
+      {schema}
+      id={viewing.id}
+      fallback={viewing.row}
+      refreshTick={detailTick}
+      onClose={closeDetail}
+      onEdit={(id) => {
+        closeDetail()
+        void openEdit({ id })
+      }}
+    />
+  {/if}
+
+  <Drawer title={`API keys for ${keysFor?.label ?? ''}`} open={Boolean(keysFor)} xl onClose={() => (keysFor = null)}>
+    {#if keysFor}
+      <ApiKeysPanel {entity} userId={keysFor.id} userLabel={keysFor.label} />
     {/if}
   </Drawer>
+
+  {#if batch && schema}
+    <BatchDrawer
+      {schema}
+      mode={batch.mode}
+      ids={batch.ids ?? []}
+      initialResult={batch.result ?? null}
+      onClose={() => (batch = null)}
+      onDone={batchDone}
+    />
+  {/if}
 
   <Drawer title={`Edit ${entity} record`} open={Boolean(editing && schema)} onClose={() => (editing = null)}>
     {#if editing && schema}
@@ -480,19 +742,6 @@
     {/if}
   </Drawer>
 
-  {#if pendingDelete}
-    <div class="dialog-backdrop">
-      <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="delete-record-title">
-        <h2 id="delete-record-title">Delete {pendingDelete.length} record{pendingDelete.length === 1 ? '' : 's'}?</h2>
-        <p class="muted">This cannot be undone.</p>
-        <div class="dialog-actions">
-          <button class="ghost" type="button" onclick={() => (pendingDelete = null)}>Cancel</button>
-          <button class="danger" type="button" onclick={confirmDelete}>Delete</button>
-        </div>
-      </div>
-    </div>
-  {/if}
-
   <Drawer title={`New ${entity} record`} open={Boolean(createOpen && schema)} onClose={() => (createOpen = false)}>
     {#if createOpen && schema}
       <RecordForm
@@ -504,11 +753,9 @@
     {/if}
   </Drawer>
 
-  <Drawer title={`${entity} API docs`} open={Boolean(docsOpen && schema)} wide onClose={() => (docsOpen = false)}>
-    {#if schema}
-      <pre class="docs">{apiDocs(schema)}</pre>
-    {/if}
-  </Drawer>
+  {#if docsOpen && schema}
+    <ApiDocsDrawer {schema} viewColumns={inferredFields} onClose={() => (docsOpen = false)} />
+  {/if}
 </div>
 
 <style>
@@ -526,46 +773,53 @@
     max-width: 420px;
   }
 
+  .sort-btn {
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font-weight: inherit;
+    padding: 0;
+    cursor: pointer;
+  }
+
+  .sort-btn:hover,
+  .sort-mark {
+    color: var(--mb-accent);
+  }
+
   .column-toggle {
     display: flex;
     align-items: center;
     gap: 0.5rem;
   }
 
-  .file-list {
-    display: grid;
-    gap: 0.15rem;
+  .expand-toggle {
+    margin-left: 1.4rem;
+    color: var(--mb-muted);
+    font-size: 0.85rem;
   }
 
-  .file-list a {
-    color: var(--mb-accent);
-  }
-
-  .record-view {
-    display: grid;
-    gap: 0.75rem;
-    margin: 0;
-  }
-
-  .record-view div {
-    display: grid;
-    gap: 0.15rem;
-  }
-
-  .record-view dt {
+  .live {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
     color: var(--mb-muted);
     font-size: 0.8rem;
   }
 
-  .record-view dd {
-    margin: 0;
-    word-break: break-word;
+  .live-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--mb-muted);
   }
 
-  .docs {
-    margin: 0;
-    white-space: pre-wrap;
-    font-family: var(--mb-mono);
-    font-size: 0.85rem;
+  .live.live .live-dot {
+    background: var(--mb-ok);
+  }
+
+  .live.offline .live-dot {
+    background: var(--mb-danger);
   }
 </style>

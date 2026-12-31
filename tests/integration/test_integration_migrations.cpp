@@ -6,7 +6,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <chrono>
 #include <fstream>
+#include <future>
 #include <iterator>
 #include <nlohmann/json.hpp>
 #include <soci/soci.h>
@@ -125,7 +127,11 @@ namespace {
         std::array<char, 256> buf{};
         std::string out;
 #ifdef _WIN32
-        FILE *pipe = _popen(cmd.c_str(), "r");
+        // _popen runs `cmd.exe /c`. When the command has more than one quoted
+        // argument, cmd strips the first and last quote and the executable path
+        // becomes invalid. Wrapping the whole command keeps those quotes.
+        const std::string wrapped = "\"" + cmd + "\"";
+        FILE *pipe = _popen(wrapped.c_str(), "r");
 #else
         FILE *pipe = popen(cmd.c_str(), "r");
 #endif
@@ -596,4 +602,171 @@ TEST_F(IntegrationMigrationsTest, AutomigrateDoesNotRewriteAppliedMigrations) {
     ASSERT_NO_THROW(mb::applyMigrationsUp(mantis()));
     ASSERT_TRUE(mb::MbEntitySchema::tableExists(mantis(), entity));
     EXPECT_EQ(jsFiles(migrationsDir).size(), 1u);
+}
+
+/// Runs `mantisbase migrate apply` as a separate process. On PostgreSQL that
+/// process shares the database with this one; on SQLite it gets its own file.
+class IntegrationMigrateCliTest : public IntegrationMigrationsTest {
+protected:
+    void SetUp() override {
+        IntegrationMigrationsTest::SetUp();
+        bin = findMantisBin();
+        ASSERT_FALSE(bin.empty()) << "mantisbase binary not found";
+        base = TestFixture::makeTestBaseDir("mig_cli_" + suffix);
+        second = "mig2_" + suffix;
+        third = "mig3_" + suffix;
+    }
+
+    void TearDown() override {
+        for (const auto &name: {second, third}) {
+            try {
+                if (mantis().dbType() == "postgresql") {
+                    mantis().router().reloadSchemaCache();
+                    if (mb::MbEntitySchema::tableExists(mantis(), name))
+                        mb::MbEntitySchema::dropTable(mantis(), mb::MbEntitySchema::genEntityId(name));
+                }
+            } catch (const std::exception &) {
+            }
+        }
+        TestFixture::removeTestDir(base);
+        IntegrationMigrationsTest::TearDown();
+    }
+
+    std::string command(const std::string &args, const fs::path &dir, const fs::path &data) {
+        std::string cmd = quoteArg(bin.string())
+                          + " --data-dir " + quoteArg(data.string())
+                          + " --public-dir " + quoteArg((base / "www").string())
+                          + " --migrations-dir " + quoteArg(dir.string())
+                          + " --scripts-dir " + quoteArg((fs::path(TEST_SOURCE_DIR) / "scripting").string());
+        if (mantis().dbType() == "postgresql")
+            cmd += " --db postgresql --db-url " + quoteArg(TestConfig::getPostgresUrl());
+        return cmd + " " + args + " 2>&1";
+    }
+
+    int cli(const std::string &args, const fs::path &dir) {
+        int code = -1;
+        output = runCommand(command(args, dir, base / "data"), code);
+        return code;
+    }
+
+    int cli(const std::string &args) { return cli(args, migrationsDir); }
+
+    /// Schema names in the database, read without applying pending files.
+    std::string schemas() {
+        const auto empty = base / "no_migrations";
+        fs::create_directories(empty);
+        EXPECT_EQ(cli("schema --ls", empty), 0) << output;
+        return output;
+    }
+
+    bool has(const std::string &listing, const std::string &name) const {
+        return listing.find(name) != std::string::npos;
+    }
+
+    static std::string createJs(const std::string &name) {
+        const nlohmann::json schema = {
+            {"name", name},
+            {"type", "base"},
+            {"fields", nlohmann::json::array({{{"name", "title"}, {"type", "string"}}})},
+            {"rules", baseRules()}
+        };
+        return "  app.schemas.create(" + schema.dump() + ");\n";
+    }
+
+    static std::string insertJs(const std::string &table, const std::string &id) {
+        return "  app.db().query(\"INSERT INTO " + table + " (id, title, created, updated) VALUES ('" + id +
+               "', 'seed', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')\");\n";
+    }
+
+    static std::string migration(const std::string &up, const std::string &down) {
+        return "migrate(function (app) {\n" + up + "}, function (app) {\n" + down + "});\n";
+    }
+
+    static std::string dropJs(const std::string &name) {
+        return "  app.schemas.drop(" + jsString(name) + ");\n";
+    }
+
+    fs::path bin, base;
+    std::string output, second, third;
+};
+
+TEST_F(IntegrationMigrateCliTest, AppliesInOrderSkipsAppliedAndRollsBack) {
+    // Written out of order: 002 only succeeds once 001 has run.
+    writeText(migrationFile("002_extend"), migration(insertJs(entity, "row1") + createJs(second), dropJs(second)));
+    writeText(migrationFile("001_create"), migration(createJs(entity), dropJs(entity)));
+
+    ASSERT_EQ(cli("migrate apply --up"), 0) << output;
+    auto listing = schemas();
+    EXPECT_TRUE(has(listing, entity)) << listing;
+    EXPECT_TRUE(has(listing, second)) << listing;
+
+    // A second run must skip both files; re-running either would fail.
+    ASSERT_EQ(cli("migrate apply --up"), 0) << output;
+    EXPECT_TRUE(has(output, "Skipping already applied migration")) << output;
+
+    ASSERT_EQ(cli("migrate apply --down"), 0) << output;
+    listing = schemas();
+    EXPECT_TRUE(has(listing, entity)) << listing;
+    EXPECT_FALSE(has(listing, second)) << listing;
+
+    ASSERT_EQ(cli("migrate apply --down --id 001_create_" + suffix), 0) << output;
+    listing = schemas();
+    EXPECT_FALSE(has(listing, entity)) << listing;
+
+    EXPECT_NE(cli("migrate apply --down"), 0) << output;
+    EXPECT_TRUE(has(output, "No applied migrations")) << output;
+}
+
+TEST_F(IntegrationMigrateCliTest, FailedStepStopsAndCanBeRetried) {
+    writeText(migrationFile("001_create"), migration(createJs(entity), dropJs(entity)));
+    writeText(migrationFile("002_broken"),
+              migration(createJs(second) + "  app.db().query(\"THIS IS NOT SQL\");\n", dropJs(second)));
+    writeText(migrationFile("003_later"), migration(createJs(third), dropJs(third)));
+
+    EXPECT_NE(cli("migrate apply --up"), 0) << output;
+    auto listing = schemas();
+    EXPECT_TRUE(has(listing, entity)) << listing;   // earlier step stays applied
+    EXPECT_FALSE(has(listing, second)) << listing;  // failed step is rolled back
+    EXPECT_FALSE(has(listing, third)) << listing;   // later step never ran
+
+    writeText(migrationFile("002_broken"), migration(createJs(second), dropJs(second)));
+    ASSERT_EQ(cli("migrate apply --up"), 0) << output;
+    listing = schemas();
+    EXPECT_TRUE(has(listing, second)) << listing;
+    EXPECT_TRUE(has(listing, third)) << listing;
+}
+
+TEST_F(IntegrationMigrateCliTest, SecondProcessSharesTheLiveDatabase) {
+    const fs::path live = mantis().dataDir();
+    const auto schema_file = base / "schema.json";
+    writeText(schema_file, nlohmann::json{{"name", entity}, {"type", "base"},
+                                          {"fields", nlohmann::json::array({{{"name", "title"}, {"type", "string"}}})}}
+                               .dump());
+
+    // Hold the write lock so the other process has to wait for it.
+    const auto sql = mantis().db().session();
+    if (mantis().dbType() == "postgresql") {
+        *sql << "BEGIN";
+        *sql << "LOCK TABLE mb_tables IN EXCLUSIVE MODE";
+    } else {
+        *sql << "BEGIN IMMEDIATE";
+    }
+
+    const auto cmd = command("schema --add " + quoteArg(schema_file.string()), migrationsDir, live);
+    auto other = std::async(std::launch::async, [cmd] {
+        int code = -1;
+        auto out = runCommand(cmd, code);
+        return std::make_pair(code, out);
+    });
+    EXPECT_EQ(other.wait_for(std::chrono::milliseconds(1500)), std::future_status::timeout);
+    *sql << "COMMIT";
+
+    ASSERT_EQ(other.wait_for(std::chrono::seconds(40)), std::future_status::ready);
+    const auto [code, out] = other.get();
+    ASSERT_EQ(code, 0) << out;
+
+    EXPECT_TRUE(mb::MbEntitySchema::tableExists(mantis(), entity));
+    mantis().router().reloadSchemaCache();
+    ASSERT_TRUE(mantis().hasEntity(entity));
+    EXPECT_NO_THROW((void) mantis().entity(entity).create({{"title", "from the first process"}}));
 }

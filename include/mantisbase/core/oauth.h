@@ -117,6 +117,13 @@ namespace mb {
         [[nodiscard]] std::string getEncryptionKey() const;
 
     private:
+        /// Shared callback flow. A non-empty `link_user_id` links to that user.
+        [[nodiscard]] json completeCallback(const std::string &entity_name,
+                                            const std::string &provider_name,
+                                            const std::string &code,
+                                            const std::string &state,
+                                            const std::string &link_user_id) const;
+
         static json discoverOIDC(const std::string &discovery_url);
 
         static json exchangeCode(const std::string &token_endpoint,
@@ -124,7 +131,8 @@ namespace mb {
                                  const std::string &redirect_uri,
                                  const std::string &client_id,
                                  const std::string &client_secret,
-                                 const std::string &pkce_verifier);
+                                 const std::string &pkce_verifier,
+                                 const std::string &discovered_jwks_uri);
     };
 } // mb
 

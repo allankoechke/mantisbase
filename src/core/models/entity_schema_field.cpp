@@ -14,6 +14,13 @@ namespace mb {
     }
 
     IndexDefinition IndexDefinition::fromJSON(const nlohmann::json &j) {
+        if (!j.is_object() || !j.contains("name") || !j["name"].is_string())
+            throw MbException(400, "Each index needs a string `name`.");
+        if (!j.contains("columns") || !j["columns"].is_array() ||
+            !std::ranges::all_of(j["columns"], [](const nlohmann::json &c) { return c.is_string(); }))
+            throw MbException(400, "Each index needs a `columns` array of field names.");
+        if (j.contains("unique") && !j["unique"].is_boolean())
+            throw MbException(400, "Expected a bool for index property `unique`.");
         IndexDefinition idx;
         idx.name = j.at("name").get<std::string>();
         idx.unique = j.value("unique", false);

@@ -4,6 +4,9 @@
 #include "../../include/mantisbase/core/database.h"
 #include "../../include/mantisbase/core/files.h"
 #include "../../include/mantisbase/core/http.h"
+#ifdef MB_SCRIPTING_ENABLED
+#include "../../include/mantisbase/scripting/scripting_engine.h"
+#endif
 #include "../../include/mantisbase/core/kv_store.h"
 
 #include <cmrc/cmrc.hpp>
@@ -21,6 +24,7 @@
 #include <spdlog/sinks/ansicolor_sink.h>
 
 #include "../include/mantisbase/core/exceptions.h"
+#include "../include/mantisbase/core/expr_evaluator.h"
 #include "../include/mantisbase/core/metrics.h"
 #include "../include/mantisbase/core/middlewares.h"
 #include "../include/mantisbase/core/models/access_rules.h"
@@ -39,6 +43,59 @@
 CMRC_DECLARE(mantis);
 
 namespace mb {
+    namespace {
+        // Reads a file rule from the request, falling back to the stored one.
+        json fileRuleUpdate(const json &rules, const json &catalog, const char *key, const char *stored_key) {
+            const bool has_stored = catalog.contains(stored_key) && catalog[stored_key].is_string();
+            if (!rules.contains(key))
+                return has_stored ? json::parse(catalog[stored_key].get<std::string>()) : json::object();
+
+            const auto rule = MbAccessRule::fromJSON(rules[key]);
+            if (rule.mode() == "custom") {
+                bool unchanged = false;
+                if (has_stored) {
+                    const auto stored = json::parse(catalog[stored_key].get<std::string>(), nullptr, false);
+                    unchanged = stored.is_object() && stored.contains("mode") && stored["mode"] == "custom" &&
+                                stored.contains("expr") && stored["expr"] == rule.expr();
+                }
+                if (!unchanged) {
+                    if (const auto err = Expr::validate(rule.expr(), true))
+                        throw MbException(400, fmt::format("Invalid {} rule expression: {}", key, *err));
+                }
+            }
+            return rule.toJSON();
+        }
+
+        // Sanitize the stored name and force a download unless the type is safe
+        // to render in the origin. Images (except SVG), video, and audio stay inline.
+        void setServedFileHeaders(MbResponse &res, const std::string &file_name, std::string content_type) {
+            if (content_type.empty()) {
+                const fs::path served_path{file_name};
+                const std::string ext = served_path.has_extension() ? served_path.extension().string() : std::string{};
+                content_type = safeContentType(ext);
+            }
+
+            std::string safe_name;
+            safe_name.reserve(file_name.size());
+            for (const unsigned char c: file_name) {
+                safe_name += (std::isalnum(c) || c == '.' || c == '_' || c == '-')
+                                 ? static_cast<char>(c)
+                                 : '_';
+            }
+            if (safe_name.empty()) safe_name = "download";
+
+            const bool inline_safe = (content_type.starts_with("image/")
+                                      && content_type != "image/svg+xml")
+                                     || content_type.starts_with("video/")
+                                     || content_type.starts_with("audio/");
+
+            res.setHeader("Content-Disposition",
+                          std::format("{}; filename=\"{}\"",
+                                      inline_safe ? "inline" : "attachment", safe_name));
+            res.setHeader("X-Content-Type-Options", "nosniff");
+        }
+    }
+
     MbRouter::MbRouter(const MantisBase &app)
         : MbAppMixin(app),
           m_sseMgr(std::make_unique<MbSSEMgr>(app)),
@@ -46,6 +103,7 @@ namespace mb {
         // Add global middlewares to work across all routes
         m_preRoutingMiddlewares.push_back(getAuthToken());
         m_preRoutingMiddlewares.push_back(hydrateContextData());
+        m_preRoutingMiddlewares.push_back(enforceApiKeyPermissions());
 
         m_sfId.init(1, 1);
     }
@@ -74,7 +132,8 @@ namespace mb {
 
                 // Store this object to keep alive function pointers
                 // if not, possible access violation error
-                m_entityMap.emplace(entity.name(), std::move(entity));
+                const auto entity_name = entity.name();
+                m_entityMap.emplace(entity_name, std::make_shared<MbEntity>(std::move(entity)));
             }
 
             // Add admin routes
@@ -83,14 +142,16 @@ namespace mb {
             admin_schema.removeField("email_verified");
             admin_schema.setSystem(true);
             auto admin_entity = admin_schema.toEntity();
-            m_entityMap.emplace(admin_entity.name(), std::move(admin_entity));
+            const auto admin_name = admin_entity.name();
+            m_entityMap.emplace(admin_name, std::make_shared<MbEntity>(std::move(admin_entity)));
 
             // Service Schema [No routes]
             MbEntitySchema service_schema{mbApp(), "mb_service_acc", "base"};
             service_schema.setHasApi(false);
             service_schema.setSystem(true);
             auto service_entity = service_schema.toEntity();
-            m_entityMap.emplace(service_entity.name(), std::move(service_entity));
+            const auto service_name = service_entity.name();
+            m_entityMap.emplace(service_name, std::make_shared<MbEntity>(std::move(service_entity)));
         }
 
         try {
@@ -222,7 +283,20 @@ namespace mb {
             drogon::app().quit(); // Stop running drogon app
             m_running.store(false); // Reset running flag
             m_entityMap.clear(); // Clear entity map
+#ifdef MB_SCRIPTING_ENABLED
+            // Route handlers own DukValues. The hook thread and any in-flight
+            // script call must finish before those values are destroyed, and
+            // the destruction itself has to hold the script lock.
+            if (auto *engine = mbApp().scripting()) {
+                engine->stopWorkers();
+                engine->stopRecordHooks();
+                engine->withLock([&] { m_routeRegistry.clear(); });
+            } else {
+                m_routeRegistry.clear();
+            }
+#else
             m_routeRegistry.clear(); // Clear all routes registered
+#endif
             logger().info("Server", "HTTP Server Stopped.");
         }
     }
@@ -235,16 +309,13 @@ namespace mb {
         return *m_sseMgr;
     }
 
-    const json &MbRouter::schemaCache(const std::string &table_name) const {
-        // NOTE: returns a reference into the cache; the caller must not rely on
-        // it remaining valid across a concurrent schema mutation. Currently
-        // unused, kept for API completeness.
+    json MbRouter::schemaCache(const std::string &table_name) const {
         std::shared_lock lock(m_entityMapMutex);
         if (!m_entityMap.contains(table_name)) {
             throw MbException(404, "Entity schema for " + table_name + " was not found!");
         }
 
-        return m_entityMap.at(table_name).schema();
+        return m_entityMap.at(table_name)->schema();
     }
 
     bool MbRouter::hasSchemaCache(const std::string &table_name) const {
@@ -259,7 +330,16 @@ namespace mb {
         }
 
         // Returns a copy, so it stays valid after the lock is released.
-        return MbEntity{m_entityMap.at(table_name)};
+        return *m_entityMap.at(table_name);
+    }
+
+    std::shared_ptr<MbEntity> MbRouter::schemaCacheEntityPtr(const std::string &table_name) const {
+        std::shared_lock lock(m_entityMapMutex);
+        if (!m_entityMap.contains(table_name)) {
+            throw MbException(404, "Entity schema for `" + table_name + "` was not found!");
+        }
+
+        return m_entityMap.at(table_name);
     }
 
     void MbRouter::addSchemaCache(const nlohmann::json &entity_schema) const {
@@ -293,7 +373,7 @@ namespace mb {
         // Create entity and cache it, bound to this application. Unified entity
         // routes resolve entities dynamically.
         // auto entity = MbEntity(mApp, entity_schema);
-        m_entityMap.try_emplace(entity_name, MbEntity(mbApp(), entity_schema));
+        m_entityMap.try_emplace(entity_name, std::make_shared<MbEntity>(mbApp(), entity_schema));
     }
 
     void MbRouter::removeSchemaCacheLocked(const std::string &entity_name) const {
@@ -327,7 +407,7 @@ namespace mb {
             if (m_entityMap.contains(name)) {
                 m_entityMap.erase(name);
             }
-            m_entityMap.try_emplace(name, MbEntity(mbApp(), schema));
+            m_entityMap.try_emplace(name, std::make_shared<MbEntity>(mbApp(), schema));
         }
     }
 
@@ -369,10 +449,11 @@ namespace mb {
         Get("/api/v1/schemas/:schema_name_or_id", schemaGetOneHandler(), schemaItemReadMiddleware);
         Patch("/api/v1/schemas/:schema_name_or_id", schemaPatchHandler(), schemaItemMutateMiddleware);
         Delete("/api/v1/schemas/:schema_name_or_id", schemaDeleteHandler(), schemaItemMutateMiddleware);
+        Post("/api/v1/rules/check", ruleCheckHandler(), adminAuth);
     }
 
     void MbRouter::registerEntityRoutes() {
-        const MbMiddlewares readMiddleware = {resolveEntity(), hasEntityAccess()};
+        const MbMiddlewares readMiddleware = {resolveEntity(), hasEntityAccess(true)};
         const MbMiddlewares mutateMiddleware = {resolveEntity(), rejectViewMutations(), hasEntityAccess()};
 
         Get("/api/v1/entities/:entity_name", entityGetManyHandler(), readMiddleware);
@@ -489,6 +570,18 @@ namespace mb {
                 try {
                     const auto file = fs.open(path);
                     const auto mime = MbRouter::getMimeType(path);
+                    if (path == "/public/index.html" && strToBool(getEnvOrDefault("MB_DEMO", "0"))) {
+                        static const std::string demo_html = [&file] {
+                            std::string html(file.begin(), file.size());
+                            if (const auto head = html.find("</head>"); head != std::string::npos) {
+                                html.insert(head, "  <meta name=\"mb-demo\" content=\"1\" />\n  ");
+                            }
+                            return html;
+                        }();
+                        res.setContent(demo_html, mime);
+                        res.setStatus(200);
+                        return;
+                    }
                     res.setContent(file.begin(), file.size(), mime);
                     res.setStatus(200);
                 } catch (const std::exception &e) {
@@ -630,30 +723,9 @@ namespace mb {
                 if (content_type.empty())
                     content_type = safeContentType(ext);
 
-                // The file name reaches us URL-decoded, so strip anything that could
-                // break out of the Content-Disposition header (quotes, CR/LF, ...).
-                std::string safe_name;
-                safe_name.reserve(file_name.size());
-                for (const unsigned char c: file_name) {
-                    safe_name += (std::isalnum(c) || c == '.' || c == '_' || c == '-')
-                                     ? static_cast<char>(c)
-                                     : '_';
-                }
-                if (safe_name.empty()) safe_name = "download";
-
-                // Only render media inline; anything that a browser could execute in
-                // the origin (svg, pdf, html, ...) is forced to download instead.
-                const bool inline_safe = (content_type.starts_with("image/")
-                                          && content_type != "image/svg+xml")
-                                         || content_type.starts_with("video/")
-                                         || content_type.starts_with("audio/");
-
                 res.setStatus(200);
                 res.setFileContent(path_opt.value(), content_type);
-                res.setHeader("Content-Disposition",
-                              std::format("{}; filename=\"{}\"",
-                                          inline_safe ? "inline" : "attachment", safe_name));
-                res.setHeader("X-Content-Type-Options", "nosniff");
+                setServedFileHeaders(res, file_name, content_type);
                 return;
             }
 
@@ -707,11 +779,7 @@ namespace mb {
                 const auto &body = req.jsonBody();
                 const json &rules = body.contains("rules") && body["rules"].is_object() ? body["rules"] : body;
                 auto parse_rule = [&](const char *key, const char *stored_key) {
-                    if (rules.contains(key))
-                        return MbAccessRule::fromJSON(rules[key]).toJSON();
-                    if (catalog->contains(stored_key) && (*catalog)[stored_key].is_string())
-                        return json::parse((*catalog)[stored_key].get<std::string>());
-                    return json::object();
+                    return fileRuleUpdate(rules, *catalog, key, stored_key);
                 };
                 const auto get_rule = parse_rule("get", "get_rule");
                 const auto update_rule = parse_rule("update", "update_rule");
@@ -867,10 +935,15 @@ namespace mb {
                 res.sendJSON(404, {{"error", "File not found!"}, {"status", 404}, {"data", json::object()}});
                 return;
             }
-            auto content_type = catalog->value("content_type", "application/octet-stream");
+            auto content_type = catalog->value("content_type", "");
+            if (content_type.empty()) {
+                const fs::path served_path{file_name};
+                const std::string ext = served_path.has_extension() ? served_path.extension().string() : std::string{};
+                content_type = safeContentType(ext);
+            }
             res.setStatus(200);
             res.setFileContent(*path, content_type);
-            res.setHeader("X-Content-Type-Options", "nosniff");
+            setServedFileHeaders(res, file_name, content_type);
         };
     }
 
@@ -917,11 +990,7 @@ namespace mb {
                 const auto &body = req.jsonBody();
                 const json &rules = body.contains("rules") && body["rules"].is_object() ? body["rules"] : body;
                 auto parse_rule = [&](const char *key, const char *stored_key) {
-                    if (rules.contains(key))
-                        return MbAccessRule::fromJSON(rules[key]).toJSON();
-                    if (catalog->contains(stored_key) && (*catalog)[stored_key].is_string())
-                        return json::parse((*catalog)[stored_key].get<std::string>());
-                    return json::object();
+                    return fileRuleUpdate(rules, *catalog, key, stored_key);
                 };
                 const auto get_rule = parse_rule("get", "get_rule");
                 const auto update_rule = parse_rule("update", "update_rule");

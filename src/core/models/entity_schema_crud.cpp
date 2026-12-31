@@ -8,20 +8,60 @@
 
 #include <soci/soci.h>
 
+#include <algorithm>
 #include <unordered_map>
 #include <unordered_set>
 
 #include "mantisbase/core/exceptions.h"
+#include "mantisbase/core/expr_evaluator.h"
 #include "mantisbase/core/migrations.h"
 #include "mantisbase/core/realtime.h"
 #include "mantisbase/core/database.h"
 #include "mantisbase/core/files.h"
 #include "mantisbase/mantisbase.h"
+#include "list_rule.h"
 
 #include <optional>
 
 namespace mb {
     namespace {
+        // Rejects invalid custom rules that are new or changed.
+        void validateRuleExpressions(const MbEntitySchema &next, const MbEntitySchema *previous = nullptr) {
+            struct Rule {
+                const char *name;
+                MbAccessRule (MbEntitySchema::*get)() const;
+                bool record; // Evaluated against a stored row.
+            };
+            static constexpr Rule rules[] = {
+                {"list", &MbEntitySchema::listRule, true},
+                {"get", &MbEntitySchema::getRule, true},
+                {"add", &MbEntitySchema::addRule, false},
+                {"update", &MbEntitySchema::updateRule, true},
+                {"delete", &MbEntitySchema::deleteRule, true},
+            };
+            for (const auto &rule: rules) {
+                const auto current = (next.*rule.get)();
+                if (current.mode() != "custom") continue;
+                if (previous) {
+                    const auto stored = (previous->*rule.get)();
+                    if (stored.mode() == "custom" && stored.expr() == current.expr()) continue;
+                }
+                if (const auto err = Expr::validate(current.expr(), rule.record))
+                    throw MbException(400, fmt::format("Invalid {} rule expression: {}", rule.name, *err));
+                if (rule.get == &MbEntitySchema::listRule && ruleReadsRecord(current)) {
+                    // View columns are only known once the view exists.
+                    const ListRuleFields fields = [&next](const std::string &name) -> std::optional<json> {
+                        if (next.type() == "view") return json{{"name", name}, {"type", "any"}};
+                        for (const auto &field: next.fields())
+                            if (field.name() == name) return field.toJSON();
+                        return std::nullopt;
+                    };
+                    if (const auto err = validateListExpr(current.expr(), fields))
+                        throw MbException(400, fmt::format("Invalid list rule expression: {}", *err));
+                }
+            }
+        }
+
         struct SchemaTx {
             std::shared_ptr<soci::session> sql;
             std::optional<soci::transaction> tr;
@@ -156,6 +196,62 @@ namespace mb {
             return !field.constraints().contains("default_value") || field.constraints()["default_value"].is_null();
         }
 
+        /// Canonical UTC form of a date default, or nullopt when it is not a valid date.
+        std::optional<std::string> canonicalDateDefault(const json &value) {
+            if (!value.is_string())
+                return std::nullopt;
+            try {
+                const auto tm = parseEntityDateTime(value.get<std::string>());
+                // Unlike tmToStr(), keep four year digits so the result parses again.
+                return std::format("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", tm.tm_year + 1900, tm.tm_mon + 1,
+                                   tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec);
+            } catch (const MbException &) {
+                return std::nullopt;
+            }
+        }
+
+        /// Store new or changed date defaults in the UTC form records use.
+        /// Unchanged defaults from older schemas are left as they are.
+        void normalizeDateDefaults(MbEntitySchema &next, MbEntitySchema *previous = nullptr,
+                                   const json &patch = json::object()) {
+            if (next.type() == "view")
+                return;
+
+            std::unordered_map<std::string, std::string> renamed_from;
+            if (previous && patch.contains("fields") && patch["fields"].is_array()) {
+                for (const auto &field: patch["fields"]) {
+                    if (!field.is_object() || !field.contains("id") || !field["id"].is_string() ||
+                        !field.contains("name") || !field["name"].is_string())
+                        continue;
+                    const auto id = field["id"].get<std::string>();
+                    if (previous->hasFieldById(id))
+                        renamed_from[field["name"].get<std::string>()] = previous->fieldById(id).name();
+                }
+            }
+
+            for (const auto &field: next.fields()) {
+                if (field.type() != "date" || defaultIsNull(field))
+                    continue;
+                if (previous) {
+                    const auto mapped = renamed_from.find(field.name());
+                    const auto old_name = mapped != renamed_from.end() ? mapped->second : field.name();
+                    if (previous->hasField(old_name)) {
+                        const auto &old_field = previous->field(old_name);
+                        if (old_field.type() == "date" && defaultsMatch(old_field, field))
+                            continue;
+                    }
+                }
+
+                const auto canonical = canonicalDateDefault(field.constraint("default_value"));
+                if (!canonical) {
+                    throw MbException(400, std::format(
+                        "Invalid date/time default for field `{}`. Expected `YYYY-MM-DD` or `YYYY-MM-DD HH:MM:SS`.",
+                        field.name()));
+                }
+                next.field(field.name()).setConstraints({{"default_value", *canonical}});
+            }
+        }
+
         struct SqliteRebuildPlan {
             bool rebuild = false;
             /// New column name -> source column name. Missing keys are new columns.
@@ -231,6 +327,9 @@ namespace mb {
                     plan.rebuild = true;
                 if (sqliteAffinity(old_field) != sqliteAffinity(field))
                     plan.rebuild = true;
+                // The stored text default has to be rewritten in canonical form.
+                if (field.type() == "date" && old_field.type() != "date" && !defaultIsNull(field))
+                    plan.rebuild = true;
             }
 
             return plan;
@@ -252,7 +351,7 @@ namespace mb {
         bool sqliteHasDuplicateValues(soci::session &sql, const std::string &table, const std::string &column) {
             int found = 0;
             sql << "SELECT COUNT(*) FROM (SELECT 1 FROM " + sqlIdentifier(table) + " WHERE " + sqlIdentifier(column) +
-                        " IS NOT NULL GROUP BY " + sqlIdentifier(column) + " HAVING COUNT(*) > 1 LIMIT 1)",
+                        " IS NOT NULL GROUP BY " + sqlIdentifier(column) + " HAVING COUNT(*) > 1 LIMIT 1) AS dupes",
                     soci::into(found);
             return found > 0;
         }
@@ -323,6 +422,134 @@ namespace mb {
             }
         }
 
+        bool sameIndex(const IndexDefinition &left, const IndexDefinition &right) {
+            return left.name == right.name && left.unique == right.unique && left.columns == right.columns;
+        }
+
+        /// Indexes in `from` that have no identical counterpart in `other`.
+        std::vector<IndexDefinition> missingIndexes(const std::vector<IndexDefinition> &from,
+                                                    const std::vector<IndexDefinition> &other) {
+            std::vector<IndexDefinition> out;
+            for (const auto &idx: from) {
+                if (std::ranges::none_of(other, [&](const IndexDefinition &o) { return sameIndex(idx, o); }))
+                    out.push_back(idx);
+            }
+            return out;
+        }
+
+        /// Table that owns an existing index, or empty when no such index exists.
+        std::string indexOwner(soci::session &sql, const std::string &db_type, const std::string &index_name) {
+            std::string lowered = index_name;
+            toLowerCase(lowered);
+            std::string owner;
+            if (db_type == "sqlite3") {
+                sql << "SELECT tbl_name FROM sqlite_master WHERE type = 'index' AND LOWER(name) = :name",
+                        soci::use(lowered), soci::into(owner);
+            } else {
+                sql << "SELECT tablename::text FROM pg_indexes WHERE schemaname = current_schema() "
+                       "AND LOWER(indexname) = :name",
+                        soci::use(lowered), soci::into(owner);
+            }
+            return sql.got_data() ? owner : std::string{};
+        }
+
+        bool ownsIndex(const std::string &owner, const std::string &table) {
+            std::string left = owner;
+            std::string right = table;
+            toLowerCase(left);
+            toLowerCase(right);
+            return left == right;
+        }
+
+        void dropIndexes(soci::session &sql, const MbEntitySchema &schema,
+                         const std::vector<IndexDefinition> &indexes) {
+            const auto db_type = schema.mbApp().dbType();
+            for (const auto &idx: indexes) {
+                const auto owner = indexOwner(sql, db_type, idx.name);
+                if (!owner.empty() && ownsIndex(owner, schema.name()))
+                    sql << "DROP INDEX IF EXISTS " + sqlIdentifier(idx.name);
+            }
+        }
+
+        void createIndexes(soci::session &sql, const MbEntitySchema &schema,
+                           const std::vector<IndexDefinition> &indexes) {
+            const auto db_type = schema.mbApp().dbType();
+            const auto table = sqlIdentifier(schema.name());
+            for (const auto &idx: indexes) {
+                const auto owner = indexOwner(sql, db_type, idx.name);
+                if (!owner.empty() && !ownsIndex(owner, schema.name())) {
+                    throw MbException(400, std::format("Index name `{}` is already used by `{}`.", idx.name, owner));
+                }
+
+                std::string columns;
+                std::string not_null;
+                for (const auto &column: idx.columns) {
+                    const auto ident = sqlIdentifier(column);
+                    if (!columns.empty()) {
+                        columns += ", ";
+                        not_null += " AND ";
+                    }
+                    columns += ident;
+                    not_null += ident + " IS NOT NULL";
+                }
+
+                if (idx.unique) {
+                    int found = 0;
+                    sql << std::format("SELECT COUNT(*) FROM (SELECT 1 FROM {} WHERE {} GROUP BY {} "
+                                       "HAVING COUNT(*) > 1 LIMIT 1) AS dupes", table, not_null, columns),
+                            soci::into(found);
+                    if (found > 0) {
+                        throw MbException(400, std::format(
+                                              "Index `{}` cannot be unique: existing rows contain duplicate values.",
+                                              idx.name));
+                    }
+                }
+
+                sql << std::format("CREATE {}INDEX IF NOT EXISTS {} ON {}({})", idx.unique ? "UNIQUE " : "",
+                                   sqlIdentifier(idx.name), table, columns);
+            }
+        }
+
+        /// Single-column constraints of one kind ('p', 'u', 'f') on a PostgreSQL column.
+        /// Looked up in the catalog because names go stale after a rename.
+        std::vector<std::string> pgColumnConstraints(soci::session &sql, const std::string &table,
+                                                     const std::string &column, const std::string &kind) {
+            std::string t = table, c = column;
+            toLowerCase(t);
+            toLowerCase(c);
+            const soci::rowset<std::string> rows = (sql.prepare <<
+                    "SELECT quote_ident(con.conname) FROM pg_constraint con "
+                    "JOIN pg_class rel ON rel.oid = con.conrelid "
+                    "JOIN pg_namespace ns ON ns.oid = rel.relnamespace "
+                    "JOIN pg_attribute att ON att.attrelid = rel.oid AND att.attnum = con.conkey[1] "
+                    "WHERE ns.nspname = current_schema() AND rel.relname = :t AND att.attname = :c "
+                    "AND con.contype::text = :k AND array_length(con.conkey, 1) = 1",
+                    soci::use(t), soci::use(c), soci::use(kind));
+            return {rows.begin(), rows.end()};
+        }
+
+        void pgDropColumnConstraints(soci::session &sql, const std::string &table,
+                                     const std::string &column, const std::string &kind) {
+            for (const auto &name: pgColumnConstraints(sql, table, column, kind))
+                sql << std::format("ALTER TABLE {} DROP CONSTRAINT {}", sqlIdentifier(table), name);
+        }
+
+        std::string pgConstraintName(const char *prefix, const std::string &table, const std::string &column) {
+            return std::format("{}_{}_{}", prefix, sqlIdentifier(table), sqlIdentifier(column));
+        }
+
+        void pgAddForeignKey(soci::session &sql, const std::string &table, const MbEntitySchemaField &field) {
+            std::string query = std::format("ALTER TABLE {} ADD CONSTRAINT {} FOREIGN KEY ({}) REFERENCES {}({})",
+                                            sqlIdentifier(table), pgConstraintName("fk", table, field.name()),
+                                            sqlIdentifier(field.name()), sqlIdentifier(field.foreignKeyTable()),
+                                            sqlIdentifier(field.foreignKeyColumn()));
+            if (const auto on_update = field.foreignKeyOnUpdate(); on_update != "NO ACTION" && !on_update.empty())
+                query += " ON UPDATE " + on_update;
+            if (const auto on_delete = field.foreignKeyOnDelete(); on_delete != "NO ACTION" && !on_delete.empty())
+                query += " ON DELETE " + on_delete;
+            sql << query;
+        }
+
         std::string sqliteRebuildTempName(const std::string &final_name) {
             const std::string prefix = "mb_rb_";
             if (prefix.size() + final_name.size() <= 64)
@@ -369,8 +596,7 @@ namespace mb {
             *sql << "DROP TABLE " + source_name;
             *sql << "ALTER TABLE " + temp_name + " RENAME TO " + final_name;
 
-            for (const auto &index_sql: target.indexDDL())
-                *sql << index_sql;
+            createIndexes(*sql, target, target.indexes());
         }
     }
 
@@ -422,14 +648,17 @@ namespace mb {
         };
     }
 
-    nlohmann::json MbEntitySchema::createTable(const MbEntitySchema &new_table) {
+    nlohmann::json MbEntitySchema::createTable(const MbEntitySchema &requested_table) {
         // MbDatabase session & transaction instance
-        SchemaTx tx(new_table.mbApp());
+        SchemaTx tx(requested_table.mbApp());
         const auto sql = tx.sql;
 
         try {
-            if (const auto err = new_table.validate(); err.has_value())
+            if (const auto err = requested_table.validate(); err.has_value())
                 throw MbException(400, err.value());
+            validateRuleExpressions(requested_table);
+            MbEntitySchema new_table{requested_table};
+            normalizeDateDefaults(new_table);
 
             const auto id = new_table.id();
             const auto schema = new_table.toJSON();
@@ -532,6 +761,8 @@ namespace mb {
             // Validate new object
             if (auto err = new_entity.validate(); err.has_value())
                 throw MbException(400, err.value());
+            validateRuleExpressions(new_entity, &old_entity);
+            normalizeDateDefaults(new_entity, &old_entity, new_schema);
 
             // SQLite triggers still name the old columns, so drop them before
             // ALTER/rebuild and recreate them after the schema is saved.
@@ -548,7 +779,15 @@ namespace mb {
                     rebuildSqliteTable(sql, old_entity, new_entity, plan);
                     sqlite_rebuilt = true;
                 }
+            } else if (db_type == "postgresql" && old_entity.type() != "view" && new_entity.type() != "view") {
+                // Same 400s as SQLite for changes existing rows cannot satisfy.
+                rejectUnsafeSqliteRebuild(*sql, old_entity, new_entity,
+                                          planSqliteRebuild(old_entity, new_entity, new_schema));
             }
+
+            // --------- Drop Removed or Changed Indexes ---------- //
+            if (!sqlite_rebuilt && old_entity.type() != "view")
+                dropIndexes(*sql, old_entity, missingIndexes(old_entity.indexes(), new_entity.indexes()));
 
             if (!sqlite_rebuilt && new_schema.contains("fields")) {
                 for (const auto &field: new_schema["fields"]) {
@@ -590,6 +829,9 @@ namespace mb {
 
                 if (entity_field_schema.contains("id")
                     && old_entity.hasFieldById(entity_field_schema["id"].get<std::string>())) {
+                    if (patchDropsField(entity_field_schema))
+                        continue; // Already dropped above.
+
                     // Extract `id` from the schema JSON
                     auto e_id = entity_field_schema["id"].get<std::string>();
 
@@ -606,8 +848,8 @@ namespace mb {
                         auto new_name = new_field.name();
 
                         // Rename the column
-                        *sql << "ALTER TABLE :table_name RENAME COLUMN :old_field_name TO :new_field_name",
-                                soci::use(entity_name), soci::use(old_name), soci::use(new_name);
+                        *sql << std::format("ALTER TABLE {} RENAME COLUMN {} TO {}", sqlIdentifier(entity_name),
+                                            sqlIdentifier(old_name), sqlIdentifier(new_name));
 
                         // Rename constraints to match the new field name
                         // ------------- SQLite ----------------- //
@@ -620,225 +862,99 @@ namespace mb {
                                                   new_name));
                         }
 
-                        // ------------- POSTGRESQL ----------------- //
-                        else if (db_type == "postgresql") {
-                            // Rename PRIMARY KEY constraint
-                            if (old_field.isPrimaryKey()) {
-                                std::string oldConstraint = std::format("pk_{}_{}", entity_name, old_name);
-                                std::string newConstraint = std::format("pk_{}_{}", entity_name, new_name);
-
-                                try {
-                                    *sql << "ALTER TABLE :table RENAME CONSTRAINT :old_constraint TO :new_constraint;",
-                                            soci::use(entity_name), soci::use(oldConstraint), soci::use(newConstraint);
-                                } catch (...) {
-                                    // Constraint might not exist with that name, ignore
-                                }
-                            }
-
-                            // Rename UNIQUE constraint
-                            if (old_field.isUnique()) {
-                                std::string oldConstraint = std::format("uniq_{}_{}", entity_name, old_name);
-                                std::string newConstraint = std::format("uniq_{}_{}", entity_name, new_name);
-
-                                try {
-                                    *sql << "ALTER TABLE :table RENAME CONSTRAINT :old_constraint TO :new_constraint;",
-                                            soci::use(entity_name), soci::use(oldConstraint), soci::use(newConstraint);
-                                } catch (...) {
-                                    // Constraint might not exist with that name, ignore
-                                }
-                            }
-
-                            // Rename FOREIGN KEY constraint
-                            if (old_field.isForeignKey()) {
-                                std::string oldConstraint = std::format("fk_{}_{}", entity_name, old_name);
-                                std::string newConstraint = std::format("fk_{}_{}", entity_name, new_name);
-
-                                try {
-                                    *sql << "ALTER TABLE :table RENAME CONSTRAINT :old_constraint TO :new_constraint;",
-                                            soci::use(entity_name), soci::use(oldConstraint), soci::use(newConstraint);
-                                } catch (...) {
-                                    // Constraint might not exist with that name, ignore
-                                }
-                            }
-                        }
+                        // PostgreSQL constraints are found through the catalog,
+                        // so their names do not need to follow the column.
                     }
 
-                    // Check if `required` flag was updated
-                    if (old_field.required() != new_field.required()) {
-                        // ------------- SQLite -----------------
-                        // SQLite requires recreating the table afresh to get the changes
-                        if (db_type == "sqlite3")
-                            throw MbException(500, "SQLite schema change was not rebuilt before ALTER.");
+                    const bool required_changed = old_field.required() != new_field.required();
+                    const bool pk_changed = old_field.isPrimaryKey() != new_field.isPrimaryKey();
+                    const bool unique_changed = old_field.isUnique() != new_field.isUnique();
+                    const bool default_changed = !defaultsMatch(old_field, new_field);
+                    const bool fk_changed = !foreignKeysMatch(old_field, new_field);
+                    const bool type_changed = old_field.type() != new_field.type() ||
+                                              (new_field.type() == "int" &&
+                                               old_field.intPrecision() != new_field.intPrecision());
 
-                        // Get the state
-                        bool is_required = new_field.required();
+                    if (!(required_changed || pk_changed || unique_changed || default_changed || fk_changed ||
+                          (type_changed && db_type == "postgresql")))
+                        continue;
 
-                        // ------------- POSTGRESQL -----------------
-                        if (db_type == "postgresql") {
-                            const auto &entity_name = old_entity.name();
-                            const auto &field_name = new_field.name();
+                    // SQLite requires recreating the table afresh to get the changes
+                    if (db_type == "sqlite3")
+                        throw MbException(500, "SQLite schema change was not rebuilt before ALTER.");
+                    if (db_type != "postgresql")
+                        throw MbException(500, "Database type not supported.");
 
-                            if (is_required) {
-                                *sql << "ALTER TABLE :table ALTER COLUMN :column SET NOT NULL;",
-                                        soci::use(entity_name), soci::use(field_name);
-                            } else {
-                                *sql << "ALTER TABLE :table ALTER COLUMN :column DROP NOT NULL;",
-                                        soci::use(entity_name), soci::use(field_name);
-                            }
-                        } else {
-                            throw MbException(500, "Database type not supported.");
-                        }
+                    // ------------- POSTGRESQL ----------------- //
+                    // DDL cannot take bind parameters, so identifiers are validated and inlined.
+                    const auto table = sqlIdentifier(old_entity.name());
+                    const auto column = sqlIdentifier(new_field.name());
+                    const auto alter = std::format("ALTER TABLE {} ", table);
+                    const auto alter_column = std::format("{}ALTER COLUMN {} ", alter, column);
+
+                    if (fk_changed && old_field.isForeignKey())
+                        pgDropColumnConstraints(*sql, table, column, "f");
+
+                    const auto old_type = getFieldType(old_field.type(), sql, old_field.intPrecision());
+                    const auto new_type = getFieldType(new_field.type(), sql, new_field.intPrecision());
+                    const bool storage_changed = type_changed && old_type != new_type;
+                    if (storage_changed) {
+                        // An existing default can block the cast; it is restored below.
+                        if (!defaultIsNull(old_field))
+                            *sql << alter_column + "DROP DEFAULT";
+                        *sql << std::format("{}TYPE {} USING {}::{}", alter_column, new_type, column, new_type);
                     }
 
-                    if (old_field.isPrimaryKey() != new_field.isPrimaryKey()) {
-                        // ------------- SQLite ----------------- //
-                        if (db_type == "sqlite3")
-                            throw MbException(500, "SQLite schema change was not rebuilt before ALTER.");
+                    if (required_changed)
+                        *sql << alter_column + (new_field.required() ? "SET NOT NULL" : "DROP NOT NULL");
 
-                        // ------------- POSTGRESQL ----------------- //
-                        if (db_type == "postgresql") {
-                            auto table = old_entity.name();
-                            auto column = new_field.name();
-
-                            if (new_field.isPrimaryKey()) {
-                                *sql << "ALTER TABLE :table ADD CONSTRAINT pk_:table1_:column PRIMARY KEY (:column1);",
-                                        soci::use(table), soci::use(table),
-                                        soci::use(column), soci::use(column);
-                            } else {
-                                *sql << "ALTER TABLE :table DROP CONSTRAINT pk_:table1_:column;",
-                                        soci::use(table), soci::use(table), soci::use(column);
-                            }
-                        } else {
-                            throw MbException(500, "Database type not supported.");
-                        }
+                    if (pk_changed) {
+                        if (new_field.isPrimaryKey())
+                            *sql << std::format("{}ADD CONSTRAINT {} PRIMARY KEY ({})", alter,
+                                                pgConstraintName("pk", table, column), column);
+                        else
+                            pgDropColumnConstraints(*sql, table, column, "p");
                     }
 
-                    if (old_field.isUnique() != new_field.isUnique()) {
-                        // ------------- SQLite ----------------- //
-                        if (db_type == "sqlite3")
-                            throw MbException(500, "SQLite schema change was not rebuilt before ALTER.");
-
-                        // ------------- POSTGRESQL ----------------- //
-                        if (db_type == "postgresql") {
-                            auto table = old_entity.name();
-                            auto column = new_field.name();
-                            if (new_field.isUnique()) {
-                                *sql << "ALTER TABLE :table ADD CONSTRAINT uniq_:column UNIQUE (:column);",
-                                        soci::use(table), soci::use(column), soci::use(column);
-                            } else {
-                                *sql << "ALTER TABLE :table DROP CONSTRAINT uniq_:column;",
-                                        soci::use(table), soci::use(column);
-                            }
-                        } else {
-                            throw MbException(500, "Database type not supported.");
-                        }
+                    if (unique_changed) {
+                        if (new_field.isUnique())
+                            *sql << std::format("{}ADD CONSTRAINT {} UNIQUE ({})", alter,
+                                                pgConstraintName("uniq", table, column), column);
+                        else
+                            pgDropColumnConstraints(*sql, table, column, "u");
                     }
 
-                    if (old_field.constraint("default_value") != new_field.constraint("default_value")) {
-                        // ------------- SQLite ----------------- //
-                        if (db_type == "sqlite3")
-                            throw MbException(500, "SQLite schema change was not rebuilt before ALTER.");
-
-                        // ------------- POSTGRESQL ----------------- //
-                        if (db_type == "postgresql") {
-                            // If value is empty, reset default value
-                            if (new_field.constraint("default_value").is_null()) {
-                                auto table = old_entity.name();
-                                auto column = new_field.name();
-                                *sql << "ALTER TABLE :table ALTER COLUMN :column DROP DEFAULT;",
-                                        soci::use(table), soci::use(column);
-                            } else {
-                                auto table = old_entity.name();
-                                auto column = new_field.name();
-                                auto def_val =
-                                        toDefaultSqlValue(new_field.type(), new_field.constraint("default_value"));
-                                *sql << "ALTER TABLE :table ALTER COLUMN :column SET DEFAULT :default;",
-                                        soci::use(table), soci::use(column), soci::use(def_val);
-                            }
-                        } else {
-                            throw MbException(500, "Database type not supported.");
-                        }
+                    if (default_changed || storage_changed) {
+                        if (!defaultIsNull(new_field))
+                            *sql << alter_column + "SET DEFAULT " +
+                                    toDefaultSqlValue(new_field.type(), new_field.constraint("default_value"));
+                        else if (default_changed)
+                            *sql << alter_column + "DROP DEFAULT";
                     }
 
-                    // Handle foreign key changes
-                    bool fkChanged = false;
-                    if (old_field.isForeignKey() != new_field.isForeignKey()) {
-                        fkChanged = true;
-                    } else if (old_field.isForeignKey() && new_field.isForeignKey()) {
-                        // Check if foreign key properties changed
-                        if (old_field.foreignKeyTable() != new_field.foreignKeyTable() ||
-                            old_field.foreignKeyColumn() != new_field.foreignKeyColumn() ||
-                            old_field.foreignKeyOnUpdate() != new_field.foreignKeyOnUpdate() ||
-                            old_field.foreignKeyOnDelete() != new_field.foreignKeyOnDelete()) {
-                            fkChanged = true;
-                        }
-                    }
-
-                    if (fkChanged) {
-                        // ------------- SQLite ----------------- //
-                        if (db_type == "sqlite3")
-                            throw MbException(500, "SQLite schema change was not rebuilt before ALTER.");
-
-                        auto table = old_entity.name();
-                        auto column = new_field.name();
-                        std::string constraintName = std::format("uniq_{}_{}", table, column);
-
-                        // ------------- POSTGRESQL ----------------- //
-                        if (db_type == "postgresql") {
-                            // Drop existing constraint if it exists
-                            if (old_field.isForeignKey()) {
-                                try {
-                                    std::string dropQuery =
-                                            std::format("ALTER TABLE {} DROP CONSTRAINT IF EXISTS {};",
-                                                        table, constraintName);
-                                    *sql << dropQuery;
-                                } catch (...) {
-                                    // Constraint might not exist, ignore
-                                }
-                            }
-
-                            // Add new constraint if foreign key is set
-                            if (new_field.isForeignKey()) {
-                                std::string refTable = new_field.foreignKeyTable();
-                                std::string refColumn = new_field.foreignKeyColumn();
-                                std::string onUpdate = new_field.foreignKeyOnUpdate();
-                                std::string onDelete = new_field.foreignKeyOnDelete();
-
-                                std::ostringstream fkQuery;
-                                fkQuery << "ALTER TABLE " << table << " ADD CONSTRAINT " << constraintName
-                                        << " FOREIGN KEY (" << column << ") REFERENCES " << refTable
-                                        << "(" << refColumn << ")";
-
-                                if (onUpdate != "NO ACTION" && !onUpdate.empty()) {
-                                    fkQuery << " ON UPDATE " << onUpdate;
-                                }
-                                if (onDelete != "NO ACTION" && !onDelete.empty()) {
-                                    fkQuery << " ON DELETE " << onDelete;
-                                }
-                                fkQuery << ";";
-
-                                *sql << fkQuery.str();
-                            }
-                        } else {
-                            throw MbException(500, "Database type not supported.");
-                        }
-                    }
+                    if (fk_changed && new_field.isForeignKey())
+                        pgAddForeignKey(*sql, table, new_field);
                 }
                 // Field does not exist in the entity yet, create one.
                 else {
                     MbEntitySchemaField new_field(entity_field_schema);
 
-                    // Create item
-                    std::string query = sql->get_backend()->add_column(
+                    // Create item. SQLite date columns need the `text` type that
+                    // CREATE TABLE uses, so reads return a string.
+                    std::string query = db_type == "postgresql" || new_field.type() == "date"
+                        ? std::format("ALTER TABLE {} ADD COLUMN {} {}", sqlIdentifier(old_entity.name()),
+                                      sqlIdentifier(new_field.name()),
+                                      getFieldType(new_field.type(), sql, new_field.intPrecision()))
+                        : sql->get_backend()->add_column(
                         old_entity.name(), new_field.name(),
                         new_field.toSociType(), 0, 0);
 
                     if (new_field.isPrimaryKey()) query += " PRIMARY KEY";
                     if (new_field.required()) query += " NOT NULL";
                     if (new_field.isUnique()) query += " UNIQUE";
-                    if (auto def_val = new_field.constraint("default_value"); !def_val.is_null()) {
+                    if (!defaultIsNull(new_field)) {
                         query += " DEFAULT ";
-                        query += toDefaultSqlValue(new_field.type(), def_val);
+                        query += toDefaultSqlValue(new_field.type(), new_field.constraint("default_value"));
                     }
                     *sql << query;
 
@@ -848,34 +964,9 @@ namespace mb {
                         if (db_type == "sqlite3")
                             throw MbException(500, "SQLite schema change was not rebuilt before ALTER.");
 
-                        auto table = old_entity.name();
-                        auto column = new_field.name();
-
-                        std::string constraintName = std::format("fk_{}_{}", table, column);
-                        std::string refTable = new_field.foreignKeyTable();
-                        std::string refColumn = new_field.foreignKeyColumn();
-                        std::string onUpdate = new_field.foreignKeyOnUpdate();
-                        std::string onDelete = new_field.foreignKeyOnDelete();
-
-                        // ------------- POSTGRESQL ----------------- //
-                        if (db_type == "postgresql") {
-                            std::ostringstream fkQuery;
-                            fkQuery << "ALTER TABLE " << table << " ADD CONSTRAINT " << constraintName
-                                    << " FOREIGN KEY (" << column << ") REFERENCES " << refTable
-                                    << "(" << refColumn << ")";
-
-                            if (onUpdate != "NO ACTION" && !onUpdate.empty()) {
-                                fkQuery << " ON UPDATE " << onUpdate;
-                            }
-                            if (onDelete != "NO ACTION" && !onDelete.empty()) {
-                                fkQuery << " ON DELETE " << onDelete;
-                            }
-                            fkQuery << ";";
-
-                            *sql << fkQuery.str();
-                        } else {
+                        if (db_type != "postgresql")
                             throw MbException(500, "Database type not supported.");
-                        }
+                        pgAddForeignKey(*sql, old_entity.name(), new_field);
                     }
                 }
             }
@@ -913,29 +1004,16 @@ namespace mb {
                                           old_table_name, new_table_name));
                 }
 
-                // ------------- POSTGRESQL ----------------- //
-                else if (db_type == "postgresql") {
-                    // Rename all foreign key constraints in the renamed table
-                    for (const auto &field: new_entity.fields()) {
-                        if (field.isForeignKey()) {
-                            std::string oldConstraint = std::format("fk_{}_{}", old_table_name, field.name());
-                            std::string newConstraint = std::format("fk_{}_{}", new_table_name, field.name());
-
-                            try {
-                                *sql << "ALTER TABLE :table RENAME CONSTRAINT :old_constraint TO :new_constraint;",
-                                        soci::use(new_table_name), soci::use(oldConstraint), soci::use(newConstraint);
-                            } catch (...) {
-                                // Constraint might not exist with that name (e.g., legacy table), ignore
-                            }
-                        }
-                    }
-                }
 
                 // Note: Foreign keys in OTHER tables that reference this renamed table
                 // are automatically updated by the database when the table is renamed.
                 // The REFERENCES clause is updated, but constraint names in those other tables
                 // (which follow pattern fk_<referencing_table>_<column>) don't need to change.
             }
+
+            // --------- Create Added or Changed Indexes ---------- //
+            if (!sqlite_rebuilt && new_entity.type() != "view")
+                createIndexes(*sql, new_entity, missingIndexes(new_entity.indexes(), old_entity.indexes()));
 
             // Get updated timestamp
             std::time_t t = time(nullptr);
@@ -971,8 +1049,9 @@ namespace mb {
 
                 // Only trigger routes to be reloaded if table name changes.
                 if (old_entity.name() != new_entity.name()) {
-                    // Add hooks for this table
-                    app.rt().dropDbHooks(old_entity.name(), sql);
+                    // PostgreSQL hooks were already dropped before the rename.
+                    if (db_type != "postgresql")
+                        app.rt().dropDbHooks(old_entity.name(), sql);
 
                     // Update file table folder name
                     app.files().renameDir(old_entity.name(), new_entity.name());
@@ -1031,10 +1110,10 @@ namespace mb {
             if (entity_type == "view") {
                 *sql << "DROP VIEW IF EXISTS " + entity_name;
             } else {
-                *sql << "DROP TABLE IF EXISTS " + entity_name;
-
-                // Drop hooks for this table
+                // Drop hooks first: PostgreSQL needs the table to exist for DROP TRIGGER.
                 app.rt().dropDbHooks(entity_name, sql);
+
+                *sql << "DROP TABLE IF EXISTS " + entity_name;
 
                 // Catalog cleanup uses this transaction's session. A second
                 // writer would block on SQLite while SchemaTx is still open.

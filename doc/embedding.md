@@ -2,7 +2,7 @@
 
 MantisBase is designed as a lightweight C++ library that can be embedded directly into your desktop, mobile, or embedded application. This guide explains how to integrate MantisBase into your project and configure it.
 
-The same embedded server is available from Python. See the [Python Bindings](python.md) guide (`pip install mantisbase`).
+JavaScript scripts in the configured scripts directory still load when the server is embedded in C++. Python is a secondary embedding of the same engine; see the [Python Bindings](python.md) guide (`pip install mantisbase`). HTTP client SDKs talk to a running server; see [HTTP SDKs](sdk.md).
 
 ---
 
@@ -85,7 +85,7 @@ int main(int argc, char* argv[])
 }
 ```
 
-This allows your application to accept standard MantisBase CLI arguments like `--db`, `--db_url`, `--dev`, and subcommands such as `serve --host` / `serve --port`.
+This allows your application to accept standard MantisBase CLI arguments like `--db`, `--db-url`, `--dev`, and subcommands such as `serve --host` / `serve --port`.
 
 ### Using JSON Configuration
 

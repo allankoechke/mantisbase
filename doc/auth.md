@@ -501,17 +501,27 @@ Send the raw key in the standard Authorization header:
 Authorization: Bearer mb_sk_<secret>
 ```
 
-The middleware resolves the key, hydrates the user record, and sets the same `auth` / `verification` request attributes as a JWT login.
+The middleware resolves the key, hydrates the user record, and sets the same `auth` / `verification` request attributes as a JWT login. If the owning user or admin has been deleted, the key is rejected.
+
+A key never grants more access than its owner. Entity access rules still apply after the key is accepted.
 
 ### MbEntity user endpoints
 
-Requires an authenticated session for the same auth entity (JWT from login).
+Requires an authenticated session for the same auth entity (JWT from login) or an admin session.
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | POST | `/api/v1/auth/<entity>/api-keys` | Create a key (returns one-time `key`) |
 | GET | `/api/v1/auth/<entity>/api-keys` | List keys (metadata only) |
 | DELETE | `/api/v1/auth/<entity>/api-keys/:id` | Revoke a key |
+
+Users manage only their own keys. Passing another user's `user_id` returns **403**.
+
+Admins can manage every key of the entity:
+
+- `GET /api/v1/auth/<entity>/api-keys` lists all keys for that entity. Add `?user_id=<id>` to list one user's keys.
+- `POST /api/v1/auth/<entity>/api-keys` requires `user_id` in the body. A missing `user_id` returns **400**, and an unknown user returns **404**.
+- `DELETE /api/v1/auth/<entity>/api-keys/:id` revokes any key of that entity.
 
 **Create request body:**
 
@@ -523,6 +533,28 @@ Requires an authenticated session for the same auth entity (JWT from login).
 }
 ```
 
+`expires_at` is a UTC timestamp in `YYYY-MM-DD HH:MM:SS` format. Leave it empty for a key that never expires.
+
+`permissions` is an array of capability strings. An empty array, or `["*"]`, keeps the owner's full access. Any other list only allows the named capabilities. Unknown values return **400**. A valid key that lacks the capability for a route returns **403**.
+
+| Permission | Allows |
+|------------|--------|
+| `entities:<name>:list` | `GET /api/v1/entities/<name>` |
+| `entities:<name>:get` | `GET /api/v1/entities/<name>/:id` |
+| `entities:<name>:add` | Create, including batch create |
+| `entities:<name>:update` | Update, including batch update |
+| `entities:<name>:delete` | Delete, including batch delete |
+| `entities:*:list` | The same action on every entity. `entities:<name>:*` allows every action on one entity. |
+| `files:read` | Download files |
+| `files:write` | Upload files and change file rules |
+| `realtime:subscribe` | SSE and WebSocket |
+| `auth:self` | Verify, refresh, logout, and the owner's own auth routes |
+| `auth:keys` | List, create, and revoke the owner's API keys |
+
+Admin keys may also use `schemas:read`, `schemas:write`, `sys:logs`, `sys:settings`, `sys:admins`, `sys:oauth`, `sys:backups`, `sys:update`, `sys:keys`, `metrics:read`, and `realtime:channels`. Entity keys cannot be created with those admin permissions.
+
+Login, health, and other unauthenticated routes stay open. Custom script routes require a full-access key.
+
 **Example:**
 
 ```bash
@@ -531,6 +563,12 @@ curl -X POST http://localhost:7070/api/v1/auth/users/api-keys \
   -H "Authorization: Bearer <jwt>" \
   -H "Content-Type: application/json" \
   -d '{"label": "CI pipeline"}'
+
+# Create a key for a user as an admin
+curl -X POST http://localhost:7070/api/v1/auth/users/api-keys \
+  -H "Authorization: Bearer <admin-jwt>" \
+  -H "Content-Type: application/json" \
+  -d '{"label": "CI pipeline", "user_id": "<user-id>"}'
 
 # Use the returned mb_sk_... key on API calls
 curl -H "Authorization: Bearer mb_sk_..." \
@@ -573,6 +611,8 @@ OAuth requires a dedicated encryption key for client secrets at rest:
 Set this in your environment or `.env` before enabling OAuth providers. See [Docker Guide](docker.md#configuration).
 
 On callback, MantisBase exchanges the authorization code and **verifies the provider ID token signature** via the provider JWKS before trusting claims (`sub`, `email`, etc.).
+
+`POST /api/v1/auth/<entity>/oauth/link/:provider` takes `{ "code", "state" }` from the authorize flow and attaches that identity to the signed-in user. It returns **409** when the identity already belongs to another user, and **403** when the caller is not a user of `<entity>`.
 
 ### User-facing routes
 

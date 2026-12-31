@@ -177,11 +177,11 @@ TEST_F(MultiInstanceTest, ConcurrentRequestsToSameInstance) {
 TEST_F(MultiInstanceTest, SubsystemsAccessible) {
     auto &app = mantis();
 
-    EXPECT_NO_THROW(app.db());
-    EXPECT_NO_THROW(app.router());
-    EXPECT_NO_THROW(app.settings());
-    EXPECT_NO_THROW(app.logs());
-    EXPECT_NO_THROW(app.rt());
+    EXPECT_NO_THROW((void)app.db());
+    EXPECT_NO_THROW((void)app.router());
+    EXPECT_NO_THROW((void)app.settings());
+    EXPECT_NO_THROW((void)app.logs());
+    EXPECT_NO_THROW((void)app.rt());
 
     EXPECT_GT(app.port(), 0);
     EXPECT_FALSE(app.host().empty());

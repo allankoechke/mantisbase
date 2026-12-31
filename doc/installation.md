@@ -12,7 +12,8 @@ MantisBase is available as:
 
 - 💻 **Source code** for embedding into your own C++ application
     - See the [Embedding MantisBase](embedding.md) guide for details.
-- 🐍 **Python package** — `pip install mantisbase` for CPython 3.10–3.14 (Windows ARM64 from 3.11), then follow the [Python Bindings](python.md) guide.
+- 🟨 **JavaScript extensions** — put `main.mb.js` in the scripts directory and `*.js` migrations beside it, then follow the [Scripting Guide](scripting.md).
+- 🐍 **Python package** — secondary embedding: `pip install mantisbase` for CPython 3.10–3.14 (Windows ARM64 from 3.11), then follow the [Python Bindings](python.md) guide.
 
 ---
 
@@ -66,8 +67,9 @@ MantisBase includes a powerful web-based admin dashboard that provides a visual 
 After creating an admin account (see [Quick Start Guide](QuickStart.md)), access the dashboard at `http://localhost:7070/mb`. The dashboard provides a complete GUI alternative to the REST API, making it perfect for non-technical users and rapid development.
 
 ## Next Steps
+- Extend the server with [JavaScript](scripting.md): custom routes, hooks, and migrations.
 - Learn how to [Embed MantisBase](embedding.md) into your C++ app (own a `MantisBase` instance via `create()`).
-- Install the [Python bindings](python.md) with `pip install mantisbase`.
+- Install the [Python bindings](python.md) with `pip install mantisbase` when you want to embed from Python.
 - Explore the [REST API generation](api.md) to build your app.
 - Read [Authentication API](auth.md) for JWT, API keys, and OAuth.
 - Access the [Admin Dashboard](QuickStart.md#2-access-the-admin-dashboard) to manage your data visually.

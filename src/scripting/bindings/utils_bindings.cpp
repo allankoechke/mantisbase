@@ -2,6 +2,7 @@
 
 #ifdef MB_SCRIPTING_ENABLED
 
+#include "../../../include/mantisbase/scripting/script_lock.h"
 #include "../../../include/mantisbase/utils/name_id.h"
 #include "../../../include/mantisbase/utils/utils.h"
 
@@ -10,6 +11,14 @@
 
 namespace mb {
     namespace {
+        std::string hashPasswordJs(const std::string &password) {
+            return withoutScriptLock([&] { return hashPassword(password); });
+        }
+
+        bool verifyPasswordJs(const std::string &password, const std::string &stored_hash) {
+            return withoutScriptLock([&] { return verifyPassword(password, stored_hash); });
+        }
+
         duk_ret_t decodeNameSqid_JSWrapper(duk_context *ctx) {
             const char *encoded = duk_require_string(ctx, 0);
             const auto name = decodeNameSqid(encoded ? encoded : "");
@@ -28,8 +37,8 @@ namespace mb {
         dukglue_register_function(ctx, &generateShortId, "generateShortId");
         dukglue_register_function(ctx, &getEnvOrDefault, "getEnvOrDefault");
         dukglue_register_function(ctx, &sanitizeFilename_JSWrapper, "sanitizeFilename");
-        dukglue_register_function(ctx, &hashPassword, "hashPassword");
-        dukglue_register_function(ctx, &verifyPassword, "verifyPassword");
+        dukglue_register_function(ctx, &hashPasswordJs, "hashPassword");
+        dukglue_register_function(ctx, &verifyPasswordJs, "verifyPassword");
         dukglue_register_function(ctx, &isAllowedFileExtension, "isAllowedFileExtension");
         dukglue_register_function(ctx, &safeContentType, "safeContentType");
         dukglue_register_function(ctx, &strToBool, "strToBool");

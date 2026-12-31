@@ -1,8 +1,8 @@
 @page docs_scripting Scripting
 
-On server startup, MantisBase loads JavaScript from your configured scripts directory. The primary entry file is **`main.mb.js`**. If that file is missing, MantisBase falls back to **`index.mantis.js`** and logs a deprecation warning.
+JavaScript is the first-class way to extend a MantisBase server and to write migrations. On startup the binary loads scripts from the configured scripts directory. The entry file is **`main.mb.js`**. Schema history lives in `migrations/*.js`; see the [CLI Reference](cmd.md).
 
-To embed the server in Python instead of extending it with JavaScript, see the [Python Bindings](python.md) guide.
+Python embedding is secondary. A Python process can drive the same engine on its own, and it can also point `scripts_dir` at these JavaScript files. See the [Python Bindings](python.md) guide. Apps call custom script routes over HTTP with the [HTTP SDKs](sdk.md) (`send()`).
 
 Scripts run once at startup. Custom routes registered via `app.router().addRoute()` are stored in the Duktape heap and invoked by the C++ HTTP layer when matching requests arrive.
 
@@ -86,11 +86,32 @@ It covers the whole JS surface: `app` (router, db, settings, auth, API keys, OAu
 | `--disable-scripting` / `--no-scripting` | Skip VM init and script load at runtime |
 | `MB_SCRIPTING_DISABLED=1` | Same as `--disable-scripting` |
 
+For a deployment that only needs the built-in API, such as a shared hub instance, run the standard image with `MB_SCRIPTING_DISABLED=1`, or build with `-DMB_SCRIPTING_ENABLED=OFF` to leave Duktape out of the binary. JavaScript migrations need scripting, so keep the migrations directory empty in that setup.
+
 ### Thread safety
 
-Main-script JavaScript uses a **single Duktape context** guarded by a mutex. One main script runs at a time. JavaScript routes run off the server event loop, so a script can call back into this server's C++ routes with `requests`. Keep handlers fast.
+Main-script JavaScript uses a **single Duktape heap** guarded by a mutex. One thread runs JavaScript at a time. Each route handler, middleware, and record hook runs on its own Duktape thread on that heap, and JavaScript routes run off the server event loop.
 
-A script route holds the script lock until the handler returns. That includes time spent blocked in `requests.get`, `receive`, or `next`. Another script route waits for the lock before any of its JavaScript runs. A script route must not request another script route: the first call holds the lock, and the second call waits for it.
+While a route handler, middleware, or record hook waits in one of these calls, it releases the lock so other JavaScript can run:
+
+- `app.db().query(...)`
+- The record methods of `app.entity(name)`: `create`, `list`, `listPage`, `read`, `update`, `remove`, `count`, `createMany`, `updateMany`, and `removeMany`
+- `requests` calls, including opening a WebSocket or event source, `receive`, and `next`
+- `worker.join()`
+- `utils.hashPassword` and `utils.verifyPassword`
+
+A script route can therefore call another script route on the same server with `requests`.
+
+Global state can change across any of these calls. Code between two such calls still runs without interruption. Do not rely on a check made before a call still being true after it; use a database constraint or a transaction when two steps must happen together.
+
+The lock stays held in these cases:
+
+- Top-level code in `main.mb.js`, `onServerStart()`, `onServerShutdown()`, and migrations
+- Code run by `app.loadScript()` and the top level of a module loaded with `require`
+- The rest of a handler after it calls `app.db().session()` or `app.db().queryOn(...)`, so a leased session and its transaction are not shared with other handlers
+- Other bindings, such as `app.auth()`, `app.mailer()`, and the C++ `middlewares`
+
+Long-running JavaScript loops still block every other script. Keep handlers fast, or move that work to a worker.
 
 `workers.run(path)` starts a script on its own thread and its own Duktape heap. That worker does not share JavaScript objects with the main script, and it does not take the main script lock. Incoming WebSocket frames and SSE events are queued by the network thread. They reach JavaScript only when the script calls `receive` or `next`.
 
@@ -203,7 +224,7 @@ auth.rejectUnverifiedLogin("users", user);
 
 `requestLoginOtp`, `requestEmailVerification`, and `requestPasswordReset` return `{ sent: true }` even when the address is unknown, and they send nothing in that case. They throw when SMTP is not configured.
 
-`auth.apiKey()` creates and lists keys. `permissions` is an array, or `null` for none. `expiresAt` is empty when the key does not expire. `create` returns an object that includes the raw `key` once.
+`auth.apiKey()` creates and lists keys. `permissions` is an array of capability strings, or `null` for the owner's full access. Unknown permissions are rejected. `expiresAt` is empty when the key does not expire. `create` returns an object that includes the raw `key` once.
 
 ```js
 const created = auth.apiKey().create("users", userId, "CI token", [], "");
@@ -499,9 +520,13 @@ Mantis exposes an object `utils` which has the following utility functions.
 Define any of these functions in `main.mb.js`. A missing hook is ignored. An error inside a hook is printed and does not stop the server.
 
 - `onServerStart()`: runs after scripts load, before the server listens.
-- `onServerShutdown()`: runs after script workers are stopped, and before the scripting engine is destroyed.
+- `onServerShutdown()`: runs after script workers are stopped and queued record hooks have run, and before the scripting engine is destroyed.
 - `onRecordCreated(entity, recordId)`: runs after a record is created.
 - `onRecordUpdated(entity, recordId)`: runs after a record is updated.
+
+Record hooks are queued once the write is committed and run one at a time, in order, on a background thread. The write returns without waiting for its hook, so a slow hook does not delay the request and a failing hook does not undo the write. A hook has no request context, and the record may have changed or been deleted by the time the hook reads it.
+
+Up to 10,000 events can wait in the queue. Further events are dropped with a warning in the log. On a clean shutdown, MantisBase runs the queued hooks before it closes the database. The queue is in memory, so pending hooks are lost if the process stops abruptly.
 
 ```js
 function onServerStart() {
@@ -556,7 +581,7 @@ The global `requests` object is a blocking client with a `fetch`-shaped response
 
 Each call is independent. `requests.get(url, options)` builds one request from that URL and those options, then returns a new response object. Headers, cookies, and timeouts from one call are not reused by the next call. The shared piece is the network thread, not request state.
 
-Calls block the script until the response completes or the timeout expires. Network I/O runs on a separate thread, so a script can request this same server's C++ routes, including `/api/v1/health` and `/api/v1/realtime`. A script route holds the script lock until the call returns, so it must not request another route that also runs JavaScript.
+Calls block the calling script until the response completes or the timeout expires. Network I/O runs on a separate thread, so a script can request this same server's routes, including `/api/v1/health` and `/api/v1/realtime`. Inside a route handler, middleware, or record hook, other JavaScript runs during the wait, so the target can be another script route. See [Thread safety](#thread-safety) for the cases that keep the lock.
 
 A transport failure, a bad URL, or a timeout does not throw. The response has `status` `0` and a non-empty `error`. HTTP error statuses such as `404` or `405` still complete: `ok` is `false`, `status` is the HTTP code, and `error` is empty.
 
@@ -601,7 +626,7 @@ const note = JSON.parse(created.body);
 
 `webSocket(url, options)` accepts `ws`, `wss`, `http`, or `https`. `http` is opened as `ws`, and `https` as `wss`. The call blocks until the handshake finishes or `options.timeout` expires. The handshake default is 10 seconds. `connected()` is `true` after the handshake. `send(text)` and `sendJson(value)` write a text frame and return `false` when the socket is not open. `receive(timeoutMs)` returns `{ type, data }` or `null` on timeout. The default receive timeout is 30 seconds. `type` is `text`, `binary`, `ping`, `pong`, or `close`. Binary frames set `encoding` to `"base64"`. `close()` ends the socket. `error()` is empty after a successful handshake.
 
-Incoming frames are queued on the network thread, up to 256 messages. The oldest frame is dropped when the queue is full. JavaScript has no `onmessage` callback. Call `receive` to take the next frame. While `receive` waits, the script lock stays held and no other JavaScript runs. Frames that arrive during the wait are returned by that call or by a later `receive`.
+Incoming frames are queued on the network thread, up to 256 messages. The oldest frame is dropped when the queue is full. JavaScript has no `onmessage` callback. Call `receive` to take the next frame. While `receive` waits inside a route handler, middleware, or record hook, other JavaScript can run. Frames that arrive during the wait are returned by that call or by a later `receive`.
 
 `eventSource(url, options)` reads a Server-Sent Events stream over `http` or `https`. The call blocks until response headers arrive or `options.timeout` expires. The header default is 10 seconds. `next(timeoutMs)` returns `{ event, data, id }` or `null` on timeout. The default `next` timeout is 30 seconds. `event` defaults to `"message"`. When the stream ends or fails, `next` returns `{ closed: true, error }`. `close()` ends the stream. `error()` is set when the connection fails. As with WebSocket, events are queued and delivered only when the script calls `next`.
 

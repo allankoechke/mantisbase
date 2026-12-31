@@ -213,7 +213,8 @@ namespace mb {
     nlohmann::json buildAccessExprVars(const MbRequest &req, const nlohmann::json &auth) {
         nlohmann::json body = nlohmann::json::object();
         try {
-            if (req.method() == "POST" && !req.body().empty()) {
+            const auto method = req.method();
+            if ((method == "POST" || method == "PATCH" || method == "PUT") && !req.body().empty()) {
                 const auto &[parsed, err] = req.bodyAsJson();
                 if (err.empty()) {
                     body = parsed;
@@ -240,6 +241,14 @@ namespace mb {
         req_obj["body"] = body;
         vars["req"] = req_obj;
         return vars;
+    }
+
+    bool ruleReadsRecord(const MbAccessRule &rule) {
+        return rule.mode() == "custom" && Expr::reads(rule.expr(), "record");
+    }
+
+    MbAccessEvalResult deniedResult(const nlohmann::json &auth) {
+        return isGuestAuth(auth) ? MbAccessEvalResult::DenyUnauthenticated : MbAccessEvalResult::DenyForbidden;
     }
 
     MbAccessEvalResult evaluateAccessRule(const MbAccessRule &rule, const MbAccessEvalContext &ctx) {
@@ -288,11 +297,14 @@ namespace mb {
             if (ctx.record != nullptr) {
                 vars["record"] = *ctx.record;
             }
+            if (ctx.body != nullptr) {
+                vars["req"]["body"] = *ctx.body;
+            }
 
             if (Expr::eval(rule.expr(), vars)) {
                 return MbAccessEvalResult::Allow;
             }
-            return MbAccessEvalResult::DenyForbidden;
+            return deniedResult(ctx.auth);
         }
 
         return MbAccessEvalResult::DenyUnknownRule;
