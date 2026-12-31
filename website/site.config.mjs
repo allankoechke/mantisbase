@@ -12,6 +12,13 @@ export default {
     // Address of the latest stable release.
     alias: 'latest',
   },
+  // HTTP client SDKs. `id` is the address under /sdk/.
+  sdks: [
+    { id: 'javascript', name: 'JavaScript', repo: 'koaleygroup/mantisbase-sdk-js', branch: 'master' },
+    { id: 'python', name: 'Python', repo: 'koaleygroup/mantisbase-sdk-python', branch: 'master' },
+    { id: 'go', name: 'Go', repo: 'koaleygroup/mantisbase-sdk-go', branch: 'master' },
+    { id: 'cpp', name: 'C++', repo: 'koaleygroup/mantisbase-sdk-cpp', branch: 'master' },
+  ],
   links: {
     home: 'https://mantisbase.com',
     demo: 'https://demo.mantisbase.com',

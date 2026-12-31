@@ -9,13 +9,14 @@ import { escapeHtml, stringifyFrontmatter } from './markdown.mjs';
 import { buildSidebar } from './nav.mjs';
 import { openapiPages } from './openapi.mjs';
 import { CONTENT, copy, MANIFEST, PUBLIC, reset, WEBSITE, write } from './paths.mjs';
+import { addSdkPages } from './sdk.mjs';
 import { splitLegacyPages } from './split.mjs';
 import { renderTabs } from './tabs.mjs';
 
 const read = (file) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null);
 
 /** Collect and prepare every page for one version. */
-export async function collect({ root, base, version, kind = 'dev', lenient, withCpp = true }) {
+export async function collect({ root, base, version, kind = 'dev', lenient, withCpp = true, sdks }) {
   const site = { root, base, version, kind, lenient, problems: [], assets: new Map(), extras: {}, cards: [], extraFiles: [] };
   site.problem = (msg) => site.problems.push(msg);
   const pages = loadGuides(root);
@@ -41,6 +42,8 @@ export async function collect({ root, base, version, kind = 'dev', lenient, with
     site.assets.set('mantisbase.d.ts', dtsFile);
     site.addGroup('scripting', 'API reference', dtsPages(dts, { base }));
   }
+
+  if (sdks) addSdkPages(site, sdks);
 
   if (withCpp && fs.existsSync(path.join(root, 'include'))) {
     site.cpp = buildCpp(root, version);

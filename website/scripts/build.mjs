@@ -5,6 +5,7 @@ import config from '../site.config.mjs';
 import { hasDoxygen } from './lib/cpp.mjs';
 import { exportTree, listTags } from './lib/git.mjs';
 import { CACHE, REPO, reset, WEBSITE, write } from './lib/paths.mjs';
+import { collectSdks, saveSdkOutput } from './lib/sdk.mjs';
 import { collect, redirectPage, render } from './lib/site.mjs';
 import { selectVersions } from './lib/versions.mjs';
 
@@ -14,6 +15,7 @@ const { values: args, positionals } = parseArgs({
     out: { type: 'string', default: path.join(WEBSITE, 'dist') },
     port: { type: 'string' },
     'no-cpp': { type: 'boolean', default: false },
+    'no-sdk': { type: 'boolean', default: false },
   },
 });
 const command = positionals[0] ?? 'build';
@@ -39,10 +41,11 @@ function report(problems, lenient, label = '') {
 async function buildAll() {
   const versions = selectVersions(listTags(REPO), config.versions);
   console.log(`Building ${versions.map((v) => v.tag).join(', ')}`);
+  const sdks = args['no-sdk'] ? null : collectSdks(versions);
   const sites = [];
   for (const v of versions) {
     const root = exportTree(REPO, v.tag, path.join(CACHE, 'src', v.tag), ['doc', 'assets', 'include', 'mantisbase.d.ts']);
-    const site = await collect({ root, base: v.base, version: v.tag, kind: v.kind, lenient: true, withCpp, release: v, releases: versions });
+    const site = await collect({ root, base: v.base, version: v.tag, kind: v.kind, lenient: true, withCpp, sdks: sdks?.get(v.tag) });
     report(site.problems, true, `[${v.tag}] `);
     sites.push({ v, site });
   }
@@ -62,13 +65,15 @@ async function buildAll() {
   }
   if (latest.site.cpp) write(path.join(out, latest.v.tag, 'cpp-api/index.html'), redirectPage(`${latest.v.base}cpp-api/`));
   write(path.join(out, 'versions.json'), JSON.stringify(menu.map(({ pages, ...v }) => v), null, 2) + '\n');
+  if (sdks) saveSdkOutput(sdks, path.join(out, '_sdk'));
   write(path.join(out, '.nojekyll'), '');
   console.log(`Done: ${out}`);
 }
 
 if (command === 'dev' || command === 'build') {
   const dev = command === 'dev';
-  const site = await collect({ root: REPO, base: '/', version: 'dev', lenient: dev, withCpp });
+  const sdks = args['no-sdk'] ? undefined : collectSdks().get('dev');
+  const site = await collect({ root: REPO, base: '/', version: 'dev', lenient: dev, withCpp, sdks });
   report(site.problems, dev);
   render(site, { out, dev, port: args.port });
   if (!dev) console.log(`Built ${site.slugs.length} pages in ${out}`);
