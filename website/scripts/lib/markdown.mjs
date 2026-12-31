@@ -63,7 +63,7 @@ export function headingText(raw) {
   return raw
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/`([^`]*)`/g, (_, c) => c.replace(/[<>]/g, ''))
-    .replace(/<[^>]+>/g, '')
+    .replace(/[<>]/g, '')
     .replace(/(\*\*|__)(.+?)\1/g, '$2')
     .replace(/(^|\W)[*_](.+?)[*_](?=\W|$)/g, '$1$2')
     .replace(/\\([\\`*_{}[\]()#+\-.!<>|])/g, '$1')
@@ -84,7 +84,7 @@ export function headings(text) {
   return result;
 }
 
-const LINK_RE = /(!?)\[((?:[^\[\]`]|`[^`]*`|\[[^\]]*\])*)\]\(((?:[^()\s]|\([^()]*\)|@ref [^)]*)+)(\s+"[^"]*")?\)/g;
+const LINK_RE = /(!?)\[((?:[^\[\]`]|`[^`]*`|\[[^\]]*\])*)\]\(((?:[^()\s]|\([^()]*\)|@ref [^()\s][^)]*)+)(\s+"[^"]*")?\)/g;
 
 /** Rewrite inline Markdown links and images outside code. */
 export function mapLinks(text, fn) {

@@ -19,6 +19,13 @@
       apply();
     });
     var sw = document.querySelector('[data-mb-switcher]');
-    if (sw) sw.addEventListener('change', function () { location.href = sw.value; });
+    if (sw) sw.addEventListener('change', function () {
+      try {
+        var nextUrl = new URL(sw.value, window.location.href);
+        if (nextUrl.protocol === 'http:' || nextUrl.protocol === 'https:') {
+          location.href = nextUrl.href;
+        }
+      } catch (e) {}
+    });
   });
 })();
