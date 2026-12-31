@@ -57,9 +57,43 @@ curl -N "http://localhost:7070/api/v1/realtime"
 
 **Example (connect with public topics)**
 
+<!-- tabs -->
+
+**curl**
+
 ```bash
 curl -N "http://localhost:7070/api/v1/realtime?topics=posts,users"
 ```
+
+**JavaScript**
+
+```js
+mb.realtime.subscribe("posts", (event) => console.log(event));
+mb.realtime.subscribe("users", (event) => console.log(event));
+```
+
+**Python**
+
+```python
+mb.realtime.subscribe("posts", lambda event: print(event))
+mb.realtime.subscribe("users", lambda event: print(event))
+```
+
+**Go**
+
+```go
+c.Subscribe("posts", func(event string, data any) { fmt.Println(event, data) })
+c.Subscribe("users", func(event string, data any) { fmt.Println(event, data) })
+```
+
+**C++**
+
+```cpp
+mb.subscribe("posts", [](const std::string& event, const nlohmann::json& data) { std::cout << data << std::endl; });
+mb.subscribe("users", [](const std::string& event, const nlohmann::json& data) { std::cout << data << std::endl; });
+```
+
+<!-- /tabs -->
 
 **Response**
 
@@ -96,6 +130,10 @@ MbAuth downgrade or switching to another user returns **403**.
 
 **Example**
 
+<!-- tabs -->
+
+**curl**
+
 ```bash
 curl -X POST http://localhost:7070/api/v1/realtime \
   -H "Authorization: Bearer <token>" \
@@ -105,6 +143,36 @@ curl -X POST http://localhost:7070/api/v1/realtime \
     "topics": ["posts", "comments"]
   }'
 ```
+
+**JavaScript**
+
+```js
+mb.realtime.subscribe("posts", (event) => console.log(event));
+mb.realtime.subscribe("comments", (event) => console.log(event));
+```
+
+**Python**
+
+```python
+mb.realtime.subscribe("posts", lambda event: print(event))
+mb.realtime.subscribe("comments", lambda event: print(event))
+```
+
+**Go**
+
+```go
+c.Subscribe("posts", func(event string, data any) { fmt.Println(event, data) })
+c.Subscribe("comments", func(event string, data any) { fmt.Println(event, data) })
+```
+
+**C++**
+
+```cpp
+mb.subscribe("posts", [](const std::string& event, const nlohmann::json& data) { std::cout << data << std::endl; });
+mb.subscribe("comments", [](const std::string& event, const nlohmann::json& data) { std::cout << data << std::endl; });
+```
+
+<!-- /tabs -->
 
 ## SSE event types
 

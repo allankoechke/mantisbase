@@ -16,10 +16,40 @@ Deleting a channel, or disconnecting the owner's last remaining SSE/WebSocket se
 
 **List (admin)**
 
+<!-- tabs -->
+
+**curl**
+
 ```bash
 curl http://localhost:7070/api/v1/realtime/channels \
   -H "Authorization: Bearer $ADMIN_TOKEN"
 ```
+
+**JavaScript**
+
+```js
+const channels = await mb.realtime.listChannels();
+```
+
+**Python**
+
+```python
+channels = mb.realtime.list_channels()
+```
+
+**Go**
+
+```go
+channels, err := c.ListChannels(ctx)
+```
+
+**C++**
+
+```cpp
+auto channels = mb.listChannels();
+```
+
+<!-- /tabs -->
 
 ```json
 {
@@ -41,6 +71,10 @@ curl http://localhost:7070/api/v1/realtime/channels \
 
 **Create**
 
+<!-- tabs -->
+
+**curl**
+
 ```bash
 curl -X POST http://localhost:7070/api/v1/realtime/channels \
   -H "Authorization: Bearer $TOKEN" \
@@ -48,13 +82,73 @@ curl -X POST http://localhost:7070/api/v1/realtime/channels \
   -d '{"name":"room","publish":"auth","subscribe":"public"}'
 ```
 
+**JavaScript**
+
+```js
+const channel = await mb.realtime.createChannel({ name: "room", publish: "auth", subscribe: "public" });
+```
+
+**Python**
+
+```python
+channel = mb.realtime.create_channel({"name": "room", "publish": "auth", "subscribe": "public"})
+```
+
+**Go**
+
+```go
+channel, err := c.CreateChannel(ctx, map[string]any{"name": "room", "publish": "auth", "subscribe": "public"})
+```
+
+**C++**
+
+```cpp
+auto channel = mb.createChannel({{"name", "room"}, {"publish", "auth"}, {"subscribe", "public"}});
+```
+
+<!-- /tabs -->
+
 **Subscribe and listen**
+
+<!-- tabs -->
+
+**curl**
 
 ```bash
 curl -N "http://localhost:7070/api/v1/realtime?topics=ch:room"
 ```
 
+**JavaScript**
+
+```js
+mb.realtime.subscribe("ch:room", (event) => console.log(event));
+```
+
+**Python**
+
+```python
+mb.realtime.subscribe("ch:room", lambda event: print(event))
+```
+
+**Go**
+
+```go
+c.Subscribe("ch:room", func(event string, data any) { fmt.Println(event, data) })
+```
+
+**C++**
+
+```cpp
+mb.subscribe("ch:room", [](const std::string& event, const nlohmann::json& data) { std::cout << data << std::endl; });
+```
+
+<!-- /tabs -->
+
 **Publish**
+
+<!-- tabs -->
+
+**curl**
 
 ```bash
 curl -X POST http://localhost:7070/api/v1/realtime/channels/room \
@@ -62,6 +156,32 @@ curl -X POST http://localhost:7070/api/v1/realtime/channels/room \
   -H "Content-Type: application/json" \
   -d '{"data":{"text":"hello"}}'
 ```
+
+**JavaScript**
+
+```js
+await mb.realtime.publish("room", { text: "hello" });
+```
+
+**Python**
+
+```python
+mb.realtime.publish("room", {"text": "hello"})
+```
+
+**Go**
+
+```go
+_, err := c.PublishChannel(ctx, "room", map[string]any{"text": "hello"})
+```
+
+**C++**
+
+```cpp
+mb.publishChannel("room", {{"text", "hello"}});
+```
+
+<!-- /tabs -->
 
 SSE listeners receive `event: message`. WebSocket clients send:
 

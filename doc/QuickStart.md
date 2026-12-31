@@ -67,6 +67,12 @@ The dashboard lets you create entities, manage records and schemas, configure ac
 
 **Using the API:**
 
+The SDK examples in these docs assume a client named `mb` (`c` in Go) that is already signed in. See [HTTP client SDKs](sdk.md) to set one up.
+
+<!-- tabs -->
+
+**curl**
+
 ```bash
 curl -X POST http://localhost:7070/api/v1/schemas \
   -H "Authorization: Bearer <admin_token>" \
@@ -88,7 +94,93 @@ curl -X POST http://localhost:7070/api/v1/schemas \
   }'
 ```
 
+**JavaScript**
+
+```js
+const schema = await mb.schemas.create({
+    name: "posts",
+    type: "base",
+    fields: [
+      {name: "title", type: "string", required: true},
+      {name: "content", type: "string"}
+    ],
+    rules: {
+      list: {mode: "public", expr: ""},
+      get: {mode: "public", expr: ""},
+      add: {mode: "auth", expr: ""},
+      update: {mode: "custom", expr: "@auth.user.email_verified == true"},
+      delete: {mode: "", expr: ""}
+    }
+  });
+```
+
+**Python**
+
+```python
+schema = mb.schemas.create({
+    "name": "posts",
+    "type": "base",
+    "fields": [
+      {"name": "title", "type": "string", "required": True},
+      {"name": "content", "type": "string"}
+    ],
+    "rules": {
+      "list": {"mode": "public", "expr": ""},
+      "get": {"mode": "public", "expr": ""},
+      "add": {"mode": "auth", "expr": ""},
+      "update": {"mode": "custom", "expr": "@auth.user.email_verified == true"},
+      "delete": {"mode": "", "expr": ""}
+    }
+  })
+```
+
+**Go**
+
+```go
+schema, err := c.CreateSchema(ctx, json.RawMessage(`{
+    "name": "posts",
+    "type": "base",
+    "fields": [
+      {"name": "title", "type": "string", "required": true},
+      {"name": "content", "type": "string"}
+    ],
+    "rules": {
+      "list": {"mode": "public", "expr": ""},
+      "get": {"mode": "public", "expr": ""},
+      "add": {"mode": "auth", "expr": ""},
+      "update": {"mode": "custom", "expr": "@auth.user.email_verified == true"},
+      "delete": {"mode": "", "expr": ""}
+    }
+  }`))
+```
+
+**C++**
+
+```cpp
+auto schema = mb.createSchema(nlohmann::json::parse(R"({
+    "name": "posts",
+    "type": "base",
+    "fields": [
+      {"name": "title", "type": "string", "required": true},
+      {"name": "content", "type": "string"}
+    ],
+    "rules": {
+      "list": {"mode": "public", "expr": ""},
+      "get": {"mode": "public", "expr": ""},
+      "add": {"mode": "auth", "expr": ""},
+      "update": {"mode": "custom", "expr": "@auth.user.email_verified == true"},
+      "delete": {"mode": "", "expr": ""}
+    }
+  })"));
+```
+
+<!-- /tabs -->
+
 ### 4. Use Your Auto-generated API
+
+<!-- tabs -->
+
+**curl**
 
 ```bash
 # List all posts
@@ -114,9 +206,91 @@ curl -X DELETE http://localhost:7070/api/v1/entities/posts/<id> \
   -H "Authorization: Bearer <token>"
 ```
 
+**JavaScript**
+
+```js
+// List all posts
+const page = await mb.entity("posts").list();
+
+// Get a specific post
+let record = await mb.entity("posts").getOne("<id>");
+
+// Create a post (requires authentication)
+record = await mb.entity("posts").create({ title: "My First Post", content: "Hello World!" });
+
+// Update a post
+const updated = await mb.entity("posts").update("<id>", { title: "Updated Title" });
+
+// Delete a post
+await mb.entity("posts").delete("<id>");
+```
+
+**Python**
+
+```python
+# List all posts
+page = mb.entity("posts").get_list()
+
+# Get a specific post
+record = mb.entity("posts").get_one("<id>")
+
+# Create a post (requires authentication)
+record = mb.entity("posts").create({"title": "My First Post", "content": "Hello World!"})
+
+# Update a post
+updated = mb.entity("posts").update("<id>", {"title": "Updated Title"})
+
+# Delete a post
+mb.entity("posts").delete("<id>")
+```
+
+**Go**
+
+```go
+// List all posts
+page, err := c.List(ctx, "posts", mb.ListOptions{})
+
+// Get a specific post
+record, err := c.Get(ctx, "posts", "<id>")
+
+// Create a post (requires authentication)
+record, err = c.Create(ctx, "posts", map[string]any{"title": "My First Post", "content": "Hello World!"})
+
+// Update a post
+updated, err := c.Update(ctx, "posts", "<id>", map[string]any{"title": "Updated Title"})
+
+// Delete a post
+err = c.Delete(ctx, "posts", "<id>")
+```
+
+**C++**
+
+```cpp
+// List all posts
+auto page = mb.list("posts");
+
+// Get a specific post
+auto record = mb.get("posts", "<id>");
+
+// Create a post (requires authentication)
+record = mb.create("posts", {{"title", "My First Post"}, {"content", "Hello World!"}});
+
+// Update a post
+auto updated = mb.update("posts", "<id>", {{"title", "Updated Title"}});
+
+// Delete a post
+mb.remove("posts", "<id>");
+```
+
+<!-- /tabs -->
+
 ---
 
 ## Authentication
+
+<!-- tabs -->
+
+**curl**
 
 ```bash
 # Login
@@ -132,6 +306,60 @@ curl -H "Authorization: Bearer <token>" \
 curl http://localhost:7070/api/v1/auth/verify \
   -H "Authorization: Bearer <token>"
 ```
+
+**JavaScript**
+
+```js
+// Login
+const session = await mb.auth("users").login("user@example.com", "password");
+
+// Use the returned token
+const page = await mb.entity("posts").list();
+
+// Verify the token is still valid
+const claims = await mb.auth().verify();
+```
+
+**Python**
+
+```python
+# Login
+session = mb.auth("users").login("user@example.com", "password")
+
+# Use the returned token
+page = mb.entity("posts").get_list()
+
+# Verify the token is still valid
+claims = mb.auth().verify()
+```
+
+**Go**
+
+```go
+// Login
+session, err := c.Login(ctx, "users", "user@example.com", "password")
+
+// Use the returned token
+page, err := c.List(ctx, "posts", mb.ListOptions{})
+
+// Verify the token is still valid
+claims, err := c.Verify(ctx)
+```
+
+**C++**
+
+```cpp
+// Login
+auto session = mb.login("users", "user@example.com", "password");
+
+// Use the returned token
+auto page = mb.list("posts");
+
+// Verify the token is still valid
+auto claims = mb.verify();
+```
+
+<!-- /tabs -->
 
 See [Authentication API](auth.md) for verify, refresh, logout, API keys, and OAuth.
 
@@ -154,12 +382,51 @@ See [Access Rules](rules.md) for details.
 
 ## File Uploads
 
+<!-- tabs -->
+
+**curl**
+
 ```bash
 curl -X POST http://localhost:7070/api/v1/entities/posts \
   -H "Authorization: Bearer <token>" \
   -F "title=My Post" \
   -F "image=@photo.jpg"
 ```
+
+**JavaScript**
+
+```js
+const form = new FormData();
+form.set("title", "My Post");
+form.set("image", file); // a File or Blob
+const record = await mb.entity("posts").create(form);
+```
+
+**Python**
+
+```python
+record = mb.entity("posts").create({"title": "My Post"},
+    files={"image": ("photo.jpg", open("photo.jpg", "rb").read(), "image/jpeg")})
+```
+
+**Go**
+
+```go
+image, _ := os.ReadFile("photo.jpg")
+record, err := c.CreateMultipart(ctx, "posts",
+    map[string]string{"title": "My Post"},
+    map[string][]byte{"image": image})
+```
+
+**C++**
+
+```cpp
+auto record = mb.createMultipart("posts",
+    {{"title", "My Post"}},
+    {{"image", {"photo.jpg", bytes, "image/jpeg"}}});
+```
+
+<!-- /tabs -->
 
 Serve files at `GET /api/v1/files/posts/<filename>`. See [File Handling](files.md).
 

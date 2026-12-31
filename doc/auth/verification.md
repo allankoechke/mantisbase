@@ -16,11 +16,41 @@ When SMTP is configured, creating an account emails a verification link. The lin
 
 Request another link:
 
+<!-- tabs -->
+
+**curl**
+
 ```bash
 curl -X POST http://localhost:7070/api/v1/auth/users/verify-email/request \
   -H "Content-Type: application/json" \
   -d '{"email": "user@example.com"}'
 ```
+
+**JavaScript**
+
+```js
+await mb.auth("users").requestVerification("user@example.com");
+```
+
+**Python**
+
+```python
+mb.auth("users").request_verification("user@example.com")
+```
+
+**Go**
+
+```go
+_, err := c.RequestVerification(ctx, "users", "user@example.com")
+```
+
+**C++**
+
+```cpp
+mb.requestVerification("users", "user@example.com");
+```
+
+<!-- /tabs -->
 
 ```json
 { "status": 200, "data": { "sent": true }, "error": "" }
@@ -30,11 +60,41 @@ The response is the same when no account uses that email, and no message is sent
 
 Opening the link in a browser returns a short HTML page. A client can confirm the same token with JSON:
 
+<!-- tabs -->
+
+**curl**
+
 ```bash
 curl -X POST http://localhost:7070/api/v1/auth/users/verify-email \
   -H "Content-Type: application/json" \
   -d '{"token": "<token from the email>"}'
 ```
+
+**JavaScript**
+
+```js
+await mb.auth("users").confirmVerification("<token from the email>");
+```
+
+**Python**
+
+```python
+mb.auth("users").confirm_verification("<token from the email>")
+```
+
+**Go**
+
+```go
+_, err := c.ConfirmVerification(ctx, "users", "<token from the email>")
+```
+
+**C++**
+
+```cpp
+mb.confirmVerification("users", "<token from the email>");
+```
+
+<!-- /tabs -->
 
 ```json
 { "status": 200, "data": { "verified": true }, "error": "" }
@@ -48,11 +108,41 @@ OAuth login marks `email_verified` when the provider asserts `email_verified`. O
 
 Request a reset link for an account email. SMTP and `siteDomain` are required. The link is `{siteDomain}/api/v1/auth/<entity>/password-reset?token=...`, expires after **1 hour**, and works once.
 
+<!-- tabs -->
+
+**curl**
+
 ```bash
 curl -X POST http://localhost:7070/api/v1/auth/users/password-reset/request \
   -H "Content-Type: application/json" \
   -d '{"email": "user@example.com"}'
 ```
+
+**JavaScript**
+
+```js
+await mb.auth("users").requestPasswordReset("user@example.com");
+```
+
+**Python**
+
+```python
+mb.auth("users").request_password_reset("user@example.com")
+```
+
+**Go**
+
+```go
+_, err := c.RequestPasswordReset(ctx, "users", "user@example.com")
+```
+
+**C++**
+
+```cpp
+mb.requestPasswordReset("users", "user@example.com");
+```
+
+<!-- /tabs -->
 
 ```json
 { "status": 200, "data": { "sent": true }, "error": "" }
@@ -60,11 +150,41 @@ curl -X POST http://localhost:7070/api/v1/auth/users/password-reset/request \
 
 The response is the same when no account uses that email, and no message is sent. Opening the link in a browser shows a form to choose a new password. A client can also complete the reset with JSON:
 
+<!-- tabs -->
+
+**curl**
+
 ```bash
 curl -X POST http://localhost:7070/api/v1/auth/users/password-reset \
   -H "Content-Type: application/json" \
   -d '{"token": "<token from the email>", "password": "new-secure-password"}'
 ```
+
+**JavaScript**
+
+```js
+await mb.auth("users").confirmPasswordReset("<token from the email>", "new-secure-password");
+```
+
+**Python**
+
+```python
+mb.auth("users").confirm_password_reset("<token from the email>", "new-secure-password")
+```
+
+**Go**
+
+```go
+_, err := c.ConfirmPasswordReset(ctx, "users", "<token from the email>", "new-secure-password")
+```
+
+**C++**
+
+```cpp
+mb.confirmPasswordReset("users", "<token from the email>", "new-secure-password");
+```
+
+<!-- /tabs -->
 
 ```json
 { "status": 200, "data": { "reset": true }, "error": "" }

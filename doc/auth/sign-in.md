@@ -71,6 +71,10 @@ The rate limit response includes these headers:
 **Examples:**
 
 Login with email:
+<!-- tabs -->
+
+**curl**
+
 ```bash
 curl -X POST http://localhost:7070/api/v1/auth/users/login \
   -H "Content-Type: application/json" \
@@ -79,6 +83,32 @@ curl -X POST http://localhost:7070/api/v1/auth/users/login \
     "password": "userpassword"
   }'
 ```
+
+**JavaScript**
+
+```js
+const session = await mb.auth("users").login("user@example.com", "userpassword");
+```
+
+**Python**
+
+```python
+session = mb.auth("users").login("user@example.com", "userpassword")
+```
+
+**Go**
+
+```go
+session, err := c.Login(ctx, "users", "user@example.com", "userpassword")
+```
+
+**C++**
+
+```cpp
+auto session = mb.login("users", "user@example.com", "userpassword");
+```
+
+<!-- /tabs -->
 
 Login with user ID:
 ```bash
@@ -129,10 +159,40 @@ Authorization: Bearer <existing_token>
 ```
 
 **Example:**
+<!-- tabs -->
+
+**curl**
+
 ```bash
 curl -X POST http://localhost:7070/api/v1/auth/users/refresh \
   -H "Authorization: Bearer <existing_token>"
 ```
+
+**JavaScript**
+
+```js
+const session = await mb.auth("users").refresh();
+```
+
+**Python**
+
+```python
+session = mb.auth("users").refresh()
+```
+
+**Go**
+
+```go
+session, err := c.Refresh(ctx, "users")
+```
+
+**C++**
+
+```cpp
+auto session = mb.refresh("users");
+```
+
+<!-- /tabs -->
 
 ## Verify Token
 
@@ -183,16 +243,80 @@ The `error` field may contain a more specific message when token verification fa
 **Examples:**
 
 Verify a JWT:
+<!-- tabs -->
+
+**curl**
+
 ```bash
 curl http://localhost:7070/api/v1/auth/verify \
   -H "Authorization: Bearer <token>"
 ```
 
+**JavaScript**
+
+```js
+const claims = await mb.auth().verify();
+```
+
+**Python**
+
+```python
+claims = mb.auth().verify()
+```
+
+**Go**
+
+```go
+claims, err := c.Verify(ctx)
+```
+
+**C++**
+
+```cpp
+auto claims = mb.verify();
+```
+
+<!-- /tabs -->
+
 Verify an API key:
+<!-- tabs -->
+
+**curl**
+
 ```bash
 curl http://localhost:7070/api/v1/auth/verify \
   -H "Authorization: Bearer mb_sk_..."
 ```
+
+**JavaScript**
+
+```js
+mb.authStore.save("mb_sk_...");
+const claims = await mb.auth().verify();
+```
+
+**Python**
+
+```python
+mb.auth_store.save("mb_sk_...")
+claims = mb.auth().verify()
+```
+
+**Go**
+
+```go
+c.SetToken("mb_sk_...")
+claims, err := c.Verify(ctx)
+```
+
+**C++**
+
+```cpp
+mb.setToken("mb_sk_...");
+auto claims = mb.verify();
+```
+
+<!-- /tabs -->
 
 ## Token Expiration
 
@@ -221,7 +345,37 @@ Authorization: Bearer <token>
 ```
 
 **Example:**
+<!-- tabs -->
+
+**curl**
+
 ```bash
 curl -X POST http://localhost:7070/api/v1/auth/users/logout \
   -H "Authorization: Bearer <token>"
 ```
+
+**JavaScript**
+
+```js
+await mb.auth("users").logout();
+```
+
+**Python**
+
+```python
+mb.auth("users").logout()
+```
+
+**Go**
+
+```go
+err := c.Logout(ctx, "users")
+```
+
+**C++**
+
+```cpp
+mb.logout("users");
+```
+
+<!-- /tabs -->

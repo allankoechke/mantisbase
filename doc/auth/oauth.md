@@ -35,9 +35,39 @@ On callback, MantisBase exchanges the authorization code and **verifies the prov
 
 **Start login (browser redirect):**
 
+<!-- tabs -->
+
+**curl**
+
 ```bash
 curl -L "http://localhost:7070/api/v1/auth/users/oauth/authorize/google?redirect_uri=http://localhost:3000/callback"
 ```
+
+**JavaScript**
+
+```js
+const url = mb.auth("users").oauthAuthorizeUrl("google", "http://localhost:3000/callback");
+```
+
+**Python**
+
+```python
+url = mb.auth("users").oauth_authorize_url("google", "http://localhost:3000/callback")
+```
+
+**Go**
+
+```go
+authURL := c.OAuthAuthorizeURL("users", "google", "http://localhost:3000/callback")
+```
+
+**C++**
+
+```cpp
+auto url = mb.oauthAuthorizeUrl("users", "google", "http://localhost:3000/callback");
+```
+
+<!-- /tabs -->
 
 ## Admin provider management
 
@@ -52,12 +82,42 @@ curl -L "http://localhost:7070/api/v1/auth/users/oauth/authorize/google?redirect
 
 **Enable provider for an entity:**
 
+<!-- tabs -->
+
+**curl**
+
 ```bash
 curl -X POST http://localhost:7070/api/v1/sys/oauth/entity-config \
   -H "Authorization: Bearer <admin_token>" \
   -H "Content-Type: application/json" \
   -d '{"entity_name": "users", "provider_id": "<provider_uuid>"}'
 ```
+
+**JavaScript**
+
+```js
+await mb.sys.enableEntityOauth({ entity_name: "users", provider_id: "<provider_uuid>" });
+```
+
+**Python**
+
+```python
+mb.sys.enable_entity_oauth({"entity_name": "users", "provider_id": "<provider_uuid>"})
+```
+
+**Go**
+
+```go
+_, err := c.EnableEntityOAuth(ctx, map[string]any{"entity_name": "users", "provider_id": "<provider_uuid>"})
+```
+
+**C++**
+
+```cpp
+mb.enableEntityOAuth({{"entity_name", "users"}, {"provider_id", "<provider_uuid>"}});
+```
+
+<!-- /tabs -->
 
 ## C++ API
 

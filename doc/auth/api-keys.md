@@ -72,6 +72,10 @@ Login, health, and other unauthenticated routes stay open. Custom script routes 
 
 **Example:**
 
+<!-- tabs -->
+
+**curl**
+
 ```bash
 # Create (requires JWT for the same entity)
 curl -X POST http://localhost:7070/api/v1/auth/users/api-keys \
@@ -89,6 +93,64 @@ curl -X POST http://localhost:7070/api/v1/auth/users/api-keys \
 curl -H "Authorization: Bearer mb_sk_..." \
   http://localhost:7070/api/v1/entities/posts
 ```
+
+**JavaScript**
+
+```js
+// Create (requires JWT for the same entity)
+let key = await mb.auth("users").createApiKey({ label: "CI pipeline" });
+
+// Create a key for a user as an admin
+key = await mb.auth("users").createApiKey({ label: "CI pipeline", user_id: "<user-id>" });
+
+// Use the returned mb_sk_... key on API calls
+mb.authStore.save("mb_sk_...");
+const page = await mb.entity("posts").list();
+```
+
+**Python**
+
+```python
+# Create (requires JWT for the same entity)
+key = mb.auth("users").create_api_key({"label": "CI pipeline"})
+
+# Create a key for a user as an admin
+key = mb.auth("users").create_api_key({"label": "CI pipeline", "user_id": "<user-id>"})
+
+# Use the returned mb_sk_... key on API calls
+mb.auth_store.save("mb_sk_...")
+page = mb.entity("posts").get_list()
+```
+
+**Go**
+
+```go
+// Create (requires JWT for the same entity)
+key, err := c.CreateEntityAPIKey(ctx, "users", map[string]any{"label": "CI pipeline"})
+
+// Create a key for a user as an admin
+key, err = c.CreateEntityAPIKey(ctx, "users", map[string]any{"label": "CI pipeline", "user_id": "<user-id>"})
+
+// Use the returned mb_sk_... key on API calls
+c.SetToken("mb_sk_...")
+page, err := c.List(ctx, "posts", mb.ListOptions{})
+```
+
+**C++**
+
+```cpp
+// Create (requires JWT for the same entity)
+auto key = mb.createEntityApiKey("users", {{"label", "CI pipeline"}});
+
+// Create a key for a user as an admin
+key = mb.createEntityApiKey("users", {{"label", "CI pipeline"}, {"user_id", "<user-id>"}});
+
+// Use the returned mb_sk_... key on API calls
+mb.setToken("mb_sk_...");
+auto page = mb.list("posts");
+```
+
+<!-- /tabs -->
 
 ## Admin endpoints
 

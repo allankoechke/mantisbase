@@ -18,6 +18,10 @@ WS /api/v1/realtime/ws
 
 Authentication is **optional** at connect. Supply a JWT or API key (`mb_sk_...`) via `?token=` (overrides header) or `Authorization: Bearer <token>`. Invalid tokens are treated as guest. You receive a `client_id` immediately and subscribe afterward.
 
+<!-- tabs -->
+
+**Browser API**
+
 ```javascript
 const ws = new WebSocket("ws://localhost:7070/api/v1/realtime/ws");
 
@@ -35,6 +39,36 @@ ws.onmessage = (event) => {
   console.log(msg);
 };
 ```
+
+**JavaScript**
+
+```js
+mb.realtime.subscribeWs("posts", (event) => console.log(event));
+mb.realtime.subscribeWs("users", (event) => console.log(event));
+```
+
+**Python**
+
+```python
+mb.realtime.subscribe_ws("posts", lambda event: print(event))
+mb.realtime.subscribe_ws("users", lambda event: print(event))
+```
+
+**Go**
+
+```go
+_, err := c.SubscribeWS("posts", func(data any) { fmt.Println(data) })
+_, err = c.SubscribeWS("users", func(data any) { fmt.Println(data) })
+```
+
+**C++**
+
+```cpp
+mb.subscribeWs("posts", [](const nlohmann::json& data) { std::cout << data << std::endl; });
+mb.subscribeWs("users", [](const nlohmann::json& data) { std::cout << data << std::endl; });
+```
+
+<!-- /tabs -->
 
 ## Welcome message
 

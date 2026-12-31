@@ -7,6 +7,7 @@ import { describe, homePage, indexPages, loadGuides, rewriteLinks, tidyBody, url
 import { stringifyFrontmatter } from './lib/markdown.mjs';
 import { buildSidebar } from './lib/nav.mjs';
 import { splitLegacyPages } from './lib/split.mjs';
+import { renderTabs } from './lib/tabs.mjs';
 import { CONTENT, copy, MANIFEST, PUBLIC, REPO, reset, WEBSITE, write } from './lib/paths.mjs';
 
 const { values: args, positionals } = parseArgs({
@@ -27,7 +28,7 @@ async function prepare({ root, base, version, lenient }) {
   for (const p of pages) p.body = tidyBody(p.body);
 
   const ctx = { root, base, lenient, problem, assets: new Map(), moved, ...indexPages(pages) };
-  for (const p of pages) p.body = rewriteLinks(p, ctx);
+  for (const p of pages) p.body = renderTabs(rewriteLinks(p, ctx), (m) => problem(`${p.file}: ${m}`));
 
   const sidebar = buildSidebar(pages);
   pages.push(homePage(pages, { base, version }));

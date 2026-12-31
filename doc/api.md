@@ -99,6 +99,10 @@ List, filter, sort, fields, expand, and batch details are in [Query and batch](q
 
 ### Example Requests
 
+<!-- tabs -->
+
+**curl**
+
 ```bash
 # List all users
 curl http://localhost:7070/api/v1/entities/users
@@ -128,6 +132,96 @@ curl -X POST http://localhost:7070/api/v1/batch/entities/posts \
   -H "Content-Type: application/json" \
   -d '[{"title": "One"}, {"title": "Two"}]'
 ```
+
+**JavaScript**
+
+```js
+// List all users
+const page = await mb.entity("users").list();
+
+// Get specific user
+let record = await mb.entity("users").getOne("123");
+
+// Create a new user
+record = await mb.entity("users").create({ name: "John Doe", email: "john@example.com" });
+
+// Update user
+const updated = await mb.entity("users").update("123", { name: "Jane Doe" });
+
+// Delete user
+await mb.entity("users").delete("123");
+
+// Batch create
+const result = await mb.entity("posts").batchCreate([{ title: "One" }, { title: "Two" }]);
+```
+
+**Python**
+
+```python
+# List all users
+page = mb.entity("users").get_list()
+
+# Get specific user
+record = mb.entity("users").get_one("123")
+
+# Create a new user
+record = mb.entity("users").create({"name": "John Doe", "email": "john@example.com"})
+
+# Update user
+updated = mb.entity("users").update("123", {"name": "Jane Doe"})
+
+# Delete user
+mb.entity("users").delete("123")
+
+# Batch create
+result = mb.entity("posts").batch_create([{"title": "One"}, {"title": "Two"}])
+```
+
+**Go**
+
+```go
+// List all users
+page, err := c.List(ctx, "users", mb.ListOptions{})
+
+// Get specific user
+record, err := c.Get(ctx, "users", "123")
+
+// Create a new user
+record, err = c.Create(ctx, "users", map[string]any{"name": "John Doe", "email": "john@example.com"})
+
+// Update user
+updated, err := c.Update(ctx, "users", "123", map[string]any{"name": "Jane Doe"})
+
+// Delete user
+err = c.Delete(ctx, "users", "123")
+
+// Batch create
+result, err := c.BatchCreate(ctx, "posts", []map[string]any{{"title": "One"}, {"title": "Two"}})
+```
+
+**C++**
+
+```cpp
+// List all users
+auto page = mb.list("users");
+
+// Get specific user
+auto record = mb.get("users", "123");
+
+// Create a new user
+record = mb.create("users", {{"name", "John Doe"}, {"email", "john@example.com"}});
+
+// Update user
+auto updated = mb.update("users", "123", {{"name", "Jane Doe"}});
+
+// Delete user
+mb.remove("users", "123");
+
+// Batch create
+auto result = mb.batchCreate("posts", nlohmann::json::array({{{"title", "One"}}, {{"title", "Two"}}}));
+```
+
+<!-- /tabs -->
 
 ---
 

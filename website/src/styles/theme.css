@@ -95,6 +95,47 @@ h3 {
   vertical-align: middle;
 }
 
+.mb-tabs {
+  margin-block: 1.25rem;
+}
+
+.mb-tablist {
+  display: flex;
+  gap: 0.25rem;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--mb-border);
+  scrollbar-width: none;
+}
+
+.mb-tablist [role='tab'] {
+  appearance: none;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: 0.45rem 0.8rem;
+  color: var(--mb-text-faint);
+  font: 500 0.85rem/1.4 var(--mb-font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.mb-tablist [role='tab']:hover {
+  color: var(--mb-text);
+}
+
+.mb-tablist [role='tab'][aria-selected='true'] {
+  color: var(--mb-accent);
+  border-bottom-color: var(--mb-accent);
+}
+
+.mb-tabs > [role='tabpanel'] {
+  margin-top: 0.75rem;
+}
+
+.mb-tabs > [role='tabpanel'][hidden] {
+  display: none;
+}
+
 .mb-cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));

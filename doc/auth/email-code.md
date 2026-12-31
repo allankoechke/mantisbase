@@ -49,11 +49,41 @@ The code is 6 digits, expires after **10 minutes**, and allows **5** attempts. R
 The response is the same when no account uses that email, and no message is sent in that case. Delivery errors are returned only when a message was attempted.
 
 **Example:**
+<!-- tabs -->
+
+**curl**
+
 ```bash
 curl -X POST http://localhost:7070/api/v1/auth/users/otp/request \
   -H "Content-Type: application/json" \
   -d '{"email": "user@example.com"}'
 ```
+
+**JavaScript**
+
+```js
+await mb.auth("users").requestOtp("user@example.com");
+```
+
+**Python**
+
+```python
+mb.auth("users").request_otp("user@example.com")
+```
+
+**Go**
+
+```go
+_, err := c.RequestOTP(ctx, "users", "user@example.com")
+```
+
+**C++**
+
+```cpp
+mb.requestOtp("users", "user@example.com");
+```
+
+<!-- /tabs -->
 
 ## Sign in with the code
 
@@ -81,6 +111,10 @@ curl -X POST http://localhost:7070/api/v1/auth/users/otp/request \
 A code that is not 6 digits returns **400** with `"Sign-in code must be a 6-digit number."`
 
 **Example:**
+<!-- tabs -->
+
+**curl**
+
 ```bash
 curl -X POST http://localhost:7070/api/v1/auth/users/otp/login \
   -H "Content-Type: application/json" \
@@ -89,3 +123,29 @@ curl -X POST http://localhost:7070/api/v1/auth/users/otp/login \
     "otp": "483920"
   }'
 ```
+
+**JavaScript**
+
+```js
+const session = await mb.auth("users").loginWithOtp("user@example.com", "483920");
+```
+
+**Python**
+
+```python
+session = mb.auth("users").login_with_otp("user@example.com", "483920")
+```
+
+**Go**
+
+```go
+session, err := c.LoginOTP(ctx, "users", "user@example.com", "483920")
+```
+
+**C++**
+
+```cpp
+auto session = mb.loginOtp("users", "user@example.com", "483920");
+```
+
+<!-- /tabs -->

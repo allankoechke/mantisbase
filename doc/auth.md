@@ -77,9 +77,39 @@ Each auth entity has three login methods. Password login is enabled by default. 
 
 Read the current flags without an admin token:
 
+<!-- tabs -->
+
+**curl**
+
 ```bash
 curl http://localhost:7070/api/v1/auth/users/methods
 ```
+
+**JavaScript**
+
+```js
+const methods = await mb.auth("users").methods();
+```
+
+**Python**
+
+```python
+methods = mb.auth("users").methods()
+```
+
+**Go**
+
+```go
+methods, err := c.AuthMethods(ctx, "users")
+```
+
+**C++**
+
+```cpp
+auto methods = mb.authMethods("users");
+```
+
+<!-- /tabs -->
 
 ```json
 {
@@ -96,12 +126,42 @@ curl http://localhost:7070/api/v1/auth/users/methods
 
 Change them with an admin token. Schema routes are admin-only. A patch merges the fields you send, so the example below turns on OTP and leaves password and OAuth as they are:
 
+<!-- tabs -->
+
+**curl**
+
 ```bash
 curl -X PATCH http://localhost:7070/api/v1/schemas/users \
   -H "Authorization: Bearer <admin_token>" \
   -H "Content-Type: application/json" \
   -d '{"auth": {"otp": true}}'
 ```
+
+**JavaScript**
+
+```js
+await mb.schemas.update("users", { auth: { otp: true } });
+```
+
+**Python**
+
+```python
+mb.schemas.update("users", {"auth": {"otp": True}})
+```
+
+**Go**
+
+```go
+_, err := c.UpdateSchema(ctx, "users", map[string]any{"auth": map[string]any{"otp": true}})
+```
+
+**C++**
+
+```cpp
+mb.updateSchema("users", {{"auth", {{"otp", true}}}});
+```
+
+<!-- /tabs -->
 
 Existing sessions keep working after a method is turned off. New logins for that method are rejected.
 

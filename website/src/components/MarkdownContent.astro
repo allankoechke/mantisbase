@@ -1,0 +1,48 @@
+---
+import Default from '@astrojs/starlight/components/MarkdownContent.astro';
+---
+
+<Default><slot /></Default>
+
+<script is:inline>
+  (() => {
+    const groups = [...document.querySelectorAll('.mb-tabs')];
+    if (!groups.length) return;
+    const tabsOf = (g) => [...g.querySelectorAll(':scope > .mb-tablist > [role="tab"]')];
+    const key = (g) => 'mb-tabs:' + g.dataset.sync;
+    const select = (g, label) => {
+      const tabs = tabsOf(g);
+      const idx = tabs.findIndex((t) => t.dataset.label === label);
+      if (idx < 0) return;
+      const panels = g.querySelectorAll(':scope > [role="tabpanel"]');
+      tabs.forEach((t, i) => {
+        t.setAttribute('aria-selected', String(i === idx));
+        t.tabIndex = i === idx ? 0 : -1;
+        panels[i].hidden = i !== idx;
+      });
+    };
+    const choose = (g, tab) => {
+      const before = g.getBoundingClientRect().top;
+      for (const other of groups) if (other.dataset.sync === g.dataset.sync) select(other, tab.dataset.label);
+      window.scrollBy({ top: g.getBoundingClientRect().top - before, behavior: 'instant' });
+      try { localStorage.setItem(key(g), tab.dataset.label); } catch {}
+    };
+    for (const g of groups) {
+      let saved = null;
+      try { saved = localStorage.getItem(key(g)); } catch {}
+      if (saved) select(g, saved);
+      const tabs = tabsOf(g);
+      tabs.forEach((tab, i) => {
+        tab.addEventListener('click', () => choose(g, tab));
+        tab.addEventListener('keydown', (e) => {
+          const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+          if (!step) return;
+          e.preventDefault();
+          const next = tabs[(i + step + tabs.length) % tabs.length];
+          choose(g, next);
+          next.focus();
+        });
+      });
+    }
+  })();
+</script>
