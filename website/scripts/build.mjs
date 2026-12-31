@@ -5,7 +5,8 @@ import config from '../site.config.mjs';
 import { hasDoxygen } from './lib/cpp.mjs';
 import { exportTree, listTags } from './lib/git.mjs';
 import { CACHE, REPO, reset, WEBSITE, write } from './lib/paths.mjs';
-import { collectSdks, saveSdkOutput } from './lib/sdk.mjs';
+import { writeRedirects } from './lib/redirects.mjs';
+import { collectSdks, saveSdkOutput, sdkState } from './lib/sdk.mjs';
 import { collect, redirectPage, render } from './lib/site.mjs';
 import { selectVersions } from './lib/versions.mjs';
 
@@ -58,7 +59,7 @@ async function buildAll() {
   }
 
   const latest = sites.find(({ v }) => v.kind === 'latest');
-  write(path.join(out, 'index.html'), redirectPage(latest.v.base));
+  writeRedirects(out, latest.v.base);
   for (const slug of latest.site.slugs) {
     const rel = slug ? `${slug}/` : '';
     write(path.join(out, latest.v.tag, rel, 'index.html'), redirectPage(latest.v.base + rel));
@@ -66,6 +67,7 @@ async function buildAll() {
   if (latest.site.cpp) write(path.join(out, latest.v.tag, 'cpp-api/index.html'), redirectPage(`${latest.v.base}cpp-api/`));
   write(path.join(out, 'versions.json'), JSON.stringify(menu.map(({ pages, ...v }) => v), null, 2) + '\n');
   if (sdks) saveSdkOutput(sdks, path.join(out, '_sdk'));
+  write(path.join(out, '_sdk-state.json'), JSON.stringify(sdkState(), null, 2) + '\n');
   write(path.join(out, '.nojekyll'), '');
   console.log(`Done: ${out}`);
 }
@@ -76,7 +78,10 @@ if (command === 'dev' || command === 'build') {
   const site = await collect({ root: REPO, base: '/', version: 'dev', lenient: dev, withCpp, sdks });
   report(site.problems, dev);
   render(site, { out, dev, port: args.port });
-  if (!dev) console.log(`Built ${site.slugs.length} pages in ${out}`);
+  if (!dev) {
+    writeRedirects(out, '/');
+    console.log(`Built ${site.slugs.length} pages in ${out}`);
+  }
 } else if (command === 'all') {
   await buildAll();
 } else {

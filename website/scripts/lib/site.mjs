@@ -77,9 +77,9 @@ export function render(site, { out, versions = [], dev = false, port } = {}) {
     sidebar.push({
       label: 'C++ API Docs',
       items: [
-        { label: 'Overview', link: '/cpp-api/index.html' },
-        { label: 'All classes', link: '/cpp-api/annotated.html' },
-        { label: 'Header files', link: '/cpp-api/files.html' },
+        { label: 'Overview', link: '/cpp-api/' },
+        { label: 'All classes', link: '/cpp-api/annotated/' },
+        { label: 'Header files', link: '/cpp-api/files/' },
       ],
     });
   }
@@ -108,7 +108,15 @@ export function render(site, { out, versions = [], dev = false, port } = {}) {
     return astro('dev', port ? ['--port', port] : []);
   }
   astro('build', ['--outDir', path.resolve(out), '--force']);
-  if (site.cpp) copy(site.cpp.html, path.join(out, 'cpp-api'));
+  if (site.cpp) {
+    copy(site.cpp.html, path.join(out, 'cpp-api'));
+    // Starlight adds a trailing slash to sidebar links.
+    for (const name of ['annotated', 'files', 'classes', 'namespaces', 'hierarchy']) {
+      if (fs.existsSync(path.join(out, 'cpp-api', `${name}.html`))) {
+        write(path.join(out, 'cpp-api', name, 'index.html'), redirectPage(`${base}cpp-api/${name}.html`));
+      }
+    }
+  }
 }
 
 function astro(cmd, extra) {
