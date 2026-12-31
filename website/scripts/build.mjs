@@ -6,6 +6,7 @@ import config from '../site.config.mjs';
 import { describe, homePage, indexPages, loadGuides, rewriteLinks, tidyBody, urlFor } from './lib/content.mjs';
 import { stringifyFrontmatter } from './lib/markdown.mjs';
 import { buildSidebar } from './lib/nav.mjs';
+import { splitLegacyPages } from './lib/split.mjs';
 import { CONTENT, copy, MANIFEST, PUBLIC, REPO, reset, WEBSITE, write } from './lib/paths.mjs';
 
 const { values: args, positionals } = parseArgs({
@@ -22,9 +23,10 @@ async function prepare({ root, base, version, lenient }) {
   const problems = [];
   const problem = (msg) => problems.push(msg);
   const pages = loadGuides(root);
+  const moved = splitLegacyPages(pages);
   for (const p of pages) p.body = tidyBody(p.body);
 
-  const ctx = { root, base, lenient, problem, assets: new Map(), moved: new Map(), ...indexPages(pages) };
+  const ctx = { root, base, lenient, problem, assets: new Map(), moved, ...indexPages(pages) };
   for (const p of pages) p.body = rewriteLinks(p, ctx);
 
   const sidebar = buildSidebar(pages);

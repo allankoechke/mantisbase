@@ -85,4 +85,6 @@ Example: [`examples/06-files/`](../../examples/06-files/).
 ## Docs
 
 - [Realtime](../../doc/realtime.md)
+- [WebSocket](../../doc/realtime/websocket.md)
+- [User channels](../../doc/realtime/channels.md)
 - [File Handling](../../doc/files.md)

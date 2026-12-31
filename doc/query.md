@@ -115,5 +115,3 @@ Each expand field is loaded with one `WHERE <referenced field> IN (...)` query f
 The related entity's access rules still apply. A single-record GET uses the related `get` rule. A list uses the related `list` and `get` rules. Rules that read `@record` are checked against each related row. If the caller cannot read the related row, the response keeps the original id and does not include the related fields.
 
 Unknown expand names, names that are not foreign keys, and empty tokens return **400**.
-
----

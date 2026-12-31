@@ -32,7 +32,9 @@ Copy-paste schemas, migrations, HTTP scripts, and scripting samples for common u
 - [Query and batch](../doc/query.md)
 - [File Handling](../doc/files.md)
 - [Scripting](../doc/scripting.md)
+- [Script routes](../doc/scripting/routes.md)
 - [Authentication](../doc/auth.md)
 - [Access Rules](../doc/rules.md)
+- [Rule examples](../doc/rules/examples.md)
 
 For AI-assisted development, see [AGENTS.md](../AGENTS.md) and `.cursor/skills/`.

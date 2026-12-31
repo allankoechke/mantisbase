@@ -79,5 +79,3 @@ After creating an admin account (see [Quick Start Guide](QuickStart.md)), access
 - Explore the [REST API generation](api.md) to build your app.
 - Read [Authentication API](auth.md) for JWT, API keys, and OAuth.
 - Access the [Admin Dashboard](QuickStart.md#2-access-the-admin-dashboard) to manage your data visually.
-
----

@@ -80,5 +80,7 @@ Login responses also set an HttpOnly `mb_token` cookie. Clients can call `/api/v
 
 ## Next steps
 
-- [Authentication API](../../doc/auth.md) — API keys, OAuth
+- [Authentication API](../../doc/auth.md)
+- [API keys](../../doc/auth/api-keys.md)
+- [OAuth](../../doc/auth/oauth.md)
 - [01-blog](../01-blog/) — use the returned token for protected CRUD

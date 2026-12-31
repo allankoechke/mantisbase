@@ -59,11 +59,14 @@ export function tidyBody(body) {
   let out = body.replace(/<p align="center">\s*<img[^>]*banner[^>]*>\s*<\/p>\s*/i, '');
   out = out.replace(/<p align="center">\s*<strong>([\s\S]*?)<\/strong>\s*<\/p>\s*(---\s*\n)?/i, '$1\n\n');
   out = mapProse(out, (line) => line.replace(/^# /, '## '));
-  // Pages that start at level 3 move up one level.
-  const hs = headings(out);
-  if (hs.length && Math.min(...hs.map((h) => h.level)) > 2) {
-    const shift = Math.min(...hs.map((h) => h.level)) - 2;
-    out = mapProse(out, (line) => line.replace(/^( {0,3})(#{3,6})(\s)/, (_, a, h, b) => a + h.slice(shift) + b));
+  // Level 3 headings that come before any level 2 heading move up.
+  const hs = headings(out).filter((h) => h.title !== 'In this section');
+  const firstTop = hs.find((h) => h.level === 2)?.line ?? Infinity;
+  if (hs.length && hs[0].level > 2) {
+    const by = hs[0].level - 2;
+    out = mapProse(out, (line, i) =>
+      i < firstTop ? line.replace(/^( {0,3})(#{3,6})(\s)/, (_, a, h, b) => a + h.slice(by) + b) : line,
+    );
   }
   return out.replace(/^\s*(---\s*\n)?/, '').replace(/\n---\s*$/, '\n').trim() + '\n';
 }
@@ -129,6 +132,10 @@ export function rewriteLinks(page, ctx) {
     if (!anchor) return urlFor(base, target);
     let hit = findAnchor(target, anchor);
     if (!hit && !rawPath && ctx.anchors.get(page.slug)?.has(anchor)) hit = { slug: page.slug, anchor };
+    if (!hit && !rawPath && page.origin && page.origin !== page.slug) {
+      const up = ctx.bySlug.get(page.origin)?.origin;
+      if (up && up !== page.origin) hit = findAnchor(up, anchor);
+    }
     if (!hit && ctx.lenient) {
       const alias = LEGACY_ANCHORS[`${target}#${anchor}`];
       if (alias) {
