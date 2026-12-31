@@ -189,6 +189,8 @@ On SQLite, changes to `required`, `unique`, `primary_key`, foreign keys, or colu
 
 Supported types: `string`, `int`, `double`, `bool`, `date`, `json`, `file`, `password`, and `secret`.
 
+A `date` field stores a UTC timestamp with one-second precision and returns it as `YYYY-MM-DD HH:MM:SS`. Writes accept that form, `YYYY-MM-DD`, `YYYY-MM-DDTHH:MM`, and `YYYY-MM-DDTHH:MM:SS`, with `T` or a space between the date and time. A trailing `Z` or numeric offset such as `+03:00` converts the value to UTC, and a value without one is read as UTC. Date-only values use `00:00:00`, and fractional seconds are dropped. An empty string or `null` clears an optional field. Invalid dates return **400**. [Date filters](query.md) read values the same way.
+
 A `file` field stores one filename. Set `"multiple": true` to store a JSON array. See [File Handling](files.md).
 
 Use `"unique": true` on a field. `is_unique` is not a schema key.

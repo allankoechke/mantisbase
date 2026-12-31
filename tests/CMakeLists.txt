@@ -42,6 +42,7 @@ file(GLOB TEST_FILES
         unit/test_oauth.cpp
         unit/test_api_keys.cpp
         unit/test_validators.cpp
+        unit/test_date_utils.cpp
         unit/test_http_request.cpp
         unit/test_snowflake.cpp
         unit/test_name_ids.cpp
@@ -52,6 +53,7 @@ file(GLOB TEST_FILES
         integration/test_integration_crud.cpp
         integration/test_integration_expand.cpp
         integration/test_integration_query.cpp
+        integration/test_integration_dates.cpp
         integration/test_integration_row_rules.cpp
         integration/test_integration_batch.cpp
         integration/test_integration_files.cpp
