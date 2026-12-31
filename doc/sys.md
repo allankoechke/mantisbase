@@ -1,4 +1,10 @@
-@page docs_sys System API
+---
+title: System API
+description: Admin endpoints for running and managing a MantisBase server.
+group: ops
+order: 330
+label: System API
+---
 
 Health, metrics, backups, logs, admins, settings, SMTP, CORS, and self-update.
 

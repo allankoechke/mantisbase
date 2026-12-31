@@ -1,4 +1,10 @@
-@page docs_schemas Schema API
+---
+title: Schemas
+description: Define entities, fields, views, indexes, and foreign keys.
+group: concepts
+order: 40
+label: Schemas
+---
 
 Admin-only schema CRUD, field types, hidden/password/secret fields, views, indexes, and foreign keys.
 

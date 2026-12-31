@@ -1,4 +1,10 @@
-@page docs_realtime Realtime API
+---
+title: Realtime
+description: Receive live record changes over Server-Sent Events.
+group: realtime
+order: 190
+label: Overview and SSE
+---
 
 SSE, WebSocket, and user channels.
 

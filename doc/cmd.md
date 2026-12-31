@@ -1,8 +1,14 @@
-﻿@page docs_cli Command Line Usage
+---
+title: Command line reference
+description: Every mantisbase command, option, and environment variable.
+group: ops
+order: 310
+label: Command line
+---
 
 MantisBase has a comprehensive CLI built on `argparse` for server management, admin accounts, JavaScript migrations, and schema operations. Extensions load from the scripts directory (`main.mb.js`). Python embedding can point at those same directories.
 
-# mantisbase CLI Reference
+## Usage
 
 ```bash
 mantisbase [global options] <subcommand> [subcommand options]

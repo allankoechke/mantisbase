@@ -1,4 +1,10 @@
-@page docs_scripting Scripting
+---
+title: Extending with JavaScript
+description: Add custom logic to a running MantisBase server with JavaScript.
+group: scripting
+order: 240
+label: Overview
+---
 
 JavaScript is the first-class way to extend a MantisBase server and to write migrations. On startup the binary loads scripts from the configured scripts directory. The entry file is **`main.mb.js`**. Schema history lives in `migrations/*.js`; see the [CLI Reference](cmd.md).
 
@@ -8,7 +14,7 @@ Scripts run once at startup. Custom routes registered via `app.router().addRoute
 
 The scripts directory is resolved as follows:
 - By default: a `scripts` folder next to the `mantisbase` binary
-- Override with `--scriptsDir /some/path` (see [Command-line options](@ref docs_cmd))
+- Override with `--scriptsDir /some/path` (see [Command-line options](cmd.md))
 
 ### Modules
 
@@ -439,7 +445,7 @@ app.router().addRoute("POST", "/foo/bar", function (req, res) {}, checkIfAuthent
 ```
 - `res.setHeader("Cow", "Cow Value")`
 - `res.redirect("http://some-url.com", 302)`
-> **Note:** `res.redirect(url, status)` redirects a single in-flight request from inside a handler. To redirect a whole path without writing a handler, use `app.router().redirect(from, to[, status[, methods]])` (see [MbRouter](#router)).
+> **Note:** `res.redirect(url, status)` redirects a single in-flight request from inside a handler. To redirect a whole path without writing a handler, use `app.router().redirect(from, to[, status[, methods]])` (see [MbRouter](#mbrouter)).
 - `res.setContent(content, content_type)`: i.e. `res.setContent("<html>...</html>", "text/html")`
 - `res.setFileContent("/foo/file_path")`
 - `res.send(200, "some data here", "text/plain")`

@@ -1,4 +1,10 @@
-﻿@page docs_setup Setting Up MantisBase
+---
+title: Installation
+description: Install MantisBase from a binary, Docker, or source.
+group: start
+order: 20
+label: Installation
+---
 
 Getting started with **MantisBase** is simple. You can use the prebuilt binaries for a quick start, or embed the source code directly into your own C++ project.
 
@@ -62,7 +68,7 @@ MantisBase includes a powerful web-based admin dashboard that provides a visual 
 - **Access Control Configuration** - Set up access rules visually
 - **Real-time Data Exploration** - Browse your data with search, filtering, and pagination
 
-![MantisBase Admin Dashboard](mantisbase-admin.png)
+![MantisBase Admin Dashboard](../assets/mantisbase-admin.png)
 
 After creating an admin account (see [Quick Start Guide](QuickStart.md)), access the dashboard at `http://localhost:7070/mb`. The dashboard provides a complete GUI alternative to the REST API, making it perfect for non-technical users and rapid development.
 

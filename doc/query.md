@@ -1,4 +1,10 @@
-@page docs_query Query and batch
+---
+title: Query and batch
+description: Filter, sort, page through, and expand records, and write many records at once.
+group: concepts
+order: 50
+label: Query and batch
+---
 
 List pagination, filters, sort, field projection, expand, and batch CRUD.
 

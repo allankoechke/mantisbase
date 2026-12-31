@@ -1,4 +1,10 @@
-@page docs_docker Running in Docker
+---
+title: Docker
+description: Run MantisBase in a container.
+group: ops
+order: 320
+label: Docker
+---
 
 MantisBase provides Docker support for easy deployment and containerization. This guide covers building and running MantisBase in Docker containers.
 

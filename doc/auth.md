@@ -1,4 +1,10 @@
-﻿@page docs_auth_api Authentication API
+---
+title: Authentication
+description: How users sign in and how requests carry credentials.
+group: auth
+order: 130
+label: Overview
+---
 
 MantisBase provides authentication endpoints scoped to auth-type entities. Each auth entity exposes login, refresh, and logout under `/api/v1/auth/<entity>/`. A global token verification endpoint is available at `/api/v1/auth/verify`.
 

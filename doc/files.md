@@ -1,4 +1,10 @@
-@page docs_file Handling Files
+---
+title: Files
+description: Upload, serve, update, and delete files attached to records.
+group: files
+order: 220
+label: Upload and serve
+---
 
 MantisBase supports file uploads and management for database records. Files can be associated with records through `file` fields and are stored on disk with references in the database. Set `"multiple": true` on the field when a record should keep more than one file.
 

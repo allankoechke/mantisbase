@@ -1,4 +1,10 @@
-@page docs_rest_api REST API Reference Guide
+---
+title: REST API
+description: Base URL, namespaces, entity endpoints, and status codes.
+group: rest
+order: 100
+label: Overview
+---
 
 MantisBase REST APIs. This page is the index: entity CRUD, auth notes, middleware, and custom routes. Focused pages cover the rest.
 

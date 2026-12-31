@@ -1,4 +1,10 @@
-@page docs_rest_api_rules API Access Rules
+---
+title: Access rules
+description: Control who can list, read, add, update, and delete records.
+group: concepts
+order: 60
+label: Access rules
+---
 
 MantisBase uses a mode-based access control system with optional custom expressions for fine-grained permissions. Each entity schema defines five access rules that control who can perform CRUD operations.
 

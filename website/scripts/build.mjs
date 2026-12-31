@@ -69,7 +69,7 @@ function report(problems, lenient) {
 }
 
 if (command === 'dev' || command === 'build') {
-  const lenient = true;
+  const lenient = command === 'dev';
   const { problems } = await prepare({ root: REPO, base: '/', version: 'dev', lenient });
   report(problems, lenient);
   if (command === 'dev') astro('dev', args.port ? ['--port', args.port] : []);

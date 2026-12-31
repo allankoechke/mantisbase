@@ -1,4 +1,10 @@
-@page docs_healthcheck Health Check
+---
+title: Health check
+description: Check whether a MantisBase server is ready to serve requests.
+group: ops
+order: 370
+label: Health check
+---
 
 `GET /api/v1/health` is a **readiness** probe: the process answers only after the database and data directory look usable. Use it for Docker `HEALTHCHECK`, Kubernetes `readinessProbe`, and load balancers so traffic is not routed to an instance that cannot serve requests.
 

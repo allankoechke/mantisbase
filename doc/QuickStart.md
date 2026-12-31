@@ -1,14 +1,12 @@
-@mainpage Quick Start Guide
-
-<p align="center">
-  <img src="assets/mantisbase-banner.jpg" alt="MantisBase Cover" width="100%" />
-</p>
-
-<p align="center">
-  <strong>A self-hosted C++20 BaaS — one binary, instant REST APIs, auth, realtime, and an admin dashboard.</strong>
-</p>
-
 ---
+title: Quick start
+description: Start MantisBase, create your first entity, and call its API.
+group: start
+order: 10
+label: Quick start
+---
+
+A self-hosted C++20 BaaS — one binary, instant REST APIs, auth, realtime, and an admin dashboard.
 
 ## Installation
 
@@ -61,7 +59,7 @@ Open `http://localhost:7070/mb` and log in with your admin credentials.
 
 The dashboard lets you create entities, manage records and schemas, configure access rules, upload files, and set SMTP credentials under Settings — all without writing API calls.
 
-![MantisBase Admin Dashboard](assets/mantisbase-admin.png)
+![MantisBase Admin Dashboard](../assets/mantisbase-admin.png)
 
 ### 3. Create Your First MbEntity
 

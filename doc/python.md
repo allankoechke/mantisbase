@@ -1,4 +1,10 @@
-@page docs_python Python Bindings
+---
+title: Embed MantisBase in Python
+description: Run the MantisBase engine inside a Python process.
+group: embed
+order: 400
+label: Python embedding
+---
 
 Python bindings are the secondary embedding path. They put the MantisBase server in a process and expose the same services the C++ API does: routing, SQL, entity CRUD, schemas, auth, files, settings, logs, realtime, and mail. JavaScript is the first-class surface for custom routes, hooks, and migrations. A Python app can register its own routes, and it can also set `scripts_dir` to load the same `main.mb.js` and `migrations/*.js` files the binary uses.
 
@@ -7,8 +13,6 @@ pip install mantisbase
 ```
 
 Published wheels cover CPython 3.10–3.14 on Linux (x86-64 and aarch64), Windows x86-64, and macOS Apple Silicon (arm64). Windows ARM64 wheels start at 3.11. Each wheel vendors `libmantisbase`, so `pip install` is enough to import it. Python 3.9 and Intel Macs can build the extension from source and have no published wheel.
-
-The published copy of this page is [docs_python.html](https://allankoechke.github.io/mantisbase/docs_python.html).
 
 `start()` refuses to serve in production when `MB_JWT_SECRET` is empty: the process exits. For local use pass `dev=True`. For anything else pass `secret_key` (or export `MB_JWT_SECRET` before creating the app).
 
