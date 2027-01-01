@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { onDestroy, onMount } from 'svelte'
   import { apiPost, errorMessage } from '../lib/api'
   import { confirmAction } from '../lib/confirm.svelte'
   import { formatBytes, formatDuration } from '../lib/records'
-  import { loadSettings, patchSettings, type Settings, type SmtpSettings } from '../lib/schemas.svelte'
+  import { loadSettings, patchSettings, settingsState, type Settings, type SmtpSettings } from '../lib/schemas.svelte'
+  import { applyAppearance, PALETTES, paletteFromSettings, themeFromSettings } from '../lib/theme.svelte'
 
   let { section = 'general' }: { section?: string } = $props()
 
@@ -20,6 +21,7 @@
   const generalFlags: BoolField[] = [
     { key: 'automigrate', label: 'Automigrate', hint: 'Record schema changes as migration files.' },
     { key: 'databaseDebugLogs', label: 'Store debug logs' },
+    { key: 'adminDarkMode', label: 'Dark mode', hint: 'The dashboard uses the light theme unless this is on.' },
   ]
   const securityNumbers: NumberField[] = [
     { key: 'sessionTimeout', label: 'User session timeout', unit: 'seconds' },
@@ -91,6 +93,8 @@
     return {
       ...copy,
       corsAllowedOrigins: copy.corsAllowedOrigins ?? [],
+      adminPalette: paletteFromSettings(copy.adminPalette),
+      adminDarkMode: copy.adminDarkMode === true,
       realtimeMaxSseConnections: copy.realtimeMaxSseConnections ?? 1024,
       realtimeMaxWsConnections: copy.realtimeMaxWsConnections ?? 1024,
       realtimeMaxTopicsPerSession: copy.realtimeMaxTopicsPerSession ?? 50,
@@ -124,6 +128,32 @@
       .catch((err) => {
         error = errorMessage(err, 'Could not load settings.')
       })
+  })
+
+  $effect(() => {
+    const saved = settingsState.value
+    if (!saved || !settings || !original) return
+    const palette = paletteFromSettings(saved.adminPalette)
+    const dark = saved.adminDarkMode === true
+    if (settings.adminPalette === original.adminPalette) {
+      original.adminPalette = palette
+      settings.adminPalette = palette
+    }
+    if (settings.adminDarkMode === original.adminDarkMode) {
+      original.adminDarkMode = dark
+      settings.adminDarkMode = dark
+    }
+  })
+
+  $effect(() => {
+    if (!settings || section !== 'general') return
+    applyAppearance(paletteFromSettings(settings.adminPalette), themeFromSettings(settings.adminDarkMode))
+  })
+
+  onDestroy(() => {
+    const saved = original
+    if (!saved) return
+    applyAppearance(paletteFromSettings(saved.adminPalette), themeFromSettings(saved.adminDarkMode))
   })
 
   function isPositiveInt(value: unknown): boolean {
@@ -294,6 +324,19 @@
           <label class="stack-label">Site domain <input bind:value={settings.siteDomain} placeholder="https://example.com" /></label>
         </div>
         {@render numberInput(generalNumbers[0])}
+        <fieldset class="palette-fieldset">
+          <legend>Palette</legend>
+          <p class="hint-text">Mantis is the default. Pick another palette if you want a different accent.</p>
+          <div class="palette-grid">
+            {#each PALETTES as palette (palette.id)}
+              <label class={['palette-choice', settings.adminPalette === palette.id && 'selected']}>
+                <input type="radio" name="adminPalette" value={palette.id} bind:group={settings.adminPalette} />
+                <span class="palette-swatch" style={`background:${palette.swatch}`}></span>
+                <span>{palette.label}</span>
+              </label>
+            {/each}
+          </div>
+        </fieldset>
         {#each generalFlags as field (field.key)}{@render flagInput(field)}{/each}
       </div>
 
@@ -359,5 +402,56 @@
 
   h3 {
     margin: 0;
+  }
+
+  .palette-fieldset {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    display: grid;
+    gap: 0.5rem;
+  }
+
+  .palette-fieldset legend {
+    padding: 0;
+    font-weight: 600;
+  }
+
+  .palette-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+    gap: 0.5rem;
+  }
+
+  .palette-choice {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: var(--mb-control-h);
+    padding: 0.4rem 0.65rem;
+    border: 1px solid var(--mb-border);
+    border-radius: var(--mb-radius);
+    background: var(--mb-bg);
+    cursor: pointer;
+    position: relative;
+  }
+
+  .palette-choice.selected {
+    border-color: var(--mb-accent);
+    box-shadow: 0 0 0 1px var(--mb-accent);
+  }
+
+  .palette-choice input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .palette-swatch {
+    width: 0.9rem;
+    height: 0.9rem;
+    border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--mb-fg) 18%, transparent);
+    flex: 0 0 auto;
   }
 </style>

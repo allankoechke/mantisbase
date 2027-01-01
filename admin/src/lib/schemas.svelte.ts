@@ -18,6 +18,8 @@ export type Settings = {
   maxFileSize: number
   logRetentionDays: number
   databaseDebugLogs: boolean
+  adminPalette: string
+  adminDarkMode: boolean
   disableAdminRegistration: boolean
   disableSchemaMutations: boolean
   automigrate: boolean

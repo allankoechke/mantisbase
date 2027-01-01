@@ -11,7 +11,7 @@
 <style>
   .logo {
     display: inline-block;
-    background: var(--mb-gold);
+    background: var(--mb-logo);
     mask: url("/mb/mantisbase.svg") center / contain no-repeat;
     -webkit-mask: url("/mb/mantisbase.svg") center / contain no-repeat;
   }
