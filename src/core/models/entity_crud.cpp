@@ -144,6 +144,7 @@ namespace mb {
                 std::tm created_tm = toUtcTime(current_t);
 
                 auto vals = json2SociValue(new_record, fields(), mbApp().isDevMode());
+                const SociValuesCleaner cleaner(vals);
                 vals.set("id", id, soci::i_ok);
                 vals.set("created", created_tm, soci::i_ok);
                 vals.set("updated", created_tm, soci::i_ok);
@@ -208,6 +209,7 @@ namespace mb {
         const int fetch_limit = limit + 1;
 
         soci::values binds;
+        const SociValuesCleaner binds_cleaner(binds);
         auto where_clause = buildFilterWhere(*this, filter_obj, binds);
         if (rule != nullptr) {
             const auto visible = buildListRuleWhere(*this, rule->expr, rule->vars, binds);
@@ -224,6 +226,7 @@ namespace mb {
                 // The cursor row must be visible too, or its sort values could be probed.
                 soci::row cursor_row;
                 soci::values cursor_binds;
+                const SociValuesCleaner cursor_cleaner(cursor_binds);
                 std::string cursor_where = " WHERE id = :cursor";
                 if (rule != nullptr) {
                     cursor_where = combineWhere(
@@ -453,6 +456,7 @@ namespace mb {
 
             // Bind soci::values to entity values, throws an error if it fails
             auto vals = json2SociValue(write_data, fields(), mbApp().isDevMode());
+            const SociValuesCleaner cleaner(vals);
             vals.set("old_id", id);
             vals.set("updated", created_tm);
 
@@ -550,6 +554,7 @@ namespace mb {
             const auto filter_obj = parseFilterOpt(opts);
 
             soci::values binds;
+            const SociValuesCleaner cleaner(binds);
             const auto where_clause = buildFilterWhere(*this, filter_obj, binds);
 
             int count = 0;
@@ -599,6 +604,7 @@ namespace mb {
         // Build dynamic WHERE clause
         std::string where_clause;
         soci::values bind_values;
+        const SociValuesCleaner cleaner(bind_values);
         for (size_t i = 0; i < valid_columns.size(); ++i) {
             const auto col = sqlIdentifier(valid_columns[i]);
             if (i > 0) where_clause += " OR ";

@@ -48,7 +48,7 @@ class SOCI_DECL values
 
 public:
 
-    values() : row_(nullptr), currentPos_(0), uppercaseColumnNames_(false) {}
+    values() : row_(nullptr), currentPos_(0), uppercaseColumnNames_(false), statementBound_(false) {}
 
     indicator get_indicator(std::size_t pos) const;
     indicator get_indicator(std::string const & name) const;
@@ -259,6 +259,7 @@ private:
     mutable std::size_t currentPos_;
 
     bool uppercaseColumnNames_;
+    bool statementBound_;
 
     // When type_conversion::to() is called, a values object is created
     // without an underlying row object.  In that case, get_from_uses()
@@ -327,26 +328,51 @@ private:
         unused_.insert(std::make_pair(u, i));
     }
 
+public:
     // this is called by details::into_type<values>::clean_up()
     // and use_type<values>::clean_up()
+    // Also safe for callers that fill values without executing a statement.
     void clean_up()
     {
         delete row_;
         row_ = nullptr;
 
-        // delete any uses and indicators which were created  by set() but
-        // were not bound by the Statement
-        // (bound uses and indicators are deleted in Statement::clean_up())
-        for (auto & pos : unused_)
+        if (!statementBound_)
         {
-            delete pos.first;
-            delete pos.second;
+            // Values filled with set() but never given to a Statement still own
+            // the use and indicator objects allocated by set().
+            for (auto * use : uses_)
+            {
+                delete use;
+            }
+            for (auto * ind : indicators_)
+            {
+                delete ind;
+            }
         }
+        else
+        {
+            // delete any uses and indicators which were created by set() but
+            // were not bound by the Statement
+            // (bound uses and indicators are deleted in Statement::clean_up())
+            for (auto & pos : unused_)
+            {
+                delete pos.first;
+                delete pos.second;
+            }
+        }
+
+        uses_.clear();
+        indicators_.clear();
+        unused_.clear();
+        index_.clear();
+        statementBound_ = false;
 
         for (auto & deepCopie : deepCopies_)
         {
             delete deepCopie;
         }
+        deepCopies_.clear();
     }
 };
 

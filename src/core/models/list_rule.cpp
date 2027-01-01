@@ -5,6 +5,7 @@
 #include "mantisbase/core/models/entity_schema_field.h"
 #include "mantisbase/mantisbase.h"
 #include "mantisbase/utils/field_crypto.h"
+#include "mantisbase/utils/soci_wrappers.h"
 #include "mantisbase/utils/utils.h"
 
 // mbs internals: the public API does not expose the syntax tree.
@@ -357,6 +358,7 @@ namespace mb {
                               : buildAccessExprVars(ctx.auth, "", 0, "", 0);
         try {
             soci::values binds;
+            const SociValuesCleaner cleaner(binds);
             if (!buildListRuleWhere(entity, rule.expr(), vars, binds).never)
                 return MbAccessEvalResult::Allow;
         } catch (const MbException &) {

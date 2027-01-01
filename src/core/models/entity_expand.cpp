@@ -137,6 +137,7 @@ namespace mb {
 
             const auto field_def = relatedFieldDef(related, column);
             soci::values binds;
+            const SociValuesCleaner cleaner(binds);
             std::ostringstream in_list;
             for (size_t i = 0; i < keys.size(); ++i) {
                 const auto bind_name = "v" + std::to_string(i);

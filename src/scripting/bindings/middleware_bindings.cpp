@@ -36,11 +36,26 @@ namespace mb {
             return 1;
         }
 
+        duk_ret_t free_middleware(duk_context *ctx) {
+            if (!duk_get_prop_string(ctx, 0, "\xFF" "mw")) {
+                duk_pop(ctx);
+                return 0;
+            }
+            auto *holder = static_cast<MiddlewareHolder *>(duk_get_pointer(ctx, -1));
+            duk_pop(ctx);
+            delete holder;
+            duk_push_pointer(ctx, nullptr);
+            duk_put_prop_string(ctx, 0, "\xFF" "mw");
+            return 0;
+        }
+
         duk_ret_t push_middleware(duk_context *ctx, MbMiddlewareFn fn) {
             auto *holder = new MiddlewareHolder{std::move(fn)};
             duk_push_c_function(ctx, run_middleware, 2);
             duk_push_pointer(ctx, holder);
             duk_put_prop_string(ctx, -2, "\xFF" "mw");
+            duk_push_c_function(ctx, free_middleware, 1);
+            duk_set_finalizer(ctx, -2);
             return 1;
         }
 

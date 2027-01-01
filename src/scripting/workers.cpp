@@ -12,6 +12,7 @@
 
 #include <chrono>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <sstream>
 
@@ -166,86 +167,105 @@ namespace mb {
         if (!duk_is_string(ctx, 0))
             return duk_error(ctx, DUK_ERR_TYPE_ERROR, "workers.run() expects a script path");
 
-        const std::string id = duk_get_string(ctx, 0);
-        if (id.empty())
-            return duk_error(ctx, DUK_ERR_ERROR, "Cannot find script '%s'", id.c_str());
-
-        std::error_code ec;
-        const auto root = fs::weakly_canonical(fs::absolute(app_.scriptsDir(), ec), ec);
-        const fs::path requested(id);
-        const auto candidate = requested.is_absolute() ? requested : root / requested;
-        if (!isInside(root, candidate) || !fs::is_regular_file(candidate, ec))
-            return duk_error(ctx, DUK_ERR_ERROR, "Cannot find script '%s'", id.c_str());
-
-        const auto resolved = fs::weakly_canonical(candidate, ec);
-        const auto source = readFile(resolved);
-        std::ifstream probe(resolved, std::ios::binary);
-        if (!probe)
-            return duk_error(ctx, DUK_ERR_ERROR, "Cannot read script '%s'", id.c_str());
-
-        auto state = std::make_shared<MbScriptWorker::State>();
-        state->path = resolved.string();
-        state->source = source;
-
+        duk_errcode_t err_code = 0;
         {
-            std::lock_guard lock(mutex_);
-            if (closed_)
-                return duk_error(ctx, DUK_ERR_ERROR, "Script workers are stopped");
-            std::size_t running = 0;
-            for (const auto &worker : workers_) {
-                if (worker->running.load())
-                    ++running;
-            }
-            if (running >= kMaxWorkers)
-                return duk_error(ctx, DUK_ERR_ERROR, "Too many script workers");
-            workers_.push_back(state);
-        }
+            const std::string id = duk_get_string(ctx, 0);
+            auto fail = [&](duk_errcode_t code, const std::string &message) {
+                duk_push_lstring(ctx, message.data(), static_cast<duk_size_t>(message.size()));
+                err_code = code;
+            };
 
-        state->running.store(true);
-        try {
-            state->thread = std::thread([this, state] {
-            MbScriptWorker::t_current = state.get();
-            duk_context *heap = duk_create_heap_default();
-            std::unique_ptr<MbHttp> http;
-            if (heap == nullptr) {
-                std::lock_guard lock(state->mutex);
-                state->error = "Failed to create worker heap";
+            if (id.empty()) {
+                fail(DUK_ERR_ERROR, std::format("Cannot find script '{}'", id));
             } else {
-                engine_.setThreadContext(heap);
-                try {
-                    http = std::make_unique<MbHttp>();
-                    registerWorkerHeap(heap, app_, http.get(), this);
-                    if (duk_peval_string(heap, state->source.c_str()) != 0) {
-                        std::lock_guard lock(state->mutex);
-                        state->error = duk_safe_to_string(heap, -1);
-                    }
-                } catch (const std::exception &ex) {
-                    std::lock_guard lock(state->mutex);
-                    state->error = ex.what();
-                }
-                duk_destroy_heap(heap);
-                http.reset();
-                engine_.setThreadContext(nullptr);
-            }
-            MbScriptWorker::t_current = nullptr;
-            {
-                std::lock_guard lock(state->mutex);
-                state->running.store(false);
-            }
-            state->cv.notify_all();
-            });
-        } catch (const std::exception &) {
-            {
-                std::lock_guard lock(state->mutex);
-                state->running.store(false);
-            }
-            state->cv.notify_all();
-            return duk_error(ctx, DUK_ERR_ERROR, "Failed to start script worker");
-        }
+                std::error_code ec;
+                const auto root = fs::weakly_canonical(fs::absolute(app_.scriptsDir(), ec), ec);
+                const fs::path requested(id);
+                const auto candidate = requested.is_absolute() ? requested : root / requested;
+                if (!isInside(root, candidate) || !fs::is_regular_file(candidate, ec)) {
+                    fail(DUK_ERR_ERROR, std::format("Cannot find script '{}'", id));
+                } else {
+                    const auto resolved = fs::weakly_canonical(candidate, ec);
+                    const auto source = readFile(resolved);
+                    std::ifstream probe(resolved, std::ios::binary);
+                    if (!probe) {
+                        fail(DUK_ERR_ERROR, std::format("Cannot read script '{}'", id));
+                    } else {
+                        auto state = std::make_shared<MbScriptWorker::State>();
+                        state->path = resolved.string();
+                        state->source = source;
 
-        auto worker = std::shared_ptr<MbScriptWorker>(new MbScriptWorker(state));
-        dukglue::types::DukType<std::shared_ptr<MbScriptWorker>>::push<std::shared_ptr<MbScriptWorker>>(ctx, worker);
-        return 1;
+                        {
+                            std::lock_guard lock(mutex_);
+                            if (closed_) {
+                                fail(DUK_ERR_ERROR, "Script workers are stopped");
+                            } else {
+                                std::size_t running = 0;
+                                for (const auto &worker : workers_) {
+                                    if (worker->running.load())
+                                        ++running;
+                                }
+                                if (running >= kMaxWorkers)
+                                    fail(DUK_ERR_ERROR, "Too many script workers");
+                                else
+                                    workers_.push_back(state);
+                            }
+                        }
+
+                        if (err_code == 0) {
+                            state->running.store(true);
+                            try {
+                                state->thread = std::thread([this, state] {
+                                MbScriptWorker::t_current = state.get();
+                                duk_context *heap = duk_create_heap_default();
+                                std::unique_ptr<MbHttp> http;
+                                if (heap == nullptr) {
+                                    std::lock_guard lock(state->mutex);
+                                    state->error = "Failed to create worker heap";
+                                } else {
+                                    engine_.setThreadContext(heap);
+                                    try {
+                                        http = std::make_unique<MbHttp>();
+                                        registerWorkerHeap(heap, app_, http.get(), this);
+                                        if (duk_peval_string(heap, state->source.c_str()) != 0) {
+                                            std::lock_guard lock(state->mutex);
+                                            state->error = duk_safe_to_string(heap, -1);
+                                        }
+                                    } catch (const std::exception &ex) {
+                                        std::lock_guard lock(state->mutex);
+                                        state->error = ex.what();
+                                    }
+                                    duk_destroy_heap(heap);
+                                    http.reset();
+                                    engine_.setThreadContext(nullptr);
+                                }
+                                MbScriptWorker::t_current = nullptr;
+                                {
+                                    std::lock_guard lock(state->mutex);
+                                    state->running.store(false);
+                                }
+                                state->cv.notify_all();
+                                });
+                            } catch (const std::exception &) {
+                                {
+                                    std::lock_guard lock(state->mutex);
+                                    state->running.store(false);
+                                }
+                                state->cv.notify_all();
+                                fail(DUK_ERR_ERROR, "Failed to start script worker");
+                            }
+
+                            if (err_code == 0) {
+                                auto worker = std::shared_ptr<MbScriptWorker>(new MbScriptWorker(state));
+                                dukglue::types::DukType<std::shared_ptr<MbScriptWorker>>::push<std::shared_ptr<MbScriptWorker>>(ctx, worker);
+                                return 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return duk_error(ctx, err_code, "%s", duk_get_string(ctx, -1));
     }
 
     void registerWorkerBindings(duk_context *ctx, MbScriptWorkers *workers) {

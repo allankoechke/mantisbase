@@ -19,6 +19,26 @@
 
 namespace mb {
     /**
+     * @brief Calls `soci::values::clean_up()` when the bound values leave scope.
+     *
+     * `soci::values` does not free `set()` allocations in its destructor. A
+     * statement only cleans them after a successful bind, so early returns and
+     * thrown errors would otherwise leak. `clean_up()` is idempotent.
+     */
+    class SociValuesCleaner {
+    public:
+        explicit SociValuesCleaner(soci::values &values) noexcept : values_(&values) {}
+        SociValuesCleaner(const SociValuesCleaner &) = delete;
+        SociValuesCleaner &operator=(const SociValuesCleaner &) = delete;
+        ~SociValuesCleaner() {
+            if (values_ != nullptr) values_->clean_up();
+        }
+
+    private:
+        soci::values *values_;
+    };
+
+    /**
      * @brief Bind a JSON entity payload to SOCI values using field metadata.
      * @param entity Record JSON keyed by field name.
      * @param fields Schema field array (`name`, `type`, constraints, …).
@@ -31,86 +51,91 @@ namespace mb {
         if (!fields.is_array()) throw std::invalid_argument("Fields must be an array");
 
         soci::values vals;
-        // Bind parameters dynamically
-        for (const auto &field: fields) {
-            const auto field_name = field.at("name").get<std::string>();
+        try {
+            // Bind parameters dynamically
+            for (const auto &field: fields) {
+                const auto field_name = field.at("name").get<std::string>();
 
-            if (field_name == "id" || field_name == "created" || field_name == "updated") {
-                continue;
-            }
-            // Skip fields that are not in the JSON object
-            if (!entity.contains(field_name)) continue;
+                if (field_name == "id" || field_name == "created" || field_name == "updated") {
+                    continue;
+                }
+                // Skip fields that are not in the JSON object
+                if (!entity.contains(field_name)) continue;
 
-            const auto field_type = field.at("type").get<std::string>();
-            const bool password_field = isPasswordField(field);
-            const bool secret_field = isSecretField(field);
+                const auto field_type = field.at("type").get<std::string>();
+                const bool password_field = isPasswordField(field);
+                const bool secret_field = isSecretField(field);
 
-            // Hash password fields and encrypt secret fields before binding.
-            // Null or empty clears the stored value (OAuth-only users, optional secrets).
-            if (password_field || secret_field) {
-                if (entity[field_name].is_null() ||
-                    (entity[field_name].is_string() && entity[field_name].get<std::string>().empty())) {
-                    std::optional<int> val;
+                // Hash password fields and encrypt secret fields before binding.
+                // Null or empty clears the stored value (OAuth-only users, optional secrets).
+                if (password_field || secret_field) {
+                    if (entity[field_name].is_null() ||
+                        (entity[field_name].is_string() && entity[field_name].get<std::string>().empty())) {
+                        std::optional<int> val;
+                        vals.set(field_name, val, soci::i_null);
+                        continue;
+                    }
+                    if (!entity[field_name].is_string()) {
+                        throw MbException(400, std::format("Field `{}` must be a string.", field_name));
+                    }
+                    const auto raw = entity.at(field_name).get<std::string>();
+                    if (password_field) {
+                        vals.set(field_name, hashPasswordField(raw));
+                    } else {
+                        vals.set(field_name, encryptSecretField(raw, allow_dev_key));
+                    }
+                    continue;
+                }
+
+                // If the value is null, set i_null and continue
+                if (entity[field_name].is_null()) {
+                    std::optional<int> val; // Set to optional, no value is set in db
                     vals.set(field_name, val, soci::i_null);
                     continue;
                 }
-                if (!entity[field_name].is_string()) {
-                    throw MbException(400, std::format("Field `{}` must be a string.", field_name));
-                }
-                const auto raw = entity.at(field_name).get<std::string>();
-                if (password_field) {
-                    vals.set(field_name, hashPasswordField(raw));
-                } else {
-                    vals.set(field_name, encryptSecretField(raw, allow_dev_key));
-                }
-                continue;
-            }
 
-            // If the value is null, set i_null and continue
-            if (entity[field_name].is_null()) {
-                std::optional<int> val; // Set to optional, no value is set in db
-                vals.set(field_name, val, soci::i_null);
-                continue;
-            }
-
-            // For non-null values, set the value accordingly
-            if (field_type == "string" ||
-                (MbEntitySchemaField::isFileField(field) && !MbEntitySchemaField::allowsMultipleFiles(field))) {
-                if (MbEntitySchemaField::isFileField(field) && !entity[field_name].is_string()) {
-                    throw MbException(400, std::format("Field `{}` must be a filename string.", field_name));
-                }
-                vals.set(field_name, entity.value(field_name, ""));
-            } else if (MbEntitySchemaField::allowsMultipleFiles(field)) {
-                if (!entity[field_name].is_array()) {
-                    throw MbException(400, std::format("Field `{}` must be an array of filenames.", field_name));
-                }
-                vals.set(field_name, entity.value(field_name, json::array()));
-            } else if (field_type == "double") {
-                vals.set(field_name, entity.value(field_name, 0.0));
-            } else if (field_type == "date") {
-                if (!entity[field_name].is_string()) {
-                    throw MbException(400, std::format("Field `{}` must be a date/time string.", field_name));
-                }
-                auto dt_str = entity.value(field_name, "");
-                if (dt_str.empty()) {
-                    vals.set(field_name, 0, soci::i_null);
-                } else {
-                    // Same parser as filters, so a written value matches its own filter.
-                    try {
-                        vals.set(field_name, parseEntityDateTime(dt_str));
-                    } catch (const MbException &) {
-                        throw MbException(400, std::format(
-                            "Invalid date/time value for field `{}`. Expected `YYYY-MM-DD` or `YYYY-MM-DD HH:MM:SS`.",
-                            field_name));
+                // For non-null values, set the value accordingly
+                if (field_type == "string" ||
+                    (MbEntitySchemaField::isFileField(field) && !MbEntitySchemaField::allowsMultipleFiles(field))) {
+                    if (MbEntitySchemaField::isFileField(field) && !entity[field_name].is_string()) {
+                        throw MbException(400, std::format("Field `{}` must be a filename string.", field_name));
                     }
+                    vals.set(field_name, entity.value(field_name, ""));
+                } else if (MbEntitySchemaField::allowsMultipleFiles(field)) {
+                    if (!entity[field_name].is_array()) {
+                        throw MbException(400, std::format("Field `{}` must be an array of filenames.", field_name));
+                    }
+                    vals.set(field_name, entity.value(field_name, json::array()));
+                } else if (field_type == "double") {
+                    vals.set(field_name, entity.value(field_name, 0.0));
+                } else if (field_type == "date") {
+                    if (!entity[field_name].is_string()) {
+                        throw MbException(400, std::format("Field `{}` must be a date/time string.", field_name));
+                    }
+                    auto dt_str = entity.value(field_name, "");
+                    if (dt_str.empty()) {
+                        vals.set(field_name, 0, soci::i_null);
+                    } else {
+                        // Same parser as filters, so a written value matches its own filter.
+                        try {
+                            vals.set(field_name, parseEntityDateTime(dt_str));
+                        } catch (const MbException &) {
+                            throw MbException(400, std::format(
+                                "Invalid date/time value for field `{}`. Expected `YYYY-MM-DD` or `YYYY-MM-DD HH:MM:SS`.",
+                                field_name));
+                        }
+                    }
+                } else if (field_type == "int") {
+                    bindIntFieldValue(vals, field_name, entity.at(field_name), intPrecisionFromField(field));
+                } else if (field_type == "json") {
+                    vals.set(field_name, entity.value(field_name, json::object()));
+                } else if (field_type == "bool") {
+                    vals.set(field_name, entity.value(field_name, false));
                 }
-            } else if (field_type == "int") {
-                bindIntFieldValue(vals, field_name, entity.at(field_name), intPrecisionFromField(field));
-            } else if (field_type == "json") {
-                vals.set(field_name, entity.value(field_name, json::object()));
-            } else if (field_type == "bool") {
-                vals.set(field_name, entity.value(field_name, false));
             }
+        } catch (...) {
+            vals.clean_up();
+            throw;
         }
 
         return vals;

@@ -4,6 +4,7 @@
 #include "../../include/mantisbase/core/kv_store.h"
 #include "../../include/mantisbase/core/exceptions.h"
 #include "../../include/mantisbase/utils/utils.h"
+#include "../../include/mantisbase/utils/soci_wrappers.h"
 #include "../../include/mantisbase/scripting/script_lock.h"
 
 #include <private/soci-mktime.h>
@@ -875,26 +876,45 @@ namespace mb {
         }
     }
 
+    namespace {
+        // duk_error() longjmps, so the error text is copied onto the Duktape
+        // stack and raised only after C++ locals in the caller have been destroyed.
+        duk_ret_t raiseScriptQueryError(duk_context *ctx) {
+            const auto code = static_cast<duk_errcode_t>(duk_require_int(ctx, -2));
+            const char *message = duk_require_string(ctx, -1);
+            return duk_error(ctx, code, "%s", message);
+        }
+
+        duk_ret_t pushScriptQueryError(duk_context *ctx, duk_errcode_t code, const std::string &message) {
+            duk_push_int(ctx, code);
+            duk_push_lstring(ctx, message.data(), static_cast<duk_size_t>(message.size()));
+            return -1;
+        }
+    }
+
     duk_ret_t MbDatabase::runScriptQuery(duk_context *ctx, const std::shared_ptr<soci::session> &sql, const int sql_arg) const {
         const int nargs = duk_get_top(ctx);
 
         if (nargs <= sql_arg) {
             mbApp.logger().critical("MbDatabase", "Invalid Arguments", "[JS] Expected a query string");
-            duk_error(ctx, DUK_ERR_TYPE_ERROR, "Expected a query string");
-            return DUK_RET_TYPE_ERROR;
+            return pushScriptQueryError(ctx, DUK_ERR_TYPE_ERROR, "Expected a query string");
         }
 
         const std::string query = duk_require_string(ctx, sql_arg);
 
         // Collect remaining arguments (bind parameters)
         soci::values vals;
+        const SociValuesCleaner vals_cleaner(vals);
+        std::string pending_error;
+        duk_errcode_t pending_code = DUK_ERR_ERROR;
 
         try {
             for (int i = sql_arg + 1; i < nargs; i++) {
                 if (!duk_is_object(ctx, i)) {
                     mbApp.logger().critical("MbDatabase", "Invalid Arguments", "[JS] Arguments after query must be objects.");
-                    duk_error(ctx, DUK_ERR_TYPE_ERROR, "Arguments after query must be objects");
-                    return DUK_RET_TYPE_ERROR;
+                    pending_error = "Arguments after query must be objects";
+                    pending_code = DUK_ERR_TYPE_ERROR;
+                    break;
                 }
 
                 // Convert JavaScript object to JSON string
@@ -945,17 +965,21 @@ namespace mb {
                         mbApp.logger().trace("MbDatabase", "Value Binding", fmt::format("[JS] JSON Value: `{}`", value.dump()));
                         vals.set(key, value);
                     } else {
-                        auto err = std::format("Could not cast type at {} to DB supported types.", (i - sql_arg));
-                        mbApp.logger().critical("MbDatabase", "Value Casting Error", fmt::format("[JS] Casting Value > {}", err));
-                        duk_error(ctx, DUK_ERR_TYPE_ERROR, err.c_str());
-                        return DUK_RET_TYPE_ERROR;
+                        pending_error = std::format("Could not cast type at {} to DB supported types.", (i - sql_arg));
+                        pending_code = DUK_ERR_TYPE_ERROR;
+                        mbApp.logger().critical("MbDatabase", "Value Casting Error", fmt::format("[JS] Casting Value > {}", pending_error));
+                        break;
                     }
                 }
+                if (!pending_error.empty()) break;
             }
         } catch (const std::exception &e) {
             mbApp.logger().critical("MbDatabase", "Binding Values Failed",
                                   fmt::format("[JS] Getting Binding Values Failed: Why? {}", e.what()));
         }
+
+        if (!pending_error.empty())
+            return pushScriptQueryError(ctx, pending_code, pending_error);
 
         mbApp.logger().trace("MbDatabase", "Value Binding", fmt::format("[JS] soci::value binding? {}", nargs - sql_arg - 1));
 
@@ -1016,8 +1040,7 @@ namespace mb {
             return 1;
         } catch (const std::exception &e) {
             mbApp.logger().critical("MbDatabase", "Query Failed", fmt::format("[JS] {}", e.what()));
-            duk_error(ctx, DUK_ERR_ERROR, "%s", e.what());
-            return DUK_RET_TYPE_ERROR;
+            return pushScriptQueryError(ctx, DUK_ERR_ERROR, e.what());
         }
     }
 
@@ -1027,7 +1050,9 @@ namespace mb {
     }
 
     duk_ret_t MbDatabase::query(duk_context *ctx) const {
-        return runScriptQuery(ctx, nullptr, 0);
+        const duk_ret_t rc = runScriptQuery(ctx, nullptr, 0);
+        if (rc < 0) return raiseScriptQueryError(ctx);
+        return rc;
     }
 
     duk_ret_t MbDatabase::queryOn(duk_context *ctx) const {
@@ -1036,13 +1061,23 @@ namespace mb {
             return DUK_RET_TYPE_ERROR;
         }
 
-        const auto sql = dukglue::types::DukType<std::shared_ptr<soci::session>>::read<
-            std::shared_ptr<soci::session>>(ctx, 0);
-        if (!sql) {
+        duk_ret_t rc = 0;
+        bool missing_session = false;
+        {
+            const auto sql = dukglue::types::DukType<std::shared_ptr<soci::session>>::read<
+                std::shared_ptr<soci::session>>(ctx, 0);
+            if (!sql) {
+                missing_session = true;
+            } else {
+                rc = runScriptQuery(ctx, sql, 1);
+            }
+        }
+        if (missing_session) {
             duk_error(ctx, DUK_ERR_TYPE_ERROR, "queryOn expected a database session");
             return DUK_RET_TYPE_ERROR;
         }
-        return runScriptQuery(ctx, sql, 1);
+        if (rc < 0) return raiseScriptQueryError(ctx);
+        return rc;
     }
 #endif
 

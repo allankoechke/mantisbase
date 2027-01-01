@@ -8,6 +8,7 @@
 #include <nlohmann/json.hpp>
 
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -195,86 +196,105 @@ namespace mb {
             if (!duk_is_string(ctx, 0))
                 return duk_error(ctx, DUK_ERR_TYPE_ERROR, "require() expects a module name");
 
-            const std::string id = duk_get_string(ctx, 0);
-            if (id.empty() || id.find('\0') != std::string::npos)
-                return duk_error(ctx, DUK_ERR_ERROR, "Cannot find module '%s'", id.c_str());
-
-            const fs::path root = stashString(ctx, kScriptsDirKey);
-            const fs::path from_dir = currentModuleDir(ctx);
-            const auto resolved = resolveModule(root, from_dir, id);
-            if (resolved.empty())
-                return duk_error(ctx, DUK_ERR_ERROR, "Cannot find module '%s'", id.c_str());
-
-            const std::string filename = resolved.string();
-            const std::string dirname = resolved.parent_path().string();
-
-            duk_push_global_stash(ctx);
-            duk_get_prop_string(ctx, -1, kModuleCacheKey);
-            if (duk_get_prop_string(ctx, -1, filename.c_str())) {
-                duk_get_prop_string(ctx, -1, "exports");
-                duk_replace(ctx, 0);
-                duk_set_top(ctx, 1);
-                return 1;
-            }
-            duk_pop(ctx);
-
-            std::ifstream probe(resolved, std::ios::binary);
-            if (!probe) {
-                duk_pop_2(ctx);
-                return duk_error(ctx, DUK_ERR_ERROR, "Cannot read module '%s'", id.c_str());
-            }
-            const auto source = readTextFile(resolved);
-
-            duk_push_object(ctx);
-            duk_push_string(ctx, filename.c_str());
-            duk_put_prop_string(ctx, -2, "id");
-            duk_push_string(ctx, filename.c_str());
-            duk_put_prop_string(ctx, -2, "filename");
-            duk_push_false(ctx);
-            duk_put_prop_string(ctx, -2, "loaded");
-            duk_push_object(ctx);
-            duk_put_prop_string(ctx, -2, "exports");
-            duk_dup(ctx, -1);
-            duk_put_prop_string(ctx, -3, filename.c_str());
-
-            // [id, stash, cache, module]
-            std::string wrapped = "function(exports,require,module,__filename,__dirname){\n";
-            wrapped += source;
-            wrapped += "\n}";
-
-            duk_push_lstring(ctx, wrapped.data(), wrapped.size());
-            duk_push_string(ctx, filename.c_str());
-            if (duk_pcompile(ctx, DUK_COMPILE_FUNCTION) != DUK_EXEC_SUCCESS) {
-                deleteCachedModule(ctx, filename);
-                return duk_throw(ctx);
-            }
-
-            // [id, stash, cache, module, fn]
-            duk_get_prop_string(ctx, -2, "exports");
-            duk_get_global_string(ctx, "require");
-            duk_dup(ctx, -4);
-            duk_push_string(ctx, filename.c_str());
-            duk_push_string(ctx, dirname.c_str());
-
-            pushModuleDir(ctx, dirname);
-            duk_int_t rc;
+            duk_errcode_t err_code = 0;
+            bool rethrow = false;
             {
-                // The directory stack is shared, and other calls would see partial exports.
-                const MbScriptPin pin;
-                rc = duk_pcall(ctx, 5);
-            }
-            popModuleDir(ctx);
-            if (rc != DUK_EXEC_SUCCESS) {
-                deleteCachedModule(ctx, filename);
-                return duk_throw(ctx);
-            }
-            duk_pop(ctx);
+                const std::string id = duk_get_string(ctx, 0);
+                if (id.empty() || id.find('\0') != std::string::npos) {
+                    const auto msg = std::format("Cannot find module '{}'", id);
+                    duk_push_lstring(ctx, msg.data(), static_cast<duk_size_t>(msg.size()));
+                    err_code = DUK_ERR_ERROR;
+                } else {
+                    const fs::path root = stashString(ctx, kScriptsDirKey);
+                    const fs::path from_dir = currentModuleDir(ctx);
+                    const auto resolved = resolveModule(root, from_dir, id);
+                    if (resolved.empty()) {
+                        const auto msg = std::format("Cannot find module '{}'", id);
+                        duk_push_lstring(ctx, msg.data(), static_cast<duk_size_t>(msg.size()));
+                        err_code = DUK_ERR_ERROR;
+                    } else {
+                        const std::string filename = resolved.string();
+                        const std::string dirname = resolved.parent_path().string();
 
-            duk_push_true(ctx);
-            duk_put_prop_string(ctx, -2, "loaded");
-            duk_get_prop_string(ctx, -1, "exports");
-            duk_replace(ctx, 0);
-            duk_set_top(ctx, 1);
+                        duk_push_global_stash(ctx);
+                        duk_get_prop_string(ctx, -1, kModuleCacheKey);
+                        if (duk_get_prop_string(ctx, -1, filename.c_str())) {
+                            duk_get_prop_string(ctx, -1, "exports");
+                            duk_replace(ctx, 0);
+                            duk_set_top(ctx, 1);
+                            return 1;
+                        }
+                        duk_pop(ctx);
+
+                        std::ifstream probe(resolved, std::ios::binary);
+                        if (!probe) {
+                            duk_pop_2(ctx);
+                            const auto msg = std::format("Cannot read module '{}'", id);
+                            duk_push_lstring(ctx, msg.data(), static_cast<duk_size_t>(msg.size()));
+                            err_code = DUK_ERR_ERROR;
+                        } else {
+                            const auto source = readTextFile(resolved);
+
+                            duk_push_object(ctx);
+                            duk_push_string(ctx, filename.c_str());
+                            duk_put_prop_string(ctx, -2, "id");
+                            duk_push_string(ctx, filename.c_str());
+                            duk_put_prop_string(ctx, -2, "filename");
+                            duk_push_false(ctx);
+                            duk_put_prop_string(ctx, -2, "loaded");
+                            duk_push_object(ctx);
+                            duk_put_prop_string(ctx, -2, "exports");
+                            duk_dup(ctx, -1);
+                            duk_put_prop_string(ctx, -3, filename.c_str());
+
+                            // [id, stash, cache, module]
+                            std::string wrapped = "function(exports,require,module,__filename,__dirname){\n";
+                            wrapped += source;
+                            wrapped += "\n}";
+
+                            duk_push_lstring(ctx, wrapped.data(), wrapped.size());
+                            duk_push_string(ctx, filename.c_str());
+                            if (duk_pcompile(ctx, DUK_COMPILE_FUNCTION) != DUK_EXEC_SUCCESS) {
+                                deleteCachedModule(ctx, filename);
+                                rethrow = true;
+                            } else {
+                                // [id, stash, cache, module, fn]
+                                duk_get_prop_string(ctx, -2, "exports");
+                                duk_get_global_string(ctx, "require");
+                                duk_dup(ctx, -4);
+                                duk_push_string(ctx, filename.c_str());
+                                duk_push_string(ctx, dirname.c_str());
+
+                                pushModuleDir(ctx, dirname);
+                                duk_int_t rc;
+                                {
+                                    // The directory stack is shared, and other calls would see partial exports.
+                                    const MbScriptPin pin;
+                                    rc = duk_pcall(ctx, 5);
+                                }
+                                popModuleDir(ctx);
+                                if (rc != DUK_EXEC_SUCCESS) {
+                                    deleteCachedModule(ctx, filename);
+                                    rethrow = true;
+                                } else {
+                                    duk_pop(ctx);
+
+                                    duk_push_true(ctx);
+                                    duk_put_prop_string(ctx, -2, "loaded");
+                                    duk_get_prop_string(ctx, -1, "exports");
+                                    duk_replace(ctx, 0);
+                                    duk_set_top(ctx, 1);
+                                    return 1;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (rethrow)
+                return duk_throw(ctx);
+            if (err_code)
+                return duk_error(ctx, err_code, "%s", duk_get_string(ctx, -1));
             return 1;
         }
     }

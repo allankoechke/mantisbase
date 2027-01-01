@@ -90,6 +90,7 @@ void statement_impl::alloc()
 
 void statement_impl::bind(values & values)
 {
+    values.statementBound_ = true;
     std::size_t cnt = 0;
 
     try
