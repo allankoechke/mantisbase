@@ -24,12 +24,17 @@ const href = latest ? linkTo(Astro.locals.starlightRoute.id, latest) : '';
     font-size: 0.9rem;
     line-height: 1.5;
     text-wrap: balance;
-    color: var(--sl-color-orange-high);
-    background: var(--sl-color-orange-low);
+    color: #6b4500;
+    background: color-mix(in srgb, var(--mb-amber) 42%, var(--mb-bg));
   }
-  .mb-banner.prerelease {
-    color: var(--sl-color-purple-high);
-    background: var(--sl-color-purple-low);
+  :global(:root:not([data-theme='light'])) .mb-banner {
+    color: var(--mb-ink);
+    background: var(--mb-amber);
+  }
+  .mb-banner.prerelease,
+  :global(:root:not([data-theme='light'])) .mb-banner.prerelease {
+    color: var(--mb-text);
+    background: var(--mb-accent-soft);
   }
   a {
     color: inherit;
