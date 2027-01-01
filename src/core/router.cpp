@@ -1108,6 +1108,7 @@ namespace mb {
                 std::string search_filter;
                 std::string start_date;
                 std::string end_date;
+                std::string admin_filter;
 
                 if (req.hasQueryParam("after")) {
                     after = req.queryParamValue("after");
@@ -1154,12 +1155,20 @@ namespace mb {
                     end_date = req.queryParamValue("end_date");
                 }
 
+                if (req.hasQueryParam("admin")) {
+                    admin_filter = req.queryParamValue("admin");
+                    if (admin_filter != "hide" && admin_filter != "only") {
+                        admin_filter.clear();
+                    }
+                }
+
                 if (!min_level_filter.empty()) level_filter = ">" + min_level_filter;
 
                 // Get log database instance
                 auto &logsDb = req.mbApp().logs().logsDb();
                 json result = logsDb.getLogs(after, limit, level_filter,
-                                             search_filter, start_date, end_date);
+                                             search_filter, start_date, end_date,
+                                             admin_filter);
 
                 json response;
                 response["error"] = "";

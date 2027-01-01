@@ -19,6 +19,17 @@ namespace mb {
         bool isSevereLevel(const std::string &level) {
             return level == "warn" || level == "critical";
         }
+
+        // HTTP rows written by this build carry `"admin":true` in `data`.
+        // Older rows fall back to dashboard and admin-only paths in the message.
+        constexpr const char *kAdminRequestMatch =
+            "(origin = 'HTTP' AND ("
+            "data LIKE '%\"admin\":true%'"
+            " OR ((data IS NULL OR data = '' OR data = '{}' OR data NOT LIKE '%\"admin\":%') AND ("
+            "message LIKE '% /mb %' OR message LIKE '% /mb/%' OR message LIKE '% /mb?%'"
+            " OR message LIKE '% /api/v1/sys %' OR message LIKE '% /api/v1/sys/%' OR message LIKE '% /api/v1/sys?%'"
+            " OR message LIKE '% /api/v1/schemas%' OR message LIKE '% /api/v1/rules/check%'"
+            "))))";
     }
 
     MbLogDatabase::MbLogDatabase(const MantisBase &app) : m_running(false), mApp(app) {
@@ -232,7 +243,8 @@ namespace mb {
                               const std::string &level_filter,
                               const std::string &search_filter,
                               const std::string &start_date,
-                              const std::string &end_date) {
+                              const std::string &end_date,
+                              const std::string &admin_filter) {
         // Admin reads wait for the writer so rows issued just before this
         // call are visible. Request logging itself never waits.
         flush(std::chrono::seconds(5));
@@ -287,6 +299,12 @@ namespace mb {
             if (!end_date.empty()) {
                 conditions.push_back("timestamp <= :end_date");
                 st.exchange(soci::use(end_date, "end_date"));
+            }
+
+            if (admin_filter == "hide") {
+                conditions.emplace_back(std::string("NOT ") + kAdminRequestMatch);
+            } else if (admin_filter == "only") {
+                conditions.emplace_back(kAdminRequestMatch);
             }
 
             if (!conditions.empty()) {

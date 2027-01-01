@@ -39,7 +39,7 @@
 <main class="auth-page">
   <section class="card">
     <div class="brand">
-      <Logo size={40} />
+      <Logo size={40} variant="icon" />
       <h1>Create admin</h1>
     </div>
 

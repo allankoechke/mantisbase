@@ -62,6 +62,15 @@ html.dark-mode {
   font-size: 16px;
 }
 
+.mb-bar .mb-mark {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  background: currentColor;
+  mask: url("mb-mark.svg") center / contain no-repeat;
+  -webkit-mask: url("mb-mark.svg") center / contain no-repeat;
+}
+
 .mb-bar .mb-section {
   color: var(--page-secondary-foreground-color);
   padding-left: 1rem;

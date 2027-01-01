@@ -39,7 +39,7 @@ curl -s http://127.0.0.1:7070/api/v1/metrics
 
 The logs endpoint provides access to system logs with filtering and cursor pagination. **Requires admin authentication.** Results are ordered by log `id` (descending).
 
-`info`, `warn`, and `critical` are written to `mb_logs`. `debug` and `trace` go to the console unless `databaseDebugLogs` is **true** (see [Settings](settings.md)). Every database write is queued: the request thread does not wait on `mantis_logs.db`. `GET` waits for that queue to drain, so a line issued before the call is included. `search` is a `LIKE` scan over `message` and `details`; `message` is not indexed.
+`info`, `warn`, and `critical` are written to `mb_logs`. `debug` and `trace` go to the console unless `databaseDebugLogs` is **true** (see [Settings](settings.md)). Every database write is queued: the request thread does not wait on `mantis_logs.db`. `GET` waits for that queue to drain, so a line issued before the call is included. `search` is a `LIKE` scan over `message` and `details`; `message` is not indexed. HTTP access lines store `admin: true` in `data` when the caller used an admin session, opened the dashboard, or hit an admin-only route.
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
@@ -56,6 +56,7 @@ The logs endpoint provides access to system logs with filtering and cursor pagin
 | `search` | string | — | Substring match on `message` and `details` (`LIKE`). `message` is not indexed |
 | `start_date` | string | — | Start date filter (ISO 8601 format) |
 | `end_date` | string | — | End date filter (ISO 8601 format) |
+| `admin` | string | — | Admin HTTP requests: `hide` drops them, `only` keeps only those rows. Omit to return every matching log |
 
 ### Example Requests
 
@@ -87,6 +88,14 @@ curl -H "Authorization: Bearer <admin_token>" \
 # Combined filters
 curl -H "Authorization: Bearer <admin_token>" \
   "http://localhost:7070/api/v1/sys/logs?min_level=warn&search=error&limit=20"
+
+# Hide dashboard and admin API traffic
+curl -H "Authorization: Bearer <admin_token>" \
+  "http://localhost:7070/api/v1/sys/logs?admin=hide"
+
+# Show only admin HTTP requests
+curl -H "Authorization: Bearer <admin_token>" \
+  "http://localhost:7070/api/v1/sys/logs?admin=only"
 ```
 
 ### Response Format

@@ -16,7 +16,7 @@ export default defineConfig({
     starlight({
       title: config.title,
       description: config.description,
-      logo: { src: './brand/logo.svg', alt: '' },
+      logo: { src: './brand/logo-nbg.svg', alt: '' },
       favicon: '/favicon.svg',
       social: [
         { icon: 'github', label: 'GitHub', href: config.links.github },

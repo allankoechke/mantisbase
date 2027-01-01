@@ -150,6 +150,48 @@ TEST_F(IntegrationLogsTest, MessageColumnIsNotIndexed) {
     EXPECT_EQ(level_idx, 1);
 }
 
+TEST_F(IntegrationLogsTest, AdminRequestFilterHidesAndIsolatesAdminTraffic) {
+    const auto public_marker = "public_log_" + mb::generateShortId(10);
+    const auto admin_marker = "admin_log_" + mb::generateShortId(10);
+
+    ASSERT_TRUE(client->Get("/api/v1/" + public_marker) != nullptr);
+    ASSERT_TRUE(client->Get("/mb/" + admin_marker) != nullptr);
+
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+    ASSERT_TRUE(client->Get("/api/v1/schemas", headers) != nullptr);
+    ASSERT_TRUE(mantis().logger().flush());
+
+    const auto contains_path = [](const nlohmann::json &body, const std::string &needle) {
+        if (!body.contains("data") || !body["data"].contains("items"))
+            return false;
+        for (const auto &item: body["data"]["items"]) {
+            if (item.contains("message") && item["message"].is_string() &&
+                item["message"].get<std::string>().find(needle) != std::string::npos) {
+                return true;
+            }
+        }
+        return false;
+    };
+
+    const auto hidden = fetchLogs("admin=hide&limit=200");
+    ASSERT_TRUE(hidden.contains("data"));
+    EXPECT_TRUE(contains_path(hidden, "/api/v1/" + public_marker));
+    EXPECT_FALSE(contains_path(hidden, "/mb/" + admin_marker));
+    EXPECT_FALSE(contains_path(hidden, "GET /api/v1/schemas "));
+
+    const auto only = fetchLogs("admin=only&limit=200");
+    ASSERT_TRUE(only.contains("data"));
+    EXPECT_FALSE(contains_path(only, "/api/v1/" + public_marker));
+    EXPECT_TRUE(contains_path(only, "/mb/" + admin_marker));
+    EXPECT_TRUE(contains_path(only, "GET /api/v1/schemas "));
+    for (const auto &item: only["data"]["items"]) {
+        ASSERT_TRUE(item.contains("data"));
+        if (item["data"].is_object() && item["data"].contains("admin")) {
+            EXPECT_TRUE(item["data"]["admin"].get<bool>());
+        }
+    }
+}
+
 TEST_F(IntegrationLogsTest, RetentionDeletesOnlyExpiredLogs) {
     const auto marker = "retain-" + mb::generateShortId(10);
     mantis().logger().warn("Test", marker + "-old", "details");

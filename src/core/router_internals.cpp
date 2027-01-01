@@ -3,6 +3,7 @@
 #include "../../include/mantisbase/core/http.h"
 #include "../../include/mantisbase/core/auth.h"
 #include "../../include/mantisbase/core/models/validators.h"
+#include "../../include/mantisbase/core/models/access_rules.h"
 #include "../../include/mantisbase/utils/utils.h"
 #include "drogon/drogon_callbacks.h"
 
@@ -44,6 +45,23 @@ namespace mb {
             }
             return false;
         }
+
+        bool isAdminDashboardPath(const std::string &path) {
+            return path == "/mb" || path.starts_with("/mb/")
+                || path == "/api/v1/sys" || path.starts_with("/api/v1/sys/")
+                || path == "/api/v1/schemas" || path.starts_with("/api/v1/schemas/")
+                || path == "/api/v1/rules/check";
+        }
+
+        bool isAdminHttpRequest(const drogon::HttpRequestPtr &req) {
+            if (isAdminDashboardPath(req->path())) return true;
+            if (!req->attributes()->find("auth")) return false;
+            try {
+                return isAdminAuth(req->attributes()->get<json>("auth"));
+            } catch (...) {
+                return false;
+            }
+        }
     }
 
     const std::function<drogon::HttpResponsePtr(const drogon::HttpRequestPtr &)> MbRouter::reqIdSyncAdvice() {
@@ -65,6 +83,7 @@ namespace mb {
             const auto duration = end.microSecondsSinceEpoch() - start.microSecondsSinceEpoch();
             auto seconds = static_cast<double>(duration) / 1000000.0;
 
+            const bool admin_request = isAdminHttpRequest(req);
             logger().info(
                 "HTTP",
                 fmt::format("{} {}{} {} {}s {}B {} {} {}",
@@ -77,7 +96,14 @@ namespace mb {
                             req->versionString(),
                             req->peerAddr().toIp(),
                             req->attributes()->get<std::string>("request_id")
-                )
+                ),
+                "",
+                json{
+                    {"method", req->methodString()},
+                    {"path", req->path()},
+                    {"status", static_cast<int>(resp->getStatusCode())},
+                    {"admin", admin_request}
+                }
             );
         };
     }

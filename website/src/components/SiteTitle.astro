@@ -1,13 +1,13 @@
 ---
 import config from '../../site.config.mjs';
 import manifest from '../generated/manifest.json';
-import logo from '../../brand/logo.svg';
+import logo from '../../brand/logo-nbg.svg';
 import VersionSwitcher from './VersionSwitcher.astro';
 ---
 
 <div class="mb-title">
   <a href={config.links.home} class="mb-brand" translate="no">
-    <img src={logo.src} alt="" width="28" height="28" />
+    <span class="mb-logo" style={`--mb-logo-src:url(${logo.src})`} aria-hidden="true"></span>
     <span>{config.title}</span>
   </a>
   <a href={manifest.base} class="mb-docs-link">Docs</a>
@@ -32,6 +32,14 @@ import VersionSwitcher from './VersionSwitcher.astro';
     text-decoration: none;
     white-space: nowrap;
   }
+  .mb-logo {
+    width: 28px;
+    height: 28px;
+    flex: 0 0 auto;
+    background: currentColor;
+    mask: var(--mb-logo-src) center / contain no-repeat;
+    -webkit-mask: var(--mb-logo-src) center / contain no-repeat;
+  }
   .mb-docs-link {
     color: var(--mb-text-faint);
     font-size: 0.95rem;
@@ -49,7 +57,7 @@ import VersionSwitcher from './VersionSwitcher.astro';
     }
   }
   @media (max-width: 26rem) {
-    .mb-title:has(select) .mb-brand span {
+    .mb-title:has(select) .mb-brand span:last-child {
       display: none;
     }
   }

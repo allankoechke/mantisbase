@@ -79,13 +79,15 @@ namespace mb {
          * @param search_filter Optional message search filter (empty = no filter)
          * @param start_date Optional start date filter (ISO 8601 format, empty = no filter)
          * @param end_date Optional end date filter (ISO 8601 format, empty = no filter)
+         * @param admin_filter Optional admin-request filter: empty (all), `hide`, or `only`
          * @return JSON object with logs, cursor, and has_more
          */
         json getLogs(const std::string& after = "", int limit = 50,
                      const std::string& level_filter = "",
                      const std::string& search_filter = "",
                      const std::string& start_date = "",
-                     const std::string& end_date = "");
+                     const std::string& end_date = "",
+                     const std::string& admin_filter = "");
 
         /**
          * @brief Delete logs older than specified days.

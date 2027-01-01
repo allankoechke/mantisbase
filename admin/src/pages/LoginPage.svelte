@@ -28,7 +28,7 @@
 <main class="auth-page">
   <section class="card">
     <div class="brand">
-      <Logo size={40} />
+      <Logo size={40} variant="icon" />
       <h1>Admin login</h1>
     </div>
     <form onsubmit={submit}>

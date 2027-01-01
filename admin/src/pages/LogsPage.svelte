@@ -30,6 +30,7 @@
   let search = $state('')
   let startDate = $state('')
   let endDate = $state('')
+  let adminRequests = $state('')
   let limit = $state(50)
   let applied = $state<Record<string, string>>({ min_level: 'info' })
   let viewing = $state<LogItem | null>(null)
@@ -98,6 +99,7 @@
     if (search.trim()) filters.search = search.trim()
     if (startDate) filters.start_date = toUtcIso(startDate)
     if (endDate) filters.end_date = toUtcIso(endDate)
+    if (adminRequests === 'hide' || adminRequests === 'only') filters.admin = adminRequests
     if (filters.start_date && filters.end_date && filters.start_date > filters.end_date) {
       error = 'The start time must be before the end time.'
       return
@@ -140,6 +142,14 @@
     <label class="stack-label grow">
       Search
       <input type="search" bind:value={search} placeholder="message or details" />
+    </label>
+    <label class="stack-label">
+      Admin requests
+      <select bind:value={adminRequests}>
+        <option value="">Show all</option>
+        <option value="hide">Hide admin requests</option>
+        <option value="only">Admin requests only</option>
+      </select>
     </label>
     <label class="stack-label">
       Start (local time)
