@@ -88,6 +88,7 @@ export function render(site, { out, versions = [], dev = false, port } = {}) {
   reset(CONTENT);
   reset(PUBLIC);
   copy(path.join(WEBSITE, 'brand/logo.svg'), path.join(PUBLIC, 'favicon.svg'));
+  copy(path.join(WEBSITE, 'brand/logo-nbg.svg'), path.join(PUBLIC, 'logo-nbg.svg'));
   for (const [dest, src] of site.assets) copy(src, path.join(PUBLIC, dest));
   for (const p of all) {
     const fm = { title: p.title, description: describe(p), ...p.frontmatter };

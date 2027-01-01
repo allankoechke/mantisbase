@@ -76,6 +76,7 @@ export function buildCpp(root, version) {
   const html = path.join(out, 'html');
   copy(path.join(WEBSITE, 'doxygen/cpp.js'), path.join(html, 'cpp.js'));
   copy(path.join(WEBSITE, 'brand/logo.svg'), path.join(html, 'mb-logo.svg'));
+  copy(path.join(WEBSITE, 'brand/logo-nbg.svg'), path.join(html, 'mb-mark.svg'));
   return { html, symbols: parseTagFile(fs.readFileSync(vars.DOXY_TAGFILE, 'utf8')) };
 }
 
@@ -92,7 +93,7 @@ export function decorateCpp(dir, { base, version, kind, nav, versions }) {
     .map((n) => `<a href="${escapeHtml(n.href)}">${escapeHtml(n.label)}</a>`)
     .join('');
   const bar =
-    `<div class="mb-bar"><a class="mb-brand" href="${config.links.home}"><img src="mb-logo.svg" alt="" width="28" height="28">MantisBase</a>` +
+    `<div class="mb-bar"><a class="mb-brand" href="${config.links.home}"><span class="mb-mark" aria-hidden="true"></span>MantisBase</a>` +
     `<a class="mb-section" href="index.html">C++ API</a>${switcher}` +
     `<nav aria-label="Main">${links}<button type="button" data-mb-theme aria-label="Switch between light and dark theme">Theme</button><a class="mb-back" href="${base}">&larr; Back to docs</a></nav></div>`;
   const latest = versions.find((v) => v.kind === 'latest');
