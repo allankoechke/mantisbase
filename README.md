@@ -4,9 +4,6 @@
 
 > **v0.5.x development tree.** This branch includes the unreleased 0.5 changes. For previous stable **v0.4.10**, use GitHub branch [`0.4.x`](https://github.com/allankoechke/mantisbase/tree/0.4.x).
 
-<!-- Hero GIF: replace the line below with the actual GIF once recorded -->
-<!-- <img src="assets/demo.gif" alt="MantisBase Admin Dashboard Demo" width="100%" /> -->
-
 <p align="center">
 
 [![CI](https://github.com/allankoechke/mantisbase/actions/workflows/ci.yml/badge.svg)](https://github.com/allankoechke/mantisbase/actions/workflows/ci.yml)
@@ -19,9 +16,13 @@
 
 </p>
 
-**MantisBase is a self-hosted C++20 BaaS — one binary gives you instant REST APIs, authentication, realtime SSE and WebSocket, file uploads, and a web admin dashboard.**
+Built in **C++**: ***Full backend, up in a second.*** 
 
-Perfect for embedded devices, desktop apps, or standalone servers. No runtime dependencies.
+Ultrafast and lightweight. Start one binary and you already have REST, auth, realtime, files, and an admin dashboard.
+
+Run the binary as a standalone server, or embed the same engine in a C++ or `Python` process. Call it from `JavaScript`, `Python`, `Go`, or `C++`.
+
+---
 
 <p align="center">
   <img src="assets/mantisbase-banner.png" alt="MantisBase admin dashboard" width="100%" />
@@ -64,7 +65,7 @@ curl http://localhost:7070/api/v1/entities/posts
 
 That's it — you have a full backend with auth, realtime, and file uploads in under a minute.
 
-Extend that binary with JavaScript in `scripts/main.mb.js`, and keep schema history in `migrations/*.js`. Python can embed the same server on its own, and it can load those JavaScript files when you want both. Call the HTTP API from apps with the [HTTP SDKs](doc/sdk.md) (`npm install mantisbase-sdk`, `pip install mantisbase-sdk`).
+Call it from your app with the [HTTP SDKs](doc/sdk.md) for JavaScript, Python, Go, and C++. Extend the running server with JavaScript in `scripts/main.mb.js`, and keep schema history in `migrations/*.js`.
 
 ---
 
@@ -84,31 +85,17 @@ Extend that binary with JavaScript in `scripts/main.mb.js`, and keep schema hist
 
 ---
 
-## Features
+## Ready to use out of the box
 
-- **Auto-generated REST APIs** — create a table, get CRUD, query, expand, and batch endpoints instantly → [API Reference](doc/api.md)
-- **Built-in authentication** — JWT login (password or email one-time code), refresh, logout, and token verify → [MbAuth API](doc/auth.md)
-- **Access control rules** — public, auth, or custom expression-based permissions → [Access Rules](doc/rules.md)
-- **Realtime updates** — SSE and WebSocket streams, plus user channels (SQLite & PostgreSQL) → [Realtime](doc/realtime.md)
-- **Admin dashboard** — Svelte UI at `/mb` for schemas, records, users, and files → [Quick Start](doc/QuickStart.md)
-- **File uploads** — catalog-backed `file` fields, protected downloads, and gallery updates → [File Handling](doc/files.md)
-- **JavaScript extensions** — first-class custom routes, hooks, `require`, workers, and `*.js` migrations → [Scripting Guide](doc/scripting.md)
+- **REST API** — describe an entity in JSON and get CRUD, query, expand, and batch routes → [API Reference](doc/api.md)
+- **Authentication** — passwords, email codes, API keys, and OAuth, with public, signed-in, or expression access rules → [MbAuth API](doc/auth.md)
+- **Realtime** — subscribe to record changes over SSE or a WebSocket → [Realtime](doc/realtime.md)
+- **File storage** — attach files to records or keep them in a separate catalog, each with their own access rules → [File Handling](doc/files.md)
+- **Admin dashboard** — manage schemas, records, users, and files at `/mb` → [Quick Start](doc/QuickStart.md)
+- **Embeddable** — run the binary as a standalone server, or link MantisBase into a C++ or Python process → [Embedding Guide](doc/embedding.md)
+- **JavaScript extensions** — custom routes, hooks, `require`, workers, and `*.js` migrations → [Scripting Guide](doc/scripting.md)
 - **Metrics and backups** — Prometheus scrape, health readiness, and snapshot archives → [System API](doc/sys.md)
-- **Embeddable** — use as a C++ library in your own application → [Embedding Guide](doc/embedding.md)
-- **Python** — secondary embedding: drive the same server from Python, or load the JavaScript scripts when you want them → [Python Bindings](doc/python.md)
 - **Self-update** — check GitHub Releases and replace the binary with `mantisbase update` → [CLI Reference](doc/cmd.md#update)
-
-## Breaking changes vs v0.4.10
-
-- MySQL support is removed. Use SQLite or PostgreSQL.
-- CLI migrations are JavaScript files (`*.js`), not JSON.
-- Schema ids are Sqids strings.
-- File fields use `file` with an optional `multiple` flag instead of `files`.
-- PATCH keeps omitted file fields; send `gallery+` / `gallery-` to add or remove items.
-- `hidden`, `password`, and `secret` change list and get response shapes.
-- File GET requires a catalog row. Uploads whose bytes do not match the extension return **415**.
-- Admin UI is the Svelte app at `/mb`. Realtime sessions have outbound caps.
-- JavaScript extensions load `scripts/main.mb.js`. Rename a remaining `index.mantis.js` entry to that name.
 
 ![MantisBase Admin Dashboard](assets/mantisbase-admin.png)
 
@@ -169,7 +156,7 @@ Set `MB_JWT_SECRET` in production for secure token signing. See the [CLI Referen
 | [File Handling](doc/files.md) | Upload, serve, catalog, and protected files |
 | [Health Check](doc/healthcheck.md) | Readiness endpoint |
 | [Scripting](doc/scripting.md) | First-class JavaScript routes, requests, workers, and migrations |
-| [Python](doc/python.md) | Secondary embedding (`pip install mantisbase`); can also load the JS scripts |
+| [Python](doc/python.md) | Embed the same server in Python (`pip install mantisbase`) |
 | [HTTP SDKs](doc/sdk.md) | JavaScript, Python, Go, and C++ clients for the REST API |
 | [Embedding](doc/embedding.md) | Use MantisBase as a C++ library |
 
