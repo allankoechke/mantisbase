@@ -1,8 +1,8 @@
 [
   {
-    "tag": "v0.5.0-alpha.2",
+    "tag": "v0.5.0-beta.1",
     "kind": "prerelease",
-    "base": "/v0.5.0-alpha.2/",
+    "base": "/v0.5.0-beta.1/",
     "cpp": true
   },
   {
