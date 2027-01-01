@@ -38,6 +38,28 @@ namespace mb
             MbLogger::setDatabaseDebugLogs(settings["databaseDebugLogs"].get<bool>());
         }
 
+        bool isAdminPalette(const std::string &value)
+        {
+            return value == "mantis" || value == "ocean" || value == "gold" || value == "ember" || value == "slate";
+        }
+
+        void fillAppearanceDefaults(json &settings)
+        {
+            if (!settings.is_object() || settings.empty())
+            {
+                return;
+            }
+            if (!settings.contains("adminPalette") || !settings["adminPalette"].is_string()
+                || !isAdminPalette(settings["adminPalette"].get<std::string>()))
+            {
+                settings["adminPalette"] = "mantis";
+            }
+            if (!settings.contains("adminDarkMode") || !settings["adminDarkMode"].is_boolean())
+            {
+                settings["adminDarkMode"] = false;
+            }
+        }
+
         json defaultSmtp()
         {
             return {
@@ -62,6 +84,8 @@ namespace mb
                 {"maxFileSize", kDefaultMaxFileSize},
                 {"logRetentionDays", kDefaultLogRetentionDays},
                 {"databaseDebugLogs", false},
+                {"adminPalette", "mantis"},
+                {"adminDarkMode", false},
                 {"disableAdminRegistration", false},
                 {"disableSchemaMutations", false},
                 {"emailVerificationRequired", false},
@@ -111,6 +135,7 @@ namespace mb
         if (sql->got_data())
         {
             m_configs = settings;
+            fillAppearanceDefaults(m_configs);
             syncDatabaseDebugLogs(m_configs);
             mApp.logger().trace("Config Loaded", "Application settings loaded from database.");
             mApp.mailer().applySettings(m_configs);
@@ -140,6 +165,7 @@ namespace mb
             *sql << "UPDATE mb_store SET id = :id WHERE id = :old_id",
                 soci::use(id), soci::use(legacy_id);
             m_configs = legacy_value;
+            fillAppearanceDefaults(m_configs);
             syncDatabaseDebugLogs(m_configs);
             mApp.mailer().applySettings(m_configs);
             mApp.logger().info("Config Migrated", "Rewrote the settings row to a portable id.");
@@ -240,9 +266,13 @@ namespace mb
     json MbKVStore::loadFromDb()
     {
         if (!m_configs.empty())
+        {
+            fillAppearanceDefaults(m_configs);
             return m_configs;
+        }
 
         m_configs = readStoreRow();
+        fillAppearanceDefaults(m_configs);
         return m_configs;
     }
 
@@ -279,6 +309,24 @@ namespace mb
         merge_scalar("siteDomain", std::string{});
         merge_scalar("disableAdminRegistration", false);
         merge_scalar("disableSchemaMutations", false);
+
+        if (body.contains("adminPalette"))
+        {
+            if (!body["adminPalette"].is_string() || !isAdminPalette(body["adminPalette"].get<std::string>()))
+            {
+                throw MbException(400, "adminPalette must be one of: mantis, ocean, gold, ember, slate.");
+            }
+            m_configs["adminPalette"] = body["adminPalette"].get<std::string>();
+        }
+
+        if (body.contains("adminDarkMode"))
+        {
+            if (!body["adminDarkMode"].is_boolean())
+            {
+                throw MbException(400, "adminDarkMode must be a boolean.");
+            }
+            m_configs["adminDarkMode"] = body["adminDarkMode"].get<bool>();
+        }
 
         if (body.contains("automigrate"))
         {

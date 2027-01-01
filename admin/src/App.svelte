@@ -24,12 +24,17 @@
   import ApiKeysPanel from './lib/ApiKeysPanel.svelte'
   import DemoBanner from './lib/DemoBanner.svelte'
   import { demoEnabled } from './lib/demo'
-  import { clearCaches, loadSchema, loadSchemas, loadSettings, schemaState, settingsState } from './lib/schemas.svelte'
-  import { applyTheme, readStoredTheme, type ThemeName } from './lib/theme'
+  import { clearCaches, loadSchema, loadSchemas, loadSettings, patchSettings, schemaState, settingsState } from './lib/schemas.svelte'
+  import {
+    appearanceState,
+    applyAppearance,
+    DEFAULT_PALETTE,
+    paletteFromSettings,
+    themeFromSettings,
+  } from './lib/theme.svelte'
   import { hrefFor, matchRoute, navigate, startRouter, subscribeRoute, type RouteMatch } from './lib/router'
   import type { EntitySchema } from './lib/types'
 
-  let theme = $state<ThemeName>(readStoredTheme())
   let healthLabel = $state('Checking API…')
   let healthOk = $state(true)
   let reloadTick = $state(0)
@@ -61,7 +66,12 @@
   }
 
   $effect(() => {
-    applyTheme(theme)
+    const settings = settingsState.value
+    if (!settings) {
+      applyAppearance(DEFAULT_PALETTE, 'light')
+      return
+    }
+    applyAppearance(paletteFromSettings(settings.adminPalette), themeFromSettings(settings.adminDarkMode))
   })
 
   $effect(() => {
@@ -177,7 +187,15 @@
   })
 
   function toggleTheme() {
-    theme = theme === 'dark' ? 'light' : 'dark'
+    const settings = settingsState.value
+    const nextDark = appearanceState.theme !== 'dark'
+    applyAppearance(appearanceState.palette, nextDark ? 'dark' : 'light')
+    if (!settings) return
+    settings.adminDarkMode = nextDark
+    void patchSettings({ adminDarkMode: nextDark }).catch(() => {
+      settings.adminDarkMode = !nextDark
+      applyAppearance(paletteFromSettings(settings.adminPalette), themeFromSettings(!nextDark))
+    })
   }
 
   async function handleLogout() {
@@ -198,7 +216,7 @@
   <LoginPage />
 {:else}
   <DashboardLayout
-    {theme}
+    theme={appearanceState.theme}
     routeName={route.name}
     {showSidebar}
     onToggleTheme={toggleTheme}

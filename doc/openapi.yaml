@@ -3301,6 +3301,15 @@ components:
           type: integer
           description: Delete stored application logs older than this many days
           example: 5
+        adminPalette:
+          type: string
+          description: Dashboard color palette
+          enum: [mantis, ocean, gold, ember, slate]
+          default: mantis
+        adminDarkMode:
+          type: boolean
+          description: When true, the admin dashboard uses the dark theme. The default is light.
+          default: false
         disableAdminRegistration:
           type: boolean
           description: >-
@@ -3378,6 +3387,11 @@ components:
         logRetentionDays:
           type: integer
           description: Delete stored application logs older than this many days
+        adminPalette:
+          type: string
+          enum: [mantis, ocean, gold, ember, slate]
+        adminDarkMode:
+          type: boolean
         disableAdminRegistration:
           type: boolean
         disableSchemaMutations:

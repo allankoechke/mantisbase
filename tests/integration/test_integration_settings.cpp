@@ -65,6 +65,8 @@ TEST_F(IntegrationSettingsTest, GetReturnsDefaultsForAdmin) {
     EXPECT_EQ(body["data"]["maxFileSize"].get<int>(), 10 * 1024 * 1024);
     EXPECT_EQ(body["data"]["logRetentionDays"].get<int>(), 5);
     EXPECT_FALSE(body["data"]["databaseDebugLogs"].get<bool>());
+    EXPECT_EQ(body["data"]["adminPalette"].get<std::string>(), "mantis");
+    EXPECT_FALSE(body["data"]["adminDarkMode"].get<bool>());
     EXPECT_TRUE(body["data"].contains("mantisVersion"));
     EXPECT_TRUE(body["data"].contains("smtp"));
     ASSERT_TRUE(body["data"].contains("automigrate"));
@@ -124,6 +126,46 @@ TEST_F(IntegrationSettingsTest, PatchAutomigrateUpdatesEffectiveFlag) {
     ASSERT_TRUE(disableRes != nullptr);
     ASSERT_EQ(disableRes->status, 200);
     EXPECT_FALSE(parseBody(*disableRes)["data"]["automigrate"].get<bool>());
+}
+
+TEST_F(IntegrationSettingsTest, PatchUpdatesAdminAppearance) {
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+    const nlohmann::json patch = {
+        {"adminPalette", "ocean"},
+        {"adminDarkMode", true}
+    };
+    const auto res = client->Patch("/api/v1/sys/settings/config", headers, patch.dump(), "application/json");
+    ASSERT_TRUE(res != nullptr);
+    ASSERT_EQ(res->status, 200);
+    auto body = parseBody(*res);
+    EXPECT_EQ(body["data"]["adminPalette"].get<std::string>(), "ocean");
+    EXPECT_TRUE(body["data"]["adminDarkMode"].get<bool>());
+
+    const auto restore = client->Patch(
+        "/api/v1/sys/settings/config",
+        headers,
+        nlohmann::json{{"adminPalette", "mantis"}, {"adminDarkMode", false}}.dump(),
+        "application/json");
+    ASSERT_TRUE(restore != nullptr);
+    EXPECT_EQ(restore->status, 200);
+}
+
+TEST_F(IntegrationSettingsTest, PatchRejectsInvalidAdminPalette) {
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+    const auto res = client->Patch("/api/v1/sys/settings/config", headers,
+                                   nlohmann::json{{"adminPalette", "neon"}}.dump(),
+                                   "application/json");
+    ASSERT_TRUE(res != nullptr);
+    EXPECT_EQ(res->status, 400);
+}
+
+TEST_F(IntegrationSettingsTest, PatchRejectsInvalidAdminDarkMode) {
+    const TestHttp::Headers headers = {{"Authorization", "Bearer " + adminToken}};
+    const auto res = client->Patch("/api/v1/sys/settings/config", headers,
+                                   nlohmann::json{{"adminDarkMode", "yes"}}.dump(),
+                                   "application/json");
+    ASSERT_TRUE(res != nullptr);
+    EXPECT_EQ(res->status, 400);
 }
 
 TEST_F(IntegrationSettingsTest, PatchRejectsInvalidAutomigrate) {
