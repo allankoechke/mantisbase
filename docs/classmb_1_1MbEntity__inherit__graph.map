@@ -1,5 +1,0 @@
-<map id="mb::MbEntity" name="mb::MbEntity">
-<area shape="rect" id="Node000001" title="Represents a database table/entity with schema and CRUD operations." alt="" coords="17,81,125,109"/>
-<area shape="rect" id="Node000002" href="$classmb_1_1MbAppMixin.html" title="Non&#45;owning access to the active MantisBase from DI&#45;aware types." alt="" coords="5,5,137,33"/>
-<area shape="poly" id="edge1_Node000001_Node000002" title=" " alt="" coords="73,47,74,81,68,80,69,51"/>
-</map>

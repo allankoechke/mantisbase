@@ -1,0 +1,6 @@
+{
+  "koaleygroup/mantisbase-sdk-js": "e9c35ef2e898867677fd5111a06f353bd95b817b\trefs/heads/master",
+  "koaleygroup/mantisbase-sdk-python": "96da923667826875633b37406fe0d6e623d03ceb\trefs/heads/master\n214d9a06d474ac6be887c86f125760567d93e065\trefs/tags/v0.5.0-alpha.2\na1ac051d3af88c09c3f3e1a4c67549c133301c5e\trefs/tags/v0.5.0-alpha.2^{}",
+  "koaleygroup/mantisbase-sdk-go": "cdf567863a075d15fa6653e7d74fb4fbd4b5c797\trefs/heads/master",
+  "koaleygroup/mantisbase-sdk-cpp": "9c245736878fb077a22a0e74c68d9eb85cfb2321\trefs/heads/master"
+}

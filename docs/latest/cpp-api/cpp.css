@@ -1,0 +1,114 @@
+/* MantisBase colors for the Doxygen output. Values follow brand/tokens.css. */
+html {
+  --primary-color: #2c49e0;
+  --primary-dark-color: #2843d6;
+  --primary-light-color: #3758f9;
+  --page-background-color: #ffffff;
+  --page-foreground-color: #111827;
+  --page-secondary-foreground-color: #5f6b80;
+  --separator-color: #e3e7f0;
+  --side-nav-background: #f7f8fc;
+  --header-background: #ffffff;
+  --code-background: #f1f3f9;
+  --fragment-background: #f7f8fc;
+  --font-family: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-family-monospace: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --content-maxwidth: 1100px;
+}
+
+html.dark-mode {
+  --primary-color: #8ea2ff;
+  --primary-dark-color: #b9c6ff;
+  --primary-light-color: #4d6bff;
+  --page-background-color: #0b0e16;
+  --page-foreground-color: #eef1f8;
+  --page-secondary-foreground-color: #8a93a8;
+  --separator-color: #232a3a;
+  --side-nav-background: #11151f;
+  --header-background: #0b0e16;
+  --code-background: #161b28;
+  --fragment-background: #11151f;
+}
+
+.mb-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  flex-basis: 100%;
+  box-sizing: border-box;
+  min-height: 3.5rem;
+  padding: 0.6rem 1rem;
+  border-bottom: 1px solid var(--separator-color);
+  background: var(--page-background-color);
+  font-family: var(--font-family);
+  font-size: 14px;
+}
+
+.mb-bar a {
+  color: var(--page-foreground-color);
+  text-decoration: none;
+}
+
+.mb-bar a:hover {
+  color: var(--primary-color);
+}
+
+.mb-bar .mb-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-weight: 650;
+  font-size: 16px;
+}
+
+.mb-bar .mb-section {
+  color: var(--page-secondary-foreground-color);
+  padding-left: 1rem;
+  border-left: 1px solid var(--separator-color);
+}
+
+.mb-bar nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.1rem;
+  margin-left: auto;
+}
+
+.mb-bar .mb-back {
+  padding: 0.35rem 0.75rem;
+  border: 1px solid var(--separator-color);
+  border-radius: 6px;
+  color: var(--primary-color);
+  font-weight: 600;
+}
+
+.mb-bar select,
+.mb-bar button {
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--separator-color);
+  border-radius: 6px;
+  background: var(--side-nav-background);
+  color: var(--page-foreground-color);
+  font: 500 12px/1.4 var(--font-family-monospace);
+  cursor: pointer;
+}
+
+.mb-bar-note {
+  flex-basis: 100%;
+  padding: 0.5rem 1rem;
+  text-align: center;
+  font: 14px/1.5 var(--font-family);
+  background: var(--code-background);
+  color: var(--page-foreground-color);
+}
+
+.mb-bar-note a {
+  color: var(--primary-color);
+  font-weight: 600;
+}
+
+body.mb-themed #titlearea {
+  display: none;
+}

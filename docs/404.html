@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Page not found</title>
+<meta name="robots" content="noindex">
+<script>
+(function () {
+  var guides = {"docs_rest_api":"api","docs_auth_api":"auth","docs_cli":"cmd","docs_cmd":"cmd","docs_cpp_dev":"cpp-dev-package","docs_docker":"docker","docs_embedding":"embedding","docs_file":"files","docs_healthcheck":"healthcheck","docs_setup":"installation","docs_python":"python","docs_query":"query","docs_realtime":"realtime","docs_rest_api_rules":"rules","docs_schemas":"schemas","docs_scripting":"scripting","docs_sdk":"sdk","docs_sys":"sys","QuickStart_8md":"quickstart","api_8md":"api","auth_8md":"auth","cmd_8md":"cmd","cpp-dev-package_8md":"cpp-dev-package","docker_8md":"docker","embedding_8md":"embedding","files_8md":"files","healthcheck_8md":"healthcheck","installation_8md":"installation","python_8md":"python","rules_8md":"rules","scripting_8md":"scripting"};
+  var file = decodeURIComponent(location.pathname.split('/').pop() || '');
+  var id = file.replace(/\.html$/, '');
+  if (guides[id]) { location.replace("/latest/" + (guides[id] ? guides[id] + '/' : '') + location.hash); return; }
+  if (/^(class|struct|union|namespace|files|annotated|hierarchy|classes|namespaces)[_a-z0-9]*(\.html)?$/i.test(file) || /_8(h|hpp|cpp)(_source)?\.html$/i.test(file) || /-members\.html$/i.test(file)) {
+    location.replace("/latest/cpp-api/" + file + location.hash);
+  }
+})();
+</script>
+</head>
+<body>
+<p>This page was not found. <a href="/latest/">Go to the latest docs</a>.</p>
+</body></html>
