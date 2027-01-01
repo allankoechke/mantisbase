@@ -54,10 +54,9 @@ export function loadGuides(root) {
   return pages;
 }
 
-/** Remove repeated titles and the old banner from a page body. */
+/** Remove repeated titles and leftover GitHub-only cover markup from a page body. */
 export function tidyBody(body) {
-  let out = body.replace(/<p align="center">\s*<img[^>]*banner[^>]*>\s*<\/p>\s*/i, '');
-  out = out.replace(/<p align="center">\s*<strong>([\s\S]*?)<\/strong>\s*<\/p>\s*(---\s*\n)?/i, '$1\n\n');
+  let out = body.replace(/<p align="center">\s*<strong>([\s\S]*?)<\/strong>\s*<\/p>\s*(---\s*\n)?/i, '$1\n\n');
   out = mapProse(out, (line) => line.replace(/^# /, '## '));
   // Level 3 headings that come before any level 2 heading move up.
   const hs = headings(out).filter((h) => h.title !== 'In this section');

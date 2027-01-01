@@ -1,5 +1,5 @@
 ﻿<p align="center">
-  <img src="assets/mantisbase-banner.jpg" alt="MantisBase" width="100%" />
+  <img src="assets/mantisbase-banner-slim.png" alt="MantisBase" width="100%" />
 </p>
 
 > **v0.5.x development tree.** This branch includes the unreleased 0.5 changes. For previous stable **v0.4.10**, use GitHub branch [`0.4.x`](https://github.com/allankoechke/mantisbase/tree/0.4.x).
@@ -22,6 +22,10 @@
 **MantisBase is a self-hosted C++20 BaaS — one binary gives you instant REST APIs, authentication, realtime SSE and WebSocket, file uploads, and a web admin dashboard.**
 
 Perfect for embedded devices, desktop apps, or standalone servers. No runtime dependencies.
+
+<p align="center">
+  <img src="assets/mantisbase-banner.png" alt="MantisBase admin dashboard" width="100%" />
+</p>
 
 ---
 

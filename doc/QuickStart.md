@@ -6,7 +6,15 @@ order: 10
 label: Quick start
 ---
 
+<p align="center">
+  <img src="../assets/mantisbase-banner-slim.png" alt="MantisBase" width="100%" />
+</p>
+
 A self-hosted C++20 BaaS — one binary, instant REST APIs, auth, realtime, and an admin dashboard.
+
+<p align="center">
+  <img src="../assets/mantisbase-banner.png" alt="MantisBase admin dashboard" width="100%" />
+</p>
 
 ## Installation
 
