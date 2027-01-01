@@ -1,33 +1,33 @@
 /* MantisBase colors for the Doxygen output. Values follow brand/tokens.css. */
 html {
-  --primary-color: #2c49e0;
-  --primary-dark-color: #2843d6;
-  --primary-light-color: #3758f9;
+  --primary-color: #2f8f4a;
+  --primary-dark-color: #24753c;
+  --primary-light-color: #5fd068;
   --page-background-color: #ffffff;
-  --page-foreground-color: #111827;
-  --page-secondary-foreground-color: #5f6b80;
-  --separator-color: #e3e7f0;
-  --side-nav-background: #f7f8fc;
+  --page-foreground-color: #0e1a14;
+  --page-secondary-foreground-color: #4d6a58;
+  --separator-color: #d3e3d6;
+  --side-nav-background: #eef6ef;
   --header-background: #ffffff;
-  --code-background: #f1f3f9;
-  --fragment-background: #f7f8fc;
+  --code-background: #e4efe6;
+  --fragment-background: #eef6ef;
   --font-family: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-family-monospace: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   --content-maxwidth: 1100px;
 }
 
 html.dark-mode {
-  --primary-color: #8ea2ff;
-  --primary-dark-color: #b9c6ff;
-  --primary-light-color: #4d6bff;
-  --page-background-color: #0b0e16;
-  --page-foreground-color: #eef1f8;
-  --page-secondary-foreground-color: #8a93a8;
-  --separator-color: #232a3a;
-  --side-nav-background: #11151f;
-  --header-background: #0b0e16;
-  --code-background: #161b28;
-  --fragment-background: #11151f;
+  --primary-color: #5fd068;
+  --primary-dark-color: #2f8f4a;
+  --primary-light-color: #a8f0a0;
+  --page-background-color: #0e1a14;
+  --page-foreground-color: #eef6ef;
+  --page-secondary-foreground-color: #8aa394;
+  --separator-color: #24382c;
+  --side-nav-background: #14241b;
+  --header-background: #0e1a14;
+  --code-background: #1a2e22;
+  --fragment-background: #14241b;
 }
 
 .mb-bar {
@@ -60,6 +60,15 @@ html.dark-mode {
   gap: 0.55rem;
   font-weight: 650;
   font-size: 16px;
+}
+
+.mb-bar .mb-mark {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  background: currentColor;
+  mask: url("mb-mark.svg") center / contain no-repeat;
+  -webkit-mask: url("mb-mark.svg") center / contain no-repeat;
 }
 
 .mb-bar .mb-section {
