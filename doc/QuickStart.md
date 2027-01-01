@@ -12,10 +12,6 @@ label: Quick start
 
 A self-hosted C++20 BaaS — one binary, instant REST APIs, auth, realtime, and an admin dashboard.
 
-<p align="center">
-  <img src="../assets/mantisbase-banner.png" alt="MantisBase admin dashboard" width="100%" />
-</p>
-
 ## Installation
 
 ### Pre-built Binary
