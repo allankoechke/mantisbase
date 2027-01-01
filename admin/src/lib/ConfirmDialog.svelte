@@ -50,7 +50,7 @@
   }
 
   .confirm-dialog::backdrop {
-    background: rgba(7, 11, 20, 0.45);
+    background: rgba(14, 26, 20, 0.45);
   }
 
   h2 {

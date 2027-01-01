@@ -157,9 +157,9 @@
     min-height: 0;
     overflow: hidden;
     padding: 0.85rem 0.45rem;
-    background: var(--mb-navy);
-    color: #f4efe3;
-    border-right: 1px solid #2f3d5a;
+    background: var(--mb-ink);
+    color: #eef6ef;
+    border-right: 1px solid #24382c;
     box-shadow: 3px 0 12px rgba(0, 0, 0, 0.35);
     position: relative;
     z-index: 6;
@@ -188,8 +188,8 @@
 
   .rail-btn.active,
   .rail-btn:hover {
-    background: rgba(212, 160, 23, 0.18);
-    color: var(--mb-gold);
+    background: color-mix(in srgb, var(--mb-mantis) 18%, transparent);
+    color: var(--mb-mantis);
   }
 
   .icon,

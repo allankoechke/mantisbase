@@ -1,21 +1,20 @@
 :root {
-  --mb-navy: #070b14;
-  --mb-navy-soft: #10182a;
-  --mb-gold: #d4a017;
-  --mb-gold-strong: #b8860b;
-  --mb-cream: #f6f1e4;
-  --mb-ink: #121826;
+  --mb-ink: #0e1a14;
+  --mb-mantis: #5fd068;
+  --mb-leaf: #2f8f4a;
+  --mb-mint: #a8f0a0;
+  --mb-amber: #ffc24b;
 
-  --mb-bg: var(--mb-cream);
-  --mb-bg-elevated: #fffdf8;
+  --mb-bg: #f7fbf7;
+  --mb-bg-elevated: #ffffff;
   --mb-fg: var(--mb-ink);
-  --mb-muted: #5c6475;
-  --mb-border: #e2d8c4;
-  --mb-accent: var(--mb-gold-strong);
-  --mb-accent-fg: #1a1404;
+  --mb-muted: #4d6a58;
+  --mb-border: #d3e3d6;
+  --mb-accent: var(--mb-leaf);
+  --mb-accent-fg: #ffffff;
   --mb-danger: #b42318;
-  --mb-ok: #1f7a4d;
-  --mb-shadow: 0 10px 30px rgba(7, 11, 20, 0.08);
+  --mb-ok: #2f8f4a;
+  --mb-shadow: 0 10px 30px rgba(14, 26, 20, 0.08);
   --mb-radius: 10px;
   --mb-control-h: 2.25rem;
   --mb-font: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
@@ -31,7 +30,7 @@
   --mbs-literal: #b4451f;
   --mbs-operator: #4b5563;
   --mbs-punctuation: #6b7280;
-  --mbs-comment: #8a8578;
+  --mbs-comment: #6b7f72;
   --mbs-warning: #8a5a00;
 
   font-family: var(--mb-font);
@@ -42,15 +41,15 @@
 }
 
 :root[data-theme="dark"] {
-  --mb-bg: var(--mb-navy);
-  --mb-bg-elevated: var(--mb-navy-soft);
-  --mb-fg: #f4efe3;
-  --mb-muted: #b7b1a3;
-  --mb-border: #243049;
-  --mb-accent: var(--mb-gold);
-  --mb-accent-fg: #1a1404;
+  --mb-bg: var(--mb-ink);
+  --mb-bg-elevated: #14241b;
+  --mb-fg: #eef6ef;
+  --mb-muted: #b7cbbd;
+  --mb-border: #24382c;
+  --mb-accent: var(--mb-mantis);
+  --mb-accent-fg: var(--mb-ink);
   --mb-danger: #f97066;
-  --mb-ok: #3dd68c;
+  --mb-ok: #5fd068;
   --mb-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
 
   --mbs-variable: #f0c14b;
@@ -63,8 +62,8 @@
   --mbs-literal: #ffab7a;
   --mbs-operator: #c8cdd8;
   --mbs-punctuation: #9aa3b5;
-  --mbs-comment: #7d8698;
-  --mbs-warning: #f5b942;
+  --mbs-comment: #8aa394;
+  --mbs-warning: #ffc24b;
   color-scheme: dark;
 }
 
@@ -228,7 +227,7 @@ input[type='file']::file-selector-button {
 .drawer-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(7, 11, 20, 0.45);
+  background: rgba(14, 26, 20, 0.45);
   z-index: 20;
 }
 
